@@ -94,6 +94,12 @@ pub(crate) use super::windows::windows_front_to_back;
 pub(crate) use super::windows::{bring_to_front, move_window, restore_window};
 #[cfg(windows)]
 pub(crate) use gpui_windows::set_copydata_handler as serve_window_requests;
+// What the UI thread is busy with, as the message loop marks it, for the stall log (`ui_stall.rs`;
+// `None` while the mark is being changed, or always where no mark is kept)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::ui_activity;
+#[cfg(windows)]
+pub(crate) use super::windows::ui_activity;
 // Arke's identity on the taskbar: the process takes it before its first window, and each window
 // as it opens, so that a pin starts a plain Arke (#589)
 #[cfg(not(windows))]

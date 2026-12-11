@@ -139,6 +139,7 @@ mod thumb_host;
 mod touch_hold;
 mod tray;
 mod treemap;
+mod ui_stall;
 #[cfg(windows)]
 mod uninstall;
 mod update;
@@ -489,6 +490,8 @@ fn app_main(mut args: Args) {
             "standalone mode"
         }
     );
+    // Logs where the UI thread is held up for more than half a second (`ui_stall.rs`).
+    ui_stall::start();
 
     // gpui on Windows quits when the last window closes; Arke decides itself: it may stay in the
     // background, and finishes file operations first (`finish_first.rs`).
