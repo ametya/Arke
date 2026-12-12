@@ -367,9 +367,16 @@ fn run_wasm(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<String,
     let mut linker = wasmi::Linker::new(&engine);
     wasmi_wasi::sync::add_to_linker(&mut linker, |ctx| ctx)
         .map_err(|err| format!("{}: {err}", plugin.label))?;
-    linker
+    let instance = linker
         .instantiate_and_start(&mut store, &module)
         .map_err(|err| format!("{}: {err}", plugin.label))?;
+    // WASI commands export `_start`; it is not the module's start section, so call it here as
+    // `wasmtime run` did.
+    if let Ok(start) = instance.get_typed_func::<(), ()>(&store, "_start") {
+        start
+            .call(&mut store, ())
+            .map_err(|err| format!("{}: {err}", plugin.label))?;
+    }
     drop(store);
     let bytes = stdout
         .try_into_inner()
