@@ -515,11 +515,11 @@ mod tests {
     fn a_runaway_script_is_stopped() {
         let dir = plugin_dir(&[(
             "spin.lua",
-            r#"
+            r"
             return {
                 run = function() while true do end end,
             }
-            "#,
+            ",
         )]);
         let plugins = load_from(dir.path());
         assert_eq!(plugins.len(), 1);

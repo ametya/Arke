@@ -188,7 +188,7 @@ mod tests {
             "Windows paths compare without case"
         );
         assert!(
-            !settings.set_tag(&[path.clone()], Some(TagColor::Red)),
+            !settings.set_tag(std::slice::from_ref(&path), Some(TagColor::Red)),
             "no change"
         );
         assert!(settings.set_tag(&[path], None));
