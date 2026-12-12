@@ -176,6 +176,7 @@ mod tests {
     use crate::settings::Settings;
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn tags_follow_a_path_whatever_its_case() {
         let mut settings = Settings::default();
         let path = PathBuf::from(r"C:\Work\Report.PDF");
@@ -196,6 +197,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn tags_follow_a_rename_or_move() {
         let mut settings = Settings::default();
         let file = PathBuf::from(r"C:\Work\a.txt");

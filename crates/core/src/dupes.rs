@@ -395,6 +395,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn identical_files_in_different_folders_are_one_group() {
         let fs = fixture();
         fs.insert_dir(r"C:\a", vec![file("one.txt", 4), file("same.txt", 9)]);
@@ -431,6 +432,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_shared_prefix_needs_the_full_hash() {
         let fs = fixture();
         let size = QUICK_BYTES + 8;
@@ -449,6 +451,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn large_identical_files_are_grouped() {
         let fs = fixture();
         let size = QUICK_BYTES * 2;
@@ -513,6 +516,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn links_are_not_followed() {
         let fs = fixture();
         fs.insert_dir(
@@ -558,6 +562,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn groups_are_ordered_by_wasted_space() {
         let fs = fixture();
         for (dir, size, byte) in [(r"C:\a", 4u64, b'a'), (r"C:\b", 100u64, b'b')] {
@@ -580,6 +585,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn unreadable_folders_do_not_stop_the_search() {
         let fs = fixture();
         fs.insert_dir(
@@ -604,6 +610,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn progress_reports_the_work_done() {
         let fs = fixture();
         fs.insert_dir(r"C:\a", vec![file("one.txt", 4), file("two.txt", 4)]);

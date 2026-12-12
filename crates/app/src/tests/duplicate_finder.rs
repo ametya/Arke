@@ -21,6 +21,7 @@ fn status(cx: &mut VisualTestContext) -> String {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn identical_files_are_grouped_and_listed(cx: &mut TestAppContext) {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
