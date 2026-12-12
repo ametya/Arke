@@ -140,6 +140,8 @@ pub(super) enum SidebarAction {
     RequireSecure(PathBuf),
     /// Add to or remove from global search's network locations.
     ToggleSearchNetwork(PathBuf),
+    /// A smart folder: the items tagged `color`, in a window of their own.
+    OpenTag(crate::tags::TagColor),
     /// Window menu (right click on the title bar).
     WindowMinimize,
     WindowMaximize,
@@ -784,7 +786,7 @@ pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
         PlaceKind::Drive { .. } => Icon::Drive,
         PlaceKind::Wsl => Icon::Terminal,
         PlaceKind::Phone => Icon::Phone,
-        PlaceKind::Cloud => Icon::Cloud,
+        PlaceKind::Cloud | PlaceKind::CloudFolder => Icon::Cloud,
     }
 }
 

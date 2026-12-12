@@ -2,6 +2,33 @@
 
 use super::*;
 
+/// The Size column's bars are drawn against the biggest item in view: a file a quarter the size
+/// gets a bar about a quarter as long.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn size_bars_follow_the_biggest_item_in_view(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\bars",
+        vec![file("big.bin", 800), file("small.bin", 200)],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\bars");
+    wait_until(cx, &view, "load", loaded(r"C:\bars"));
+    let width = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.debug_bounds(name)
+            .unwrap_or_else(|| panic!("{name} should be drawn"))
+            .size
+            .width
+    };
+    let big = width(cx, "size-bar:big.bin");
+    let small = width(cx, "size-bar:small.bin");
+    assert!(big > small, "{big:?} vs {small:?}");
+    assert!(
+        (small / big - 0.25).abs() < 0.05,
+        "800 bytes draw a full bar, 200 bytes about a quarter: {big:?} vs {small:?}"
+    );
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folder_sizes_are_computed_in_the_background(cx: &mut TestAppContext) {

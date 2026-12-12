@@ -1605,6 +1605,41 @@ pub fn signal_line() -> Rgba {
 pub fn signal_tint() -> Rgba {
     alpha(signal(), if is_dark() { 0.10 } else { 0.07 })
 }
+
+// --- Tags: the colors a file or folder can be marked with ---
+//
+// Fixed rather than taken from the accent or a place's color: two tags must be told apart at a
+// glance, and a tag keeps its color when the theme or accent changes. The dark theme's are
+// lighter so the small dot stays visible.
+
+/// The red tag color, legible on the light and dark themes.
+pub fn tag_red() -> Rgba {
+    hex(if is_dark() { 0xE8746A } else { 0xC42B1C })
+}
+/// The orange tag color, legible on the light and dark themes.
+pub fn tag_orange() -> Rgba {
+    hex(if is_dark() { 0xF4A25A } else { 0xCA5010 })
+}
+/// The yellow tag color, legible on the light and dark themes.
+pub fn tag_yellow() -> Rgba {
+    hex(if is_dark() { 0xE8C14A } else { 0xB88A00 })
+}
+/// The green tag color, legible on the light and dark themes.
+pub fn tag_green() -> Rgba {
+    hex(if is_dark() { 0x6CCB5F } else { 0x0F7B0F })
+}
+/// The blue tag color, legible on the light and dark themes.
+pub fn tag_blue() -> Rgba {
+    hex(if is_dark() { 0x60A5FA } else { 0x0F6CBD })
+}
+/// The purple tag color, legible on the light and dark themes.
+pub fn tag_purple() -> Rgba {
+    hex(if is_dark() { 0xC08FE0 } else { 0x7A3E9D })
+}
+/// The gray tag color, legible on the light and dark themes.
+pub fn tag_gray() -> Rgba {
+    hex(if is_dark() { 0xA8A8A8 } else { 0x6E6E6E })
+}
 /// The paper of a split tab's active pane, under its accent edge: the faintest wash of the
 /// accent, behind the rows, so which side the keys go to shows at a glance without reading as a
 /// selection (half of [`signal_tint`]).

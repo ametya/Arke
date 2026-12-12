@@ -1,0 +1,51 @@
+# This fork: implementation status
+
+This repository is a fork of [Koimsurai/Arke](https://github.com/Koimsurai/Arke) at 0.12.3
+(`3f40e8d7`). The rest of the README and [features](features.md) describe upstream Arke; this page
+says what this fork added, what it only made partial, and what is still missing.
+
+## Added in this fork
+
+| Request | What is here | Where |
+| --- | --- | --- |
+| Duplicate files by hash | A folder's or background menu's **Find duplicates…** compares by size, first 64 KiB and full SHA-256, and lists copies biggest waste first in a read-only window. | `crates/core/src/dupes.rs`, `crates/app/src/duplicate_finder.rs` |
+| Folder size bars | The Details Size column draws a bar under each file's and folder's size, against the biggest item in view. This is the bar part of the treemap request, not a full treemap window. | `crates/app/src/explorer/view/cells.rs` |
+| Color tags | Seven colors from the item menu, kept by path in `settings.json`, shown as a dot beside the name, and followed through renames and moves. | `crates/app/src/tags.rs`, `crates/app/src/settings.rs` |
+| Smart folders | The Favorites section grows one **Smart folders** row per tag color in use. It opens a window listing every item of that color across directories, updated live. These are automatic tag folders. | `crates/app/src/tags_window.rs`, `crates/app/src/workspace/sidebar/favorites.rs` |
+| Lua plugins | Lua 5.4 is embedded. A `.lua` script returns a command table and gets `arke.toast`, `arke.copy`, `arke.read` and `arke.list`; it runs on a worker thread and is stopped after about 50 million instructions. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
+| Wasm plugins | `.wasm` commands run through `wasmtime` (on `PATH` or `ARKE_WASMTIME`), with the selected paths as arguments and a sidecar JSON for the menu label. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
+| Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), listed in the Windows sidebar, and marked with a provider badge. **Copy cloud link** runs the provider's own Windows context-menu command. | `crates/app/src/cloud_places.rs`, `crates/app/src/shell.rs` |
+
+## Upstream features used here, not changed by this fork
+
+These were already in Arke; they answer some of the original request without new work in this
+fork.
+
+- **The change journal and index.** `crates/indexd` reads the NTFS USN journal (and a journal of its
+  own on Linux) and handles sleep/resume. The search service is optional: without it Arke still
+  browses and searches the open folder.
+- **Out-of-process shell extensions and pinning.** Windows' classic menu and third-party commands
+  run in the separate menu host; rows can be pinned to the first-level menu.
+- **Folder compare.** Dual-pane compare already marks unique, newer, older and differing items.
+- **OneDrive / Cloud Files.** Sync roots, online-only state and keep-on-device/free-up-space already
+  work.
+
+## Not done, or deliberately limited
+
+- **Authenticode signing and SmartScreen.** The upstream project has a SignPath code-signing policy
+  in the README and CI, but this fork has no trusted certificate to sign with and cannot test the
+  SmartScreen warning disappearing. Signing needs to happen in a release pipeline with a
+  certificate.
+- **A resident-service-free index.** No new indexing model was written. Arke's index service remains
+  the upstream optional service.
+- **Full treemap.** Only the Size column bars were added; there is no treemap window.
+- **Arbitrary saved-search smart folders.** Smart folders are generated from color tags. Saving a
+  name and query as a smart folder is not implemented.
+- **Zed-like plugin surface.** Plugins add context-menu commands only. They cannot add panels,
+  settings pages or sidebar sections. Lua has an instruction limit; Wasm needs `wasmtime` installed.
+- **Dropbox / Google Drive APIs.** There are no credentials, no provider API calls and no native
+  sync-status icons for those two providers. The badge says which provider a path belongs to; the
+  link command is the provider's own Windows shell extension and may be missing in some versions.
+  Google's mounted `X:\My Drive` is detected by path, not by a Drive API.
+- **Signing, plugin marketplace, provider-specific sync state** are therefore the main outstanding
+  pieces from the original request.

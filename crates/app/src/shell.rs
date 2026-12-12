@@ -638,6 +638,9 @@ pub(crate) enum PlaceKind {
     Wsl,
     /// Cloud sync folders such as OneDrive (sync roots registered with Windows).
     Cloud,
+    /// A Dropbox or Google Drive folder found by path; its client keeps no Cloud Files
+    /// attributes, so the files show a provider badge instead of a sync state.
+    CloudFolder,
     /// A phone or other portable device (`mtp://`, #292).
     Phone,
 }
@@ -801,6 +804,65 @@ pub(crate) fn run_menu_verb(
     };
     shell.invoke_shell_menu(menu.session, id, (0, 0), owner)?;
     Ok(true)
+}
+
+/// Runs the cloud provider's "Copy link" command from the classic Windows menu of `paths`
+/// (Dropbox's "Copy Dropbox Link", Google Drive's "Copy link"). Providers add their commands
+/// themselves; the menu only finds and invokes the one whose label or verb says copy link.
+/// `Ok(false)` when the provider offers none. Background thread, like [`run_menu_verb`].
+pub(crate) fn copy_cloud_link(
+    shell: &(impl Shell + ?Sized),
+    paths: &[PathBuf],
+) -> Result<bool, ShellError> {
+    let menu = shell.shell_menu(paths, false, false)?;
+    let Some(id) = cloud_link_item(&menu.entries) else {
+        shell.release_shell_menu(menu.session);
+        return Ok(false);
+    };
+    shell.invoke_shell_menu(menu.session, id, (0, 0), None)?;
+    Ok(true)
+}
+
+/// The provider's copy-link command in a classic menu, if it has one.
+fn cloud_link_item(entries: &[ShellMenuEntry]) -> Option<u32> {
+    /// The verbs providers have used for the command.
+    const VERBS: [&str; 6] = [
+        "copylink",
+        "copy_link",
+        "dropbox.copylink",
+        "dropboxcopylink",
+        "copydropboxlink",
+        "gdrive.copylink",
+    ];
+    /// The word for "link" in the languages the shell menu may be drawn in. The Japanese and
+    /// Chinese ones are escapes: this is matching text, not UI text of Arke's own.
+    const LINK_WORDS: [&str; 9] = [
+        "link",
+        "\u{30ea}\u{30f3}\u{30af}",
+        "\u{94fe}\u{63a5}",
+        "\u{9023}\u{7d50}",
+        "링크",
+        "ссылк",
+        "lien",
+        "enlace",
+        "vínculo",
+    ];
+    fn is_link_label(label: &str) -> bool {
+        let lower = label.to_lowercase();
+        LINK_WORDS.iter().any(|word| lower.contains(word)) && !lower.contains("target")
+    }
+    entries.iter().find_map(|entry| match entry {
+        ShellMenuEntry::Item {
+            id, verb, label, ..
+        } => {
+            let known = verb
+                .as_ref()
+                .is_some_and(|verb| VERBS.iter().any(|wanted| verb.eq_ignore_ascii_case(wanted)));
+            (known || is_link_label(label)).then_some(*id)
+        }
+        ShellMenuEntry::Submenu { children, .. } => cloud_link_item(children),
+        ShellMenuEntry::Separator => None,
+    })
 }
 
 pub(crate) trait Shell: Send + Sync + 'static {
@@ -1722,4 +1784,46 @@ pub(crate) fn shortcut_path_named(
         n += 1;
     }
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: u32, label: &str, verb: Option<&str>) -> ShellMenuEntry {
+        ShellMenuEntry::Item {
+            id,
+            verb: verb.map(str::to_owned),
+            label: label.to_owned(),
+            access: None,
+            enabled: true,
+            checked: false,
+            default: false,
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn the_copy_link_command_is_found_by_verb_or_label() {
+        let menu = [
+            item(1, "Open", Some("open")),
+            item(2, "Copy Dropbox Link", Some("Dropbox.CopyLink")),
+        ];
+        assert_eq!(cloud_link_item(&menu), Some(2));
+        let menu = [item(3, "Open", Some("open")), item(4, "Copy link", None)];
+        assert_eq!(cloud_link_item(&menu), Some(4));
+        let menu = [
+            ShellMenuEntry::Submenu {
+                label: "Dropbox".into(),
+                access: None,
+                enabled: true,
+                icon: None,
+                children: vec![item(5, "Copy Dropbox Link", None)],
+                lazy: None,
+            },
+            item(6, "Open link target", None),
+        ];
+        assert_eq!(cloud_link_item(&menu), Some(5));
+        assert_eq!(cloud_link_item(&[item(7, "Open link target", None)]), None);
+    }
 }

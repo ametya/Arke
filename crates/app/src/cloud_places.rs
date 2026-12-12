@@ -9,9 +9,148 @@
 //! - a provider that pinned nothing keeps all its roots (Explorer would show none, but they're
 //!   still worth a click).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use arke_core::path::{key, key_within};
+use gpui::Rgba;
+use rust_i18n::t;
+
+use crate::theme;
+
+/// A sync provider Arke can tell from the path, for the badge and the link command. Cloud Files
+/// providers are found by their attributes too; Dropbox and Google Drive are not Cloud Files
+/// clients, so their folders are found by where they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloudProvider {
+    OneDrive,
+    Dropbox,
+    GoogleDrive,
+}
+
+impl CloudProvider {
+    /// Its name, for the badge's tooltip.
+    pub(crate) fn label(self) -> String {
+        match self {
+            Self::OneDrive => t!("cloud.provider_onedrive").into_owned(),
+            Self::Dropbox => t!("cloud.provider_dropbox").into_owned(),
+            Self::GoogleDrive => t!("cloud.provider_google_drive").into_owned(),
+        }
+    }
+
+    /// The cloud glyph's color. Dropbox and Google Drive are both blue; the tooltip names them.
+    pub(crate) fn color(self) -> Rgba {
+        match self {
+            Self::GoogleDrive => theme::tag_green(),
+            Self::OneDrive | Self::Dropbox => theme::tag_blue(),
+        }
+    }
+}
+
+/// The Dropbox and Google Drive folders found on this PC, as (label, path), for the sidebar.
+/// Only folders that exist; the client itself is never started.
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "the sidebar places are Windows' for now")
+)]
+pub(crate) fn provider_places() -> Vec<(String, PathBuf)> {
+    let mut places: Vec<(String, PathBuf)> = Vec::new();
+    for (provider, roots) in [
+        (CloudProvider::Dropbox, dropbox_roots()),
+        (CloudProvider::GoogleDrive, google_roots()),
+    ] {
+        for path in roots {
+            if !path.is_dir() || places.iter().any(|(_, seen)| seen == path) {
+                continue;
+            }
+            let label = path.file_name().map_or_else(
+                || provider.label(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            places.push((label, path.clone()));
+        }
+    }
+    places
+}
+
+/// Which provider `path` is in, when its folder says so. Read from the path only (and Dropbox's
+/// `info.json` for a folder moved elsewhere): no network, no sync client started.
+pub(crate) fn provider_of(path: &Path) -> Option<CloudProvider> {
+    if dropbox_roots().iter().any(|root| path.starts_with(root)) || has_component(path, "dropbox") {
+        return Some(CloudProvider::Dropbox);
+    }
+    if google_roots().iter().any(|root| path.starts_with(root))
+        || has_component(path, "google drive")
+        || is_google_my_drive(path)
+    {
+        return Some(CloudProvider::GoogleDrive);
+    }
+    if has_component(path, "onedrive") {
+        return Some(CloudProvider::OneDrive);
+    }
+    None
+}
+
+/// Whether a path part is `name`, ignoring case (Windows paths).
+fn has_component(path: &Path, name: &str) -> bool {
+    path.components().any(|component| {
+        component
+            .as_os_str()
+            .to_str()
+            .is_some_and(|part| part.eq_ignore_ascii_case(name))
+    })
+}
+
+/// Google Drive for desktop mounts its files as `X:\My Drive` (and `My Drive (user@…)`), not
+/// under a folder called "Google Drive".
+fn is_google_my_drive(path: &Path) -> bool {
+    path.ancestors().any(|ancestor| {
+        ancestor
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("My Drive"))
+            && ancestor
+                .parent()
+                .is_some_and(|parent| parent.parent().is_none())
+    })
+}
+
+/// The usual Dropbox folders, plus the paths its `info.json` names (a moved Dropbox).
+fn dropbox_roots() -> &'static [PathBuf] {
+    static DROPBOX_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    DROPBOX_ROOTS.get_or_init(|| {
+        let mut roots = Vec::new();
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            roots.push(PathBuf::from(home).join("Dropbox"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA")
+            && let Ok(text) =
+                std::fs::read_to_string(PathBuf::from(local).join("Dropbox/info.json"))
+            && let Ok(info) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            for account in ["personal", "business"] {
+                if let Some(path) = info[account]["path"].as_str() {
+                    roots.push(PathBuf::from(path));
+                }
+            }
+        }
+        roots.sort();
+        roots.dedup();
+        roots
+    })
+}
+
+/// The folder Google Drive for desktop usually uses when it is not a mounted drive.
+fn google_roots() -> &'static [PathBuf] {
+    static GOOGLE_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    GOOGLE_ROOTS.get_or_init(|| {
+        let Some(home) = std::env::var_os("USERPROFILE") else {
+            return Vec::new();
+        };
+        let home = PathBuf::from(home);
+        vec![home.join("Google Drive"), home.join("My Drive")]
+    })
+}
 
 /// A Cloud Files sync root.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,5 +318,27 @@ mod tests {
         let pinned = [pin("Docs", r"C:\Docs")];
         assert_eq!(labels(&pick(&roots, &pinned)), ["Docs"]);
         assert!(!key_within(r"c:\docs2", r"c:\docs"));
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn providers_are_told_from_the_path() {
+        assert_eq!(
+            provider_of(Path::new(r"C:\Users\me\OneDrive\photo.jpg")),
+            Some(CloudProvider::OneDrive)
+        );
+        assert_eq!(
+            provider_of(Path::new(r"C:\Users\me\Dropbox\work\a.docx")),
+            Some(CloudProvider::Dropbox)
+        );
+        assert_eq!(
+            provider_of(Path::new(r"C:\Users\me\Google Drive\a.txt")),
+            Some(CloudProvider::GoogleDrive)
+        );
+        assert_eq!(
+            provider_of(Path::new(r"G:\My Drive\notes\a.txt")),
+            Some(CloudProvider::GoogleDrive)
+        );
+        assert_eq!(provider_of(Path::new(r"C:\Work\a.txt")), None);
     }
 }

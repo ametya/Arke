@@ -683,8 +683,9 @@ impl Explorer {
 
     // ───────────────────────── Cells ─────────────────────────
 
-    /// A Details row's cells after Name, in the header's order.
-    pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
+    /// A Details row's cells after Name, in the header's order. `size_max` is the biggest size
+    /// in view, which the Size column's bars are drawn against.
+    pub(super) fn detail_cells(&self, entry: &Entry, size_max: u64) -> Vec<AnyElement> {
         self.detail_columns()
             .map(|col| match col {
                 Col::Modified | Col::Created => {
@@ -696,7 +697,9 @@ impl Explorer {
                     let text = self.date_text(time, crate::prefs::full_dates());
                     date_cell(text, crate::prefs::width(col)).into_any_element()
                 }
-                Col::Size => size_cell(entry, self.folder_size(&entry.name)).into_any_element(),
+                Col::Size => {
+                    size_cell(entry, self.folder_size(&entry.name), size_max).into_any_element()
+                }
                 Col::Type => text_cell(col, arke_core::format::type_label(entry)),
                 Col::Extension => text_cell(col, shown_extension(entry)),
                 // In the UI font a dash is narrow, and `rw-------` reads as a short smudge.

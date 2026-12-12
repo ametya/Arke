@@ -6,10 +6,20 @@ use std::path::Path;
 use gpui::{App, Context};
 
 use super::Workspace;
+use crate::settings::SettingsStore;
 
 impl Workspace {
     /// Every pane of this window follows the rename, the ones behind a page and in other tabs too.
     pub(crate) fn follow_rename(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        // Tags follow the item wherever it went.
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    settings.rekey_tags(from, to);
+                },
+                cx,
+            );
+        });
         let views: Vec<_> = self
             .tabs
             .iter()

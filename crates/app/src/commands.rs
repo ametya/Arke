@@ -663,6 +663,8 @@ pub(crate) fn bind_defaults(cx: &mut App) {
     crate::explorer::bind_keys(cx);
     crate::workspace::bind_keys(cx);
     crate::palette::bind_keys(cx);
+    // Read the scripts before the first menu asks for them, off the UI thread.
+    crate::plugins::warm();
 }
 
 /// Whether `binding` is one of the default keys of `command`, which new keys replace.

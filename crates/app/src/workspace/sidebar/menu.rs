@@ -51,6 +51,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
+        A::OpenTag(_) => Icon::Tag,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
@@ -144,6 +145,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
         A::MapDrive
+        | A::OpenTag(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -225,6 +227,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
+        A::OpenTag(_) => 15,
         A::ToggleFollow(_) => 14,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,

@@ -749,7 +749,7 @@ impl Sidebar {
             PlaceKind::Folder(kf) => (known_icon(kf), None),
             PlaceKind::Wsl => (Icon::Terminal, None),
             PlaceKind::Phone => (Icon::Phone, None),
-            PlaceKind::Cloud => (Icon::Cloud, None),
+            PlaceKind::Cloud | PlaceKind::CloudFolder => (Icon::Cloud, None),
         };
         // Drives get free space on the right and a thin usage bar under the label.
         let space = space.filter(|&(_, total)| total > 0).map(|(free, total)| {
@@ -866,6 +866,7 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
             kind,
             PlaceKind::Folder(KnownFolder::Profile)
                 | PlaceKind::Cloud
+                | PlaceKind::CloudFolder
                 | PlaceKind::Drive { remote: false, .. }
                 | PlaceKind::Wsl
                 | PlaceKind::Phone

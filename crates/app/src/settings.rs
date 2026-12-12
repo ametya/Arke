@@ -908,6 +908,8 @@ pub(crate) struct Settings {
     pub(crate) place_names: crate::place_names::Names,
     /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
     pub(crate) favorite_names: crate::place_names::Names,
+    /// Color tags by normalized path (`tags.rs`): a file or folder marked across folders.
+    pub(crate) tags: crate::tags::Tags,
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1216,6 +1218,7 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            tags: crate::tags::Tags::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),

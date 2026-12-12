@@ -140,6 +140,9 @@ impl Workspace {
                     let _ = shell.set_clipboard_text(&path.display().to_string());
                 });
             }
+            SidebarAction::OpenTag(color) => {
+                crate::tags_window::open(color, Arc::clone(&self.services.shell), cx);
+            }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
                     .update(cx, |e, cx| e.open_properties(vec![(path, folder)], cx));

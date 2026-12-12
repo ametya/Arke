@@ -78,6 +78,7 @@ mod cloud_places;
 mod commands;
 mod crashlog;
 mod disk_turns;
+mod duplicate_finder;
 mod explorer;
 mod external;
 mod finish_first;
@@ -108,6 +109,7 @@ mod palette;
 use platform::paths;
 mod place_names;
 mod platform;
+mod plugins;
 mod prefs;
 mod press_guard;
 mod properties;
@@ -126,6 +128,8 @@ mod shell;
 #[cfg(windows)]
 mod shell_host;
 mod spring;
+mod tags;
+mod tags_window;
 mod texts;
 #[cfg(windows)]
 mod thumb_host;

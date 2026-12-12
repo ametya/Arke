@@ -261,6 +261,83 @@ sidebar.favorites:
   ru: "Избранное"
   fr: "Favoris"
   ko: "즐겨찾기"
+sidebar.smart_folders:
+  en: Smart folders
+  zh-TW: 智慧資料夾
+  zh-CN: 智能文件夹
+  de: Intelligente Ordner
+  es: Carpetas inteligentes
+  pt-BR: Pastas inteligentes
+  ja: スマートフォルダー
+  ru: "Умные папки"
+  fr: "Dossiers intelligents"
+  ko: "스마트 폴더"
+tags.title:
+  en: Tagged items
+  zh-TW: 已標籤的項目
+  zh-CN: 已加标签的项目
+  de: Markierte Elemente
+  es: Elementos etiquetados
+  pt-BR: Itens com etiqueta
+  ja: タグ付きの項目
+  ru: "Элементы с метками"
+  fr: "Éléments étiquetés"
+  ko: "태그된 항목"
+tags.none:
+  en: Nothing is tagged with this color.
+  zh-TW: 沒有項目使用這個顏色。
+  zh-CN: 没有项目使用这个颜色。
+  de: Mit dieser Farbe ist nichts markiert.
+  es: No hay nada etiquetado con este color.
+  pt-BR: Nada está marcado com esta cor.
+  ja: この色のタグが付いた項目はありません。
+  ru: "Элементов с этой меткой нет."
+  fr: "Rien n'est étiqueté avec cette couleur."
+  ko: "이 색으로 태그된 항목이 없습니다."
+tags.items_one:
+  en: 1 item
+  zh-TW: 1 個項目
+  zh-CN: 1 个项目
+  de: 1 Element
+  es: 1 elemento
+  pt-BR: 1 item
+  ja: 1 個の項目
+  ru: "1 элемент"
+  fr: "1 élément"
+  ko: "항목 1개"
+tags.items_other:
+  en: "%{count} items"
+  zh-TW: "%{count} 個項目"
+  zh-CN: "%{count} 个项目"
+  de: "%{count} Elemente"
+  es: "%{count} elementos"
+  pt-BR: "%{count} itens"
+  ja: "%{count} 個の項目"
+  ru: "Элементов: %{count}"
+  fr: "%{count} éléments"
+  ko: "항목 %{count}개"
+tags.open_hint:
+  en: Double-click an item to open it.
+  zh-TW: 按兩下項目即可開啟。
+  zh-CN: 双击项目即可打开。
+  de: Doppelklicken Sie ein Element, um es zu öffnen.
+  es: Haga doble clic en un elemento para abrirlo.
+  pt-BR: Clique duas vezes em um item para abri-lo.
+  ja: 項目をダブルクリックすると開きます。
+  ru: "Дважды щёлкните элемент, чтобы открыть его."
+  fr: "Double-cliquez sur un élément pour l'ouvrir."
+  ko: "항목을 두 번 클릭하면 열립니다."
+tags.reload:
+  en: Refresh
+  zh-TW: 重新整理
+  zh-CN: 刷新
+  de: Aktualisieren
+  es: Actualizar
+  pt-BR: Atualizar
+  ja: 更新
+  ru: "Обновить"
+  fr: "Actualiser"
+  ko: "새로 고침"
 sidebar.hide_section:
   en: Hide
   zh-TW: 隱藏

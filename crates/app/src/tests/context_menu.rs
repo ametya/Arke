@@ -715,3 +715,31 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
     let (_, offset) = panel(cx);
     assert!(offset < px(0.), "scrolled down to the last row: {offset:?}");
 }
+
+/// "Find duplicates" sits right under "Search in this folder" for a folder, and is in the folder
+/// background's menu too, where it searches the folder shown.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn find_duplicates_is_in_the_folder_and_background_menus(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\d", vec![dir("sub"), file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\d");
+    wait_until(cx, &view, "load", loaded(r"C:\d"));
+    let duplicates = t!("menu.find_duplicates").into_owned();
+
+    // A folder's own menu: right under the subfolder search.
+    right_click(&view, cx, Some(0));
+    let labels = menu_labels(&view, cx).expect("the folder menu opens");
+    let at = labels
+        .iter()
+        .position(|label| *label == duplicates)
+        .unwrap_or_else(|| panic!("{duplicates:?} in {labels:?}"));
+    assert_eq!(labels[at - 1], t!("menu.search_in_folder").into_owned());
+    cx.simulate_keystrokes("escape");
+
+    // The background's, with no selection.
+    right_click(&view, cx, None);
+    let labels = menu_labels(&view, cx).expect("the folder background's menu opens");
+    assert!(labels.contains(&duplicates), "{labels:?}");
+    cx.simulate_keystrokes("escape");
+}

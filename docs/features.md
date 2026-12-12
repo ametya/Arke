@@ -6,6 +6,10 @@ What Arke does, in more detail than the [README](../README.md). What changed whe
 *Experimental* features are covered by automated tests and local test servers but not yet widely
 used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
+This fork adds color tags and tag smart folders, duplicate search, Size-column bars, Lua/Wasm
+plugins and Dropbox/Google Drive detection; [fork status](fork-status.md) says exactly what is and
+isn't done.
+
 ## Browse
 
 - Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
@@ -13,6 +17,14 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
+- Find duplicates… in a folder's or the folder background's menu compares files by size, their
+  first 64 KiB and a full SHA-256, and lists the copies in a window of its own, biggest waste
+  first; nothing is deleted there.
+- The Size column draws a small bar under each item's size, as long as it is big beside the
+  biggest item in view.
+- Color tags: mark files and folders from the context menu with one of seven colors. The dot
+  follows the item across folders, and every color in use gets a smart folder in the sidebar with
+  everything tagged with it, wherever it is.
 - Each folder remembers its view and sort.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
@@ -91,6 +103,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   allow it for that location). Mapped drives and network places can get names of their own, kept in
   Arke only.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
+  Dropbox and Google Drive folders are found by path too, listed in the sidebar, and mark their
+  files with the provider's badge; "Copy cloud link" runs the provider's own Windows command.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
@@ -110,6 +124,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface
   ([integration](integration.md)).
+- Plugins: `.lua` scripts in `%APPDATA%\Arke\plugins` add commands to the context menu, run on a
+  worker thread with a small `arke` API, and are stopped if they loop. `.wasm` commands run through
+  `wasmtime` when it is installed ([plugins](plugins.md)).
 - Updates download quietly in the background and install the next time Arke restarts, never while
   files are being copied and never over a metered connection.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,

@@ -2794,6 +2794,72 @@ cloud.online_only:
   ru: "Только в сети"
   fr: "En ligne uniquement"
   ko: "온라인 전용"
+cloud.provider_onedrive:
+  en: OneDrive
+  zh-TW: OneDrive
+  zh-CN: OneDrive
+  de: OneDrive
+  es: OneDrive
+  pt-BR: OneDrive
+  ja: OneDrive
+  ru: OneDrive
+  fr: OneDrive
+  ko: OneDrive
+cloud.provider_dropbox:
+  en: Dropbox
+  zh-TW: Dropbox
+  zh-CN: Dropbox
+  de: Dropbox
+  es: Dropbox
+  pt-BR: Dropbox
+  ja: Dropbox
+  ru: Dropbox
+  fr: Dropbox
+  ko: Dropbox
+cloud.provider_google_drive:
+  en: Google Drive
+  zh-TW: Google 雲端硬碟
+  zh-CN: Google 云端硬盘
+  de: Google Drive
+  es: Google Drive
+  pt-BR: Google Drive
+  ja: Google ドライブ
+  ru: Google Диск
+  fr: Google Drive
+  ko: Google 드라이브
+cloud.copy_link:
+  en: "Copy cloud link"
+  zh-TW: "複製雲端連結"
+  zh-CN: "复制云端链接"
+  de: "Cloud-Link kopieren"
+  es: "Copiar enlace en la nube"
+  pt-BR: "Copiar link na nuvem"
+  ja: "クラウドのリンクをコピー"
+  ru: "Копировать облачную ссылку"
+  fr: "Copier le lien cloud"
+  ko: "클라우드 링크 복사"
+cloud.link_copied:
+  en: "Link copied."
+  zh-TW: "已複製連結。"
+  zh-CN: "已复制链接。"
+  de: "Link kopiert."
+  es: "Enlace copiado."
+  pt-BR: "Link copiado."
+  ja: "リンクをコピーしました。"
+  ru: "Ссылка скопирована."
+  fr: "Lien copié."
+  ko: "링크를 복사했습니다."
+cloud.no_link:
+  en: "This provider has no Copy link command."
+  zh-TW: "此提供者沒有複製連結的命令。"
+  zh-CN: "此提供商没有复制链接的命令。"
+  de: "Dieser Anbieter hat keinen Befehl zum Kopieren eines Links."
+  es: "Este proveedor no tiene un comando para copiar el enlace."
+  pt-BR: "Este provedor não tem um comando para copiar o link."
+  ja: "このプロバイダーにはリンクをコピーするコマンドがありません。"
+  ru: "У этого поставщика нет команды копирования ссылки."
+  fr: "Ce fournisseur n'a pas de commande pour copier un lien."
+  ko: "이 공급자에는 링크 복사 명령이 없습니다."
 cloud.local:
   en: "Available on this device"
   zh-TW: "可在此裝置上使用"

@@ -254,6 +254,10 @@ impl Explorer {
 
     /// The menu for the selected items (or the folder background), with its Windows menu and
     /// pinned commands' sources asked for.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the menu's sources are all asked for in one place, before it opens"
+    )]
     fn make_context_menu(
         &mut self,
         position: Point<Pixels>,
@@ -300,6 +304,7 @@ impl Explorer {
         };
         // A folder's "New" lists the file types read last (#735), never waiting for a read.
         let new_list = targets.is_empty().then(|| self.new_list(cx));
+        let tags = SettingsStore::global(cx).read(cx).settings.tags.clone();
         let mut entries = self.build_menu(
             &targets,
             pinned,
@@ -307,6 +312,7 @@ impl Explorer {
             &apps,
             net_search,
             new_list.as_ref(),
+            &tags,
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
@@ -566,6 +572,7 @@ impl Explorer {
         apps: &[OpenWithApp],
         net_search: Option<bool>,
         new_list: Option<&NewList>,
+        tags: &crate::tags::Tags,
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
@@ -611,6 +618,13 @@ impl Explorer {
                     None,
                     C::OpenTerminal,
                 ),
+            ]);
+            // The hit list may span folders; there is no one folder to search.
+            if !self.search.mode {
+                entries.push(item(t!("menu.find_duplicates"), None, C::FindDuplicates));
+            }
+            entries.push(plugins_submenu(&[]));
+            entries.extend([
                 MenuEntry::Separator,
                 item(pin_label(pinned), None, C::TogglePin),
                 // The folder's own, as Alt+Enter with nothing selected; Windows' would open
@@ -666,6 +680,7 @@ impl Explorer {
                 None,
                 C::SearchInFolder,
             ));
+            entries.push(item(t!("menu.find_duplicates"), None, C::FindDuplicates));
             entries.push(MenuEntry::Separator);
             entries.push(item(pin_label(pinned), None, C::TogglePin));
             // Network folders can be added to whole-PC search on their own, so large shares needn't
@@ -840,6 +855,15 @@ impl Explorer {
                 None,
                 C::CopyRelativePath,
             ));
+        }
+        // One color for the whole selection, as File Explorer's own tags would be.
+        entries.push(tag_submenu(targets, tags));
+        entries.push(plugins_submenu(targets));
+        if targets
+            .iter()
+            .all(|(path, _)| crate::cloud_places::provider_of(path).is_some())
+        {
+            entries.push(item(t!("cloud.copy_link"), None, C::CopyCloudLink));
         }
         // A folder's "New folder…" is a button here too, a click away (#190); the keyboard has it
         // in "New".
@@ -1087,6 +1111,74 @@ impl Explorer {
     }
 }
 
+/// The plugins submenu: the scripts that apply to `targets`, then the folder and reload rows.
+fn plugins_submenu(targets: &[(PathBuf, bool)]) -> MenuEntry {
+    use MenuCommand as C;
+    let mut children: Vec<MenuEntry> = crate::plugins::all()
+        .iter()
+        .filter(|plugin| crate::plugins::applies(plugin, targets))
+        .map(|plugin| item(plugin.label.clone(), None, C::RunPlugin(plugin.index)))
+        .collect();
+    if !children.is_empty() {
+        children.push(MenuEntry::Separator);
+    }
+    children.push(item(t!("menu.plugins_folder"), None, C::OpenPluginsFolder));
+    children.push(item(t!("menu.plugins_reload"), None, C::RefreshPlugins));
+    let label = t!("menu.plugins");
+    MenuEntry::Submenu {
+        label: label.into(),
+        access: None,
+        enabled: true,
+        icon: None,
+        glyph: Some(Icon::Bolt),
+        children,
+        shell: false,
+        lazy: None,
+        key: None,
+        pin: None,
+    }
+}
+
+/// The tag submenu: one checked color, then "No tag".
+fn tag_submenu(targets: &[(PathBuf, bool)], tags: &crate::tags::Tags) -> MenuEntry {
+    use MenuCommand as C;
+    let current = targets
+        .first()
+        .and_then(|(path, _)| tags.get(&arke_core::path::key(path)))
+        .map(|tag| tag.color)
+        .filter(|color| {
+            targets.iter().all(|(path, _)| {
+                tags.get(&arke_core::path::key(path)).map(|tag| tag.color) == Some(*color)
+            })
+        });
+    let mut children: Vec<MenuEntry> = crate::tags::TagColor::ALL
+        .into_iter()
+        .map(|color| {
+            checked_item(
+                color.label(),
+                None,
+                C::SetTag(Some(color)),
+                current == Some(color),
+            )
+        })
+        .collect();
+    children.push(MenuEntry::Separator);
+    children.push(item(t!("menu.tag_none"), None, C::SetTag(None)));
+    let label = t!("menu.tag");
+    MenuEntry::Submenu {
+        label: label.into(),
+        access: None,
+        enabled: true,
+        icon: None,
+        glyph: Some(Icon::Tag),
+        children,
+        shell: false,
+        lazy: None,
+        key: None,
+        pin: None,
+    }
+}
+
 /// Which "Context menu" setting toggles this entry (`workspace/menuprefs.rs`). Basic entries have
 /// none and can't be hidden.
 fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
@@ -1102,6 +1194,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),
             C::SearchInFolder => Some("search_folder"),
+            C::FindDuplicates => Some("find_duplicates"),
             C::RevealInExplorer => Some("reveal"),
             C::Properties => Some("properties"),
             C::SetBackground => Some("set_background"),
@@ -1163,6 +1256,7 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::NewOfType(_)
             | C::OpenFileLocation
             | C::ToggleSearchNetwork
+            | C::CopyCloudLink
     )
 }
 

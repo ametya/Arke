@@ -687,6 +687,16 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "caption.rs CLOSE_EDGE_HOVERED",
         "drawn by Close; a change refreshes the window (`caption.rs`)",
     ),
+    (
+        "cloud_places.rs DROPBOX_ROOTS",
+        "the Dropbox folders from its info.json, read once; the badge that reads them is drawn \
+         again with the row",
+    ),
+    (
+        "cloud_places.rs GOOGLE_ROOTS",
+        "the usual Google Drive folders, read once; the badge that reads them is drawn again \
+         with the row",
+    ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
         "crashlog.rs QUEUE",
@@ -753,6 +763,16 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "media.rs HANDLER_PROBE",
         "whether the thumbnail handler probe has started; never drawn",
+    ),
+    (
+        "plugins.rs CACHE",
+        "the plugin list read from disk; a menu built after a reload draws it, and the reload's \
+         notice redraws the pane",
+    ),
+    (
+        "plugins.rs LOADING",
+        "one plugin-folder read at a time, so a menu and the startup warm-up don't read it twice; \
+         never drawn",
     ),
     (
         "search_history.rs PUBLISHED",

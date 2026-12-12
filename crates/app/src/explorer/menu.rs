@@ -174,6 +174,19 @@ pub(crate) enum MenuCommand {
     NewFileIn,
     /// Folder item: a subfolder search rooted at it, like VS Code's "Find in Folder".
     SearchInFolder,
+    /// Folder item or background: list the files below it that hold the same bytes, in a window
+    /// of their own.
+    FindDuplicates,
+    /// Item menu: mark the selection with this color (`None`: no tag).
+    SetTag(Option<crate::tags::TagColor>),
+    /// Item menu: run the plugin at this index (`plugins.rs`).
+    RunPlugin(usize),
+    /// Plugins menu: open the folder scripts are read from.
+    OpenPluginsFolder,
+    /// Plugins menu: read the folder again.
+    RefreshPlugins,
+    /// Item menu in a Dropbox or Google Drive folder: run the provider's own "Copy link".
+    CopyCloudLink,
     /// Undo the last file operation (Ctrl+Z).
     Undo,
     /// Redo the last undone file operation (Ctrl+Y).
@@ -315,7 +328,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
         C::Compress => Icon::Zip,
-        C::Refresh => Icon::Refresh,
+        C::Refresh | C::RefreshPlugins => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
         C::ViewIcons => Icon::ViewGrid,
         C::ViewColumns => Icon::ViewColumns,
@@ -328,10 +341,14 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ImportSettings => Icon::Settings,
         C::SetBackground => Icon::Image,
         C::KeepOnDevice => Icon::Drive,
-        C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget => Icon::Folder,
-        C::ToggleSearchNetwork | C::SearchInFolder => Icon::Search,
-        C::FreeUpSpace => Icon::Cloud,
+        C::OpenFileLocation | C::OpenHitLocation | C::GoToLinkTarget | C::OpenPluginsFolder => {
+            Icon::Folder
+        }
+        C::ToggleSearchNetwork | C::SearchInFolder | C::FindDuplicates => Icon::Search,
+        C::FreeUpSpace | C::CopyCloudLink => Icon::Cloud,
         C::AddToShelf => Icon::Shelf,
+        C::SetTag(_) => Icon::Tag,
+        C::RunPlugin(_) => Icon::Bolt,
         C::ToggleSync => Icon::Link,
         C::ToggleCompare => Icon::Compare,
         _ => return None,

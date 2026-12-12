@@ -15,12 +15,13 @@ use std::cell::RefCell;
 
 /// The entries in their built-in order: a folder's menu, top to bottom (the folder
 /// background's "View" with the "New" it comes after there).
-pub(crate) const DEFAULT: [&str; 20] = [
+pub(crate) const DEFAULT: [&str; 21] = [
     "open",
     "new_tab",
     "new",
     "view",
     "search_folder",
+    "find_duplicates",
     "pin",
     "terminal",
     "archive",
@@ -308,8 +309,15 @@ mod tests {
 
     #[test]
     fn a_moved_entry_joins_the_group_it_lands_in() {
+        // A row's index in the built-in order, by name: adding a row must not rewrite this test.
+        let at = |key: &str| {
+            DEFAULT
+                .iter()
+                .position(|k| *k == key)
+                .expect("a built-in entry")
+        };
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
-        let order = moved(&DEFAULT, 15, 1);
+        let order = moved(&DEFAULT, at("copy_path"), 1);
         assert_eq!(
             arranged(&FOLDER, &order),
             [
@@ -331,7 +339,7 @@ mod tests {
         );
         // Pin dragged to the very top: with the row that follows it, into Open's group. The icon
         // row stays at the end.
-        let order = moved(&DEFAULT, 5, 0);
+        let order = moved(&DEFAULT, at("pin"), 0);
         assert_eq!(
             arranged(&FOLDER, &order),
             [

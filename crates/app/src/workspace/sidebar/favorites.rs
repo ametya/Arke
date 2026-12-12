@@ -14,13 +14,16 @@ use rust_i18n::t;
 use super::pin_drag::start_pin_drag;
 use super::sections::{section_id, section_rule};
 use super::tiles::tile_icon_size;
-use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, display_name, place_icon};
+use super::{
+    DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, SidebarEvent, display_name, place_icon,
+};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::shell::Place;
+use crate::tags::{self, TagColor};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::pindrop::{self, PinArea, PinDrops as _};
@@ -407,7 +410,84 @@ impl Sidebar {
                     )
                 }),
         );
+        // Smart folders, under the favorites' own list: one row per tag color in use, opening
+        // every item tagged with it. They belong to Favorites, so hiding or folding it takes
+        // them too.
+        let tags: Vec<(TagColor, usize)> = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            settings
+                .tags_in_use()
+                .into_iter()
+                .map(|color| (color, settings.tag_count(color)))
+                .collect()
+        };
+        if !tags.is_empty() && !list_hidden {
+            out.push(smart_folders_label());
+            for (color, count) in tags {
+                out.push(self.render_tag_row(color, count, cx));
+            }
+        }
         (out, Some(start))
+    }
+
+    fn render_tag_row(&self, color: TagColor, count: usize, cx: &mut Context<Self>) -> AnyElement {
+        let label = color.label();
+        let count_text = tn!("tags.items", count).into_owned();
+        let spoken = format!("{label}, {count_text}");
+        let row = div()
+            .id(gpui::ElementId::Name(
+                format!("open-tag:{}", color.key()).into(),
+            ))
+            .debug_selector(move || format!("open-tag:{}", color.key()))
+            .a11y(gpui::Role::TreeItem, spoken)
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_8())
+            .pl(theme::s_4())
+            .pr(theme::s_8())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::wash()))
+            // Same width as a tree chevron, so the dot lines up with the folders above.
+            .child(div().size(theme::s_20()).flex_none())
+            .child(tags::dot(color, theme::s_8()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(label),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(count_text),
+            )
+            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                cx.emit(SidebarEvent::Action(SidebarAction::OpenTag(color)));
+            }));
+        self.nav_row(
+            row,
+            SharedString::from(format!("tag-{}", color.key())),
+            false,
+            move || super::super::sidebar_keys::NavRow {
+                depth: 1,
+                expanded: None,
+                open: std::rc::Rc::new(move |this, window, cx| {
+                    this.run_sidebar_action(SidebarAction::OpenTag(color), window, cx);
+                }),
+                expand: None,
+                menu: None,
+                pin: None,
+                section: None,
+            },
+            self.workspace.clone(),
+        )
+        .into_any_element()
     }
 
     /// Physical size a favorite's custom icon, drawn `size` wide, is asked for at: by the
@@ -553,6 +633,30 @@ impl Sidebar {
             .filter(|r| r.path == path)
             .map(|r| r.input.clone())
     }
+}
+
+/// The small heading over the smart folders, inside the favorites list.
+fn smart_folders_label() -> AnyElement {
+    div()
+        .debug_selector(|| "smart-folders-label".to_owned())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .pt(theme::s_8())
+        .pb(theme::s_2())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(
+            svg()
+                .path(Icon::Tag.path())
+                .size(theme::icon_sm())
+                .flex_none()
+                .text_color(theme::text_subtle()),
+        )
+        .child(t!("sidebar.smart_folders").into_owned())
+        .into_any_element()
 }
 
 /// What a favorite on the tiles is called without a name of its own: the place's name (a mapped

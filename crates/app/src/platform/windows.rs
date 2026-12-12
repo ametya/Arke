@@ -693,6 +693,10 @@ impl Shell for WinShell {
         quick_access::read_pins()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the places are listed in Explorer's order in one pass"
+    )]
     fn load_places(&self) -> Vec<Place> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -739,6 +743,18 @@ impl Shell for WinShell {
             path,
             kind: PlaceKind::Cloud,
         }));
+        // Dropbox and Google Drive keep no Cloud Files roots: show the folders found by path,
+        // unless a drive or one of the roots above already has them.
+        for (label, path) in crate::cloud_places::provider_places() {
+            if places.iter().any(|place| place.path == path) {
+                continue;
+            }
+            places.push(Place {
+                label,
+                path,
+                kind: PlaceKind::CloudFolder,
+            });
+        }
 
         let mask = listed_drives();
         // Removable drives left out for having no disk, logged when that set changes.

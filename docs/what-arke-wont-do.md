@@ -4,21 +4,17 @@ Some requests come up again and again, and the answer to them is settled. Here i
 why, and what to use instead, so you don't have to open an issue and wait for the same reply. Issues
 that ask for these are closed with a link to the [short list](../README.md#what-arke-wont-do).
 
-## Plugins or extensions that run inside Arke
+## Plugins from other programs
 
-Arke replaces a program you open hundreds of times a day. When code inside it misbehaves, freezes or
-crashes, it's Arke that feels broken, and you can't tell whose code it was. A plugin API would also
-have to stay compatible for years, and with one maintainer it would hold back every change to Arke's
-own code. That's why even the context-menu extensions Windows itself loads run in a separate process,
-never in Arke. A sandbox doesn't change this: a plugin's commands, panels and settings still live in
-Arke's menus, sidebar and file operations.
+Arke has its own plugin folder, and only that: scripts the user puts in `%APPDATA%\Arke\plugins`
+add commands to the context menu. They are Arke's own, opt-in extension point, not a way for other
+programs to load code into it. Lua runs in an embedded interpreter with an instruction limit; Wasm
+runs through `wasmtime` in its own process. Arke never loads a plugin from another program's
+folder, and Windows' context-menu extensions still run out of process as before.
 
 **Instead:** other programs work with Arke from the outside, through the [integration
 API](integration.md) (read what Arke shows, search the whole computer, open a folder, run a command),
-the way launchers and scripts work with Everything. Planned additions: notifications when the folder
-or selection changes, and custom commands that run a program of your choice on the selected files from
-the context menu or toolbar. Around 1.0 there will also be a place that collects community tools built
-on it.
+the way launchers and scripts work with Everything.
 
 ## Putting code into other programs
 
@@ -35,11 +31,11 @@ extension it loads, can change anything on your PC, and a file manager is open a
 operation needs administrator rights (pasting into Program Files, say), Arke asks Windows (UAC) for
 that operation only, and it runs outside Arke.
 
-## Special support for a single program
+## Cloud providers' private APIs
 
-Arke has no code written for one particular app, launcher or sync client. Every tool gets the same
-integration API and the same Windows mechanisms, so one tool's update can't break Arke and every tool
-is treated the same.
+Arke finds Dropbox and Google Drive folders by path and asks their own Windows context-menu
+extension for "Copy link"; it doesn't hold cloud credentials or call a provider's private API. One
+provider's update can change its own command without breaking Arke.
 
 ## Network access you didn't ask for
 

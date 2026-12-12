@@ -32,9 +32,12 @@ use super::cells::{
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::cloud_places;
 use crate::media::MediaKey;
 use crate::press_guard::is_double_click;
+use crate::settings::SettingsStore;
 use crate::shell::KnownFolder;
+use crate::tags;
 use crate::text_input::TextInput;
 use crate::theme;
 
@@ -431,6 +434,10 @@ impl Explorer {
             Box::new(cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
                 this.on_name_pressed(ix);
             }));
+        let tag_path = self
+            .model
+            .as_ref()
+            .map(|model| model.path.join(&*entry.name));
         div()
             .flex_1()
             .min_w_0()
@@ -445,6 +452,12 @@ impl Explorer {
                 Some(press),
                 rename_box_h(self.row_height()),
             ))
+            .children(tag_path.as_deref().and_then(|path| tag_badge(path, cx)))
+            .children(
+                tag_path
+                    .as_deref()
+                    .and_then(|path| provider_badge(path, cx)),
+            )
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
             ))
@@ -462,6 +475,23 @@ impl Explorer {
                 Some(c) => d.w(c.name).flex_none(),
                 None => d.flex_1().min_w_0(),
             })
+    }
+
+    /// The biggest size in view, for the Size column's bars. Files and folders together; folders
+    /// whose size is not known yet take part with 0.
+    fn size_max_in(&self, entries: &[Entry], range: Range<usize>) -> u64 {
+        let sizes = self.folder_sizes.snapshot();
+        range
+            .filter_map(|ix| entries.get(ix))
+            .map(|entry| {
+                if entry.is_dir_like() {
+                    sizes.get(&entry.name).copied().unwrap_or(0)
+                } else {
+                    entry.size
+                }
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     /// `tips`: which of the rows get a tooltip with their whole name (column view names cut off).
@@ -493,6 +523,12 @@ impl Explorer {
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let columns = self.columns_active();
+        // The biggest item in view, for the Size column's bars. Not needed in the column view.
+        let size_max = if columns {
+            0
+        } else {
+            self.size_max_in(&entries, range.clone())
+        };
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -556,7 +592,7 @@ impl Explorer {
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
                     .when(!columns, |d| {
-                        d.children(self.detail_cells(entry))
+                        d.children(self.detail_cells(entry, size_max))
                     })
                     .children(ime_anchor)
                     .into_any_element()
@@ -699,36 +735,36 @@ impl Explorer {
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        match rename_input {
-            Some(rename) => name_cell(
+        if let Some(rename) = rename_input {
+            return name_cell(
                 entry,
                 Some(rename),
                 SharedString::default(),
                 false,
                 None,
                 theme::s_24(),
-            ),
-            None => div()
-                .debug_selector({
-                    let name = Arc::clone(&entry.name);
-                    move || format!("name:{name}")
-                })
-                .w_full()
-                .text_center()
-                .line_clamp(2)
-                // Two lines can't fit (long name with no break points): ellipsize the second line
-                // rather than clipping the sides.
-                .text_ellipsis()
-                .text_size(theme::fs_12())
-                .child(self.shown_name_of(entry))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
-                        this.on_name_pressed(ix);
-                    }),
-                )
-                .into_any_element(),
+            );
         }
+        div()
+            .debug_selector({
+                let name = Arc::clone(&entry.name);
+                move || format!("name:{name}")
+            })
+            .w_full()
+            .text_center()
+            .line_clamp(2)
+            // Two lines can't fit (long name with no break points): ellipsize the second line
+            // rather than clipping the sides.
+            .text_ellipsis()
+            .text_size(theme::fs_12())
+            .child(self.shown_name_of(entry))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
+                    this.on_name_pressed(ix);
+                }),
+            )
+            .into_any_element()
     }
 
     /// The check box in a tile's top-left, when check boxes are on.
@@ -1249,6 +1285,11 @@ impl Explorer {
     ) -> AnyElement {
         let entry = &hit.entry;
         let location = hit_location(base, hit);
+        let tag_path = self
+            .search
+            .results
+            .as_ref()
+            .map(|results| results.root.join(&*hit.rel));
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
@@ -1299,6 +1340,12 @@ impl Explorer {
                                     .truncate()
                                     .child(SharedString::from(Arc::clone(&entry.name))),
                             )
+                            .children(tag_path.as_deref().and_then(|path| {
+                                tag_badge(path, cx)
+                            }))
+                            .children(tag_path.as_deref().and_then(|path| {
+                                provider_badge(path, cx)
+                            }))
                             .children(hit.snippet.clone().map(|line| {
                                 div()
                                     .flex_1()
@@ -1321,7 +1368,7 @@ impl Explorer {
                     move || format!("date:{rel}")
                 }),
             )
-            .child(size_cell(entry, super::super::sizes::FolderSize::Unknown))
+            .child(size_cell(entry, super::super::sizes::FolderSize::Unknown, 0))
             .into_any_element()
     }
 
@@ -1597,6 +1644,49 @@ fn outline_button(
     }
     .into_div()
     .on_click(on_click)
+}
+
+/// A dot of the item's tag after its name, with the color's name as its tooltip. `None` when the
+/// item has no tag, or before the settings exist (unit tests).
+fn tag_badge(path: &Path, cx: &App) -> Option<AnyElement> {
+    let color = SettingsStore::try_global(cx)?
+        .read(cx)
+        .settings
+        .tag_of(path)?;
+    let selector = format!("tag:{}", path.display());
+    Some(
+        div()
+            .id(gpui::ElementId::Name(selector.clone().into()))
+            .debug_selector(move || selector)
+            .flex_none()
+            .tooltip(crate::workspace::tooltip(SharedString::from(color.label())))
+            .child(tags::dot(color, theme::s_8()))
+            .into_any_element(),
+    )
+}
+
+/// A small cloud for Dropbox or Google Drive folders after the name; OneDrive's items already
+/// carry the Cloud Files badge. Tooltip names the provider.
+fn provider_badge(path: &Path, _cx: &App) -> Option<AnyElement> {
+    let provider = cloud_places::provider_of(path)?;
+    if provider == cloud_places::CloudProvider::OneDrive {
+        return None;
+    }
+    let selector = format!("provider:{}", path.display());
+    Some(
+        div()
+            .id(gpui::ElementId::Name(selector.clone().into()))
+            .debug_selector(move || selector)
+            .flex_none()
+            .tooltip(crate::workspace::tooltip(provider.label()))
+            .child(
+                svg()
+                    .path(Icon::Cloud.path())
+                    .size(theme::icon())
+                    .text_color(provider.color()),
+            )
+            .into_any_element(),
+    )
 }
 
 /// Scrolls the list only along the axis of the gesture: a sideways swipe on a touchpad is back

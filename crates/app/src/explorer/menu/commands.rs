@@ -1,7 +1,7 @@
 //! Running what was picked in a menu, and the commands only a menu has: copying paths, opening
 //! a terminal or Windows' "Open with", revealing in File Explorer.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{Context, Window};
@@ -138,6 +138,73 @@ impl Explorer {
                 if let Some((path, true)) = targets.first().cloned() {
                     self.search_in_folder(path, window, cx);
                 }
+            }
+            C::FindDuplicates => {
+                // A folder's own menu searches inside it; the background menu searches the
+                // folder shown.
+                let root = targets
+                    .first()
+                    .filter(|(_, dir)| *dir)
+                    .map(|(path, _)| path.clone())
+                    .or_else(|| self.current_path().map(std::path::Path::to_path_buf));
+                if let Some(root) = root {
+                    self.open_duplicates(root, cx);
+                }
+            }
+            C::SetTag(tag) => {
+                let paths: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(
+                        |settings| {
+                            settings.set_tag(&paths, tag);
+                        },
+                        cx,
+                    );
+                });
+            }
+            C::RunPlugin(index) => {
+                let paths: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
+                let folder = self
+                    .current_path()
+                    .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+                crate::plugins::run(
+                    index,
+                    paths,
+                    folder,
+                    Arc::clone(&self.services.shell),
+                    self.events_tx.clone(),
+                );
+            }
+            C::OpenPluginsFolder => {
+                if let Some(dir) = crate::plugins::dir() {
+                    if let Err(err) = std::fs::create_dir_all(&dir) {
+                        log::warn!("cannot make the plugins folder {}: {err}", dir.display());
+                    } else {
+                        self.navigate(dir, arke_core::NavKind::New, cx);
+                    }
+                }
+            }
+            C::RefreshPlugins => {
+                crate::plugins::refresh();
+                crate::plugins::all();
+                let _ = self
+                    .events_tx
+                    .send(AppEvent::Notice(Ok(t!("plugins.reloaded").into_owned())));
+            }
+            C::CopyCloudLink => {
+                let paths: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
+                let shell = Arc::clone(&self.services.shell);
+                let events = self.events_tx.clone();
+                spawn_thread("cloud-link", move || {
+                    let notice = match crate::shell::copy_cloud_link(shell.as_ref(), &paths) {
+                        Ok(true) => AppEvent::Notice(Ok(t!("cloud.link_copied").into_owned())),
+                        Ok(false) => AppEvent::Notice(Err(t!("cloud.no_link").into_owned())),
+                        Err(err) => {
+                            AppEvent::Notice(Err(format!("{}: {err}", t!("cloud.copy_link"))))
+                        }
+                    };
+                    let _ = events.send(notice);
+                });
             }
             C::Undo => self.undo_file_op(&crate::explorer::UndoFileOp, window, cx),
             C::Redo => self.redo_file_op(&crate::explorer::RedoFileOp, window, cx),
@@ -528,6 +595,14 @@ impl Explorer {
         // Opened once the menu or key press that asked for it is done with this window.
         cx.defer(move |cx| {
             crate::properties::open(services, targets, cx);
+        });
+    }
+
+    /// The Find duplicates window for `root`, opened after the menu that asked for it is done.
+    pub(crate) fn open_duplicates(&self, root: PathBuf, cx: &mut Context<Self>) {
+        let fs = Arc::clone(&self.services.fs);
+        cx.defer(move |cx| {
+            crate::duplicate_finder::open(fs, root, cx);
         });
     }
 }

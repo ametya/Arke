@@ -44,6 +44,21 @@ GPU-rendered, written in Rust, one small exe.</p>
   </tr>
 </table>
 
+## This fork
+
+This is a fork of upstream Arke with the requested additions below. The rest of this README
+describes upstream Arke; the detailed, honest status is in
+**[docs/fork-status.md](docs/fork-status.md)**.
+
+- **Added here:** duplicate-file search (SHA-256), Size-column bars, seven color tags with automatic
+  tag-based smart folders, Lua/Wasm context-menu plugins, and Dropbox / Google Drive detection with
+  provider badges and **Copy cloud link**.
+- **Already upstream, unchanged:** optional USN-journal index service, out-of-process shell
+  extensions with pinning, dual-pane folder compare, OneDrive/Cloud Files status.
+- **Not done yet:** Authenticode signing / SmartScreen (needs a trusted certificate), a full treemap
+  window, arbitrary saved-search smart folders, provider APIs or native Dropbox/Google Drive sync
+  states, and a Zed-like plugin surface beyond context-menu commands.
+
 ## Why Arke
 
 - **It stays responsive.** Listing, sorting, thumbnails, search and file operations all run off the UI
@@ -173,11 +188,12 @@ Not yet. `crates/core` is mostly platform-independent, but the parts that make A
 
 These come up often and are settled; [the reasons and what to use instead](docs/what-arke-wont-do.md).
 
-- **Plugins that run inside Arke.** Other programs work with it through the
-  [integration API](docs/integration.md).
+- **Plugins from other programs.** Arke has its own opt-in plugin folder ([plugins](docs/plugins.md));
+  other programs work with it through the [integration API](docs/integration.md).
 - **Put code into other programs**, such as replacing their Open and Save dialogs.
 - **Run as administrator on its own.** Only the operation that needs it asks.
-- **Special support for a single program.**
+- **Cloud providers' private APIs.** Dropbox and Google Drive are found by path; "Copy link" runs
+  their own Windows command.
 - **Network access you didn't ask for**, or telemetry.
 - **A web browser** inside Arke.
 - **A setting for every preference**, or **anything that makes Arke slower**.

@@ -289,6 +289,13 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         note: Some("menupref.folders"),
     },
     MenuPref {
+        key: "find_duplicates",
+        switch_id: Some("menu-pref-find_duplicates"),
+        icon: Icon::Search,
+        label: &["menu.find_duplicates"],
+        note: Some("menupref.folders"),
+    },
+    MenuPref {
         key: "pin",
         switch_id: Some("menu-pref-pin"),
         icon: Icon::Pin,
@@ -1016,6 +1023,7 @@ fn preview_rows(s: &Settings) -> Vec<Option<PreviewRow>> {
             ..preview_row(Some("new"), Icon::Plus, t!("menu.new").into_owned())
         }),
         row("search_folder", Icon::Search, "menu.search_in_folder"),
+        row("find_duplicates", Icon::Search, "menu.find_duplicates"),
         None,
         row("pin", Icon::Pin, "sidebar.add_favorite"),
         row("terminal", Icon::Terminal, "menu.open_terminal"),

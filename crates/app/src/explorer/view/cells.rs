@@ -14,7 +14,7 @@ use arke_core::format::format_size;
 use arke_core::path::NameError;
 use gpui::{
     AnyElement, App, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString, Window,
-    anchored, deferred, div, img, prelude::*, px, svg,
+    anchored, deferred, div, img, prelude::*, px, relative, svg,
 };
 
 use super::super::told_highlight;
@@ -612,9 +612,20 @@ pub(in crate::explorer) fn hit_location(base: Option<&Path>, hit: &arke_core::Se
 pub(in crate::explorer) fn size_cell(
     entry: &Entry,
     folder: super::super::sizes::FolderSize,
+    max: u64,
 ) -> impl IntoElement {
     let (text, subtle) = size_text(entry, folder);
+    // A bar under the number, as long as the item is big beside the biggest one in view: folders
+    // and files together, so a folder holding a big ISO shows it.
+    let bytes = size_bytes(entry, folder);
+    let width = match bytes {
+        Some(bytes) if max > 0 && bytes > 0 => {
+            Some(((bytes as f64 / max as f64).clamp(0., 1.)) as f32)
+        }
+        _ => None,
+    };
     div()
+        .relative()
         .w(crate::prefs::size_width())
         .flex_none()
         .flex()
@@ -624,7 +635,34 @@ pub(in crate::explorer) fn size_cell(
         } else {
             theme::text_muted()
         })
+        .when_some(width, |d, width| {
+            d.child(
+                div()
+                    .debug_selector(move || format!("size-bar:{}", entry.name))
+                    .absolute()
+                    .right_0()
+                    .bottom(theme::s_4())
+                    .h(theme::s_2())
+                    .w(relative(width))
+                    .rounded(theme::R_FULL)
+                    .bg(theme::signal())
+                    .opacity(0.45),
+            )
+        })
         .child(text)
+}
+
+/// The size the Size column stands for: a folder's computed total, or a file's own size.
+fn size_bytes(entry: &Entry, folder: super::super::sizes::FolderSize) -> Option<u64> {
+    use super::super::sizes::FolderSize;
+    if entry.is_dir_like() {
+        match folder {
+            FolderSize::Known { bytes, .. } => Some(bytes),
+            FolderSize::Computing | FolderSize::Unknown => None,
+        }
+    } else {
+        Some(entry.size)
+    }
 }
 
 /// The Size column's text, and whether it's dimmed (a folder's size still being computed).

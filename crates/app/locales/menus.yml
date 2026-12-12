@@ -360,6 +360,171 @@ menu.search_in_folder:
   ru: "Искать в этой папке"
   fr: "Rechercher dans ce dossier"
   ko: "이 폴더에서 검색"
+menu.find_duplicates:
+  en: "Find duplicates…"
+  zh-TW: "尋找重複檔案…"
+  zh-CN: "查找重复文件…"
+  de: "Duplikate suchen…"
+  es: "Buscar duplicados…"
+  pt-BR: "Localizar duplicados…"
+  ja: "重複ファイルを検索…"
+  ru: "Найти дубликаты…"
+  fr: "Rechercher les doublons…"
+  ko: "중복 파일 찾기…"
+menu.tag:
+  en: "Tag"
+  zh-TW: "標籤"
+  zh-CN: "标签"
+  de: "Markieren"
+  es: "Etiqueta"
+  pt-BR: "Etiqueta"
+  ja: "タグ"
+  ru: "Метка"
+  fr: "Étiquette"
+  ko: "태그"
+menu.tag_none:
+  en: "No tag"
+  zh-TW: "取消標籤"
+  zh-CN: "取消标签"
+  de: "Keine Markierung"
+  es: "Sin etiqueta"
+  pt-BR: "Sem etiqueta"
+  ja: "タグなし"
+  ru: "Без метки"
+  fr: "Aucune étiquette"
+  ko: "태그 없음"
+tag.red:
+  en: Red
+  zh-TW: 紅色
+  zh-CN: 红色
+  de: Rot
+  es: Rojo
+  pt-BR: Vermelho
+  ja: 赤
+  ru: "Красный"
+  fr: Rouge
+  ko: 빨강
+tag.orange:
+  en: Orange
+  zh-TW: 橙色
+  zh-CN: 橙色
+  de: Orange
+  es: Naranja
+  pt-BR: Laranja
+  ja: オレンジ
+  ru: "Оранжевый"
+  fr: Orange
+  ko: 주황
+tag.yellow:
+  en: Yellow
+  zh-TW: 黃色
+  zh-CN: 黄色
+  de: Gelb
+  es: Amarillo
+  pt-BR: Amarelo
+  ja: 黄
+  ru: "Жёлтый"
+  fr: Jaune
+  ko: 노랑
+tag.green:
+  en: Green
+  zh-TW: 綠色
+  zh-CN: 绿色
+  de: Grün
+  es: Verde
+  pt-BR: Verde
+  ja: 緑
+  ru: "Зелёный"
+  fr: Vert
+  ko: 초록
+tag.blue:
+  en: Blue
+  zh-TW: 藍色
+  zh-CN: 蓝色
+  de: Blau
+  es: Azul
+  pt-BR: Azul
+  ja: 青
+  ru: "Синий"
+  fr: Bleu
+  ko: 파랑
+tag.purple:
+  en: Purple
+  zh-TW: 紫色
+  zh-CN: 紫色
+  de: Violett
+  es: Morado
+  pt-BR: Roxo
+  ja: 紫
+  ru: "Фиолетовый"
+  fr: Violet
+  ko: 보라
+tag.gray:
+  en: Gray
+  zh-TW: 灰色
+  zh-CN: 灰色
+  de: Grau
+  es: Gris
+  pt-BR: Cinza
+  ja: グレー
+  ru: "Серый"
+  fr: Gris
+  ko: 회색
+menu.plugins:
+  en: Plugins
+  zh-TW: 外掛
+  zh-CN: 插件
+  de: Plugins
+  es: Complementos
+  pt-BR: Plugins
+  ja: プラグイン
+  ru: "Плагины"
+  fr: "Extensions"
+  ko: "플러그인"
+menu.plugins_folder:
+  en: "Open plugins folder"
+  zh-TW: "開啟外掛資料夾"
+  zh-CN: "打开插件文件夹"
+  de: "Plugin-Ordner öffnen"
+  es: "Abrir carpeta de complementos"
+  pt-BR: "Abrir pasta de plugins"
+  ja: "プラグインフォルダーを開く"
+  ru: "Открыть папку плагинов"
+  fr: "Ouvrir le dossier des extensions"
+  ko: "플러그인 폴더 열기"
+menu.plugins_reload:
+  en: "Reload plugins"
+  zh-TW: "重新載入外掛"
+  zh-CN: "重新加载插件"
+  de: "Plugins neu laden"
+  es: "Recargar complementos"
+  pt-BR: "Recarregar plugins"
+  ja: "プラグインを再読み込み"
+  ru: "Перезагрузить плагины"
+  fr: "Recharger les extensions"
+  ko: "플러그인 다시 로드"
+plugins.reloaded:
+  en: "Plugins reloaded."
+  zh-TW: "外掛已重新載入。"
+  zh-CN: "插件已重新加载。"
+  de: "Plugins neu geladen."
+  es: "Complementos recargados."
+  pt-BR: "Plugins recarregados."
+  ja: "プラグインを再読み込みしました。"
+  ru: "Плагины перезагружены."
+  fr: "Extensions rechargées."
+  ko: "플러그인을 다시 로드했습니다."
+plugins.no_wasmtime:
+  en: "Wasm plugins need wasmtime in PATH (or ARKE_WASMTIME)."
+  zh-TW: "Wasm 外掛需要 PATH 中的 wasmtime（或設定 ARKE_WASMTIME）。"
+  zh-CN: "Wasm 插件需要 PATH 中的 wasmtime（或设置 ARKE_WASMTIME）。"
+  de: "Wasm-Plugins brauchen wasmtime im PATH (oder ARKE_WASMTIME)."
+  es: "Los complementos Wasm necesitan wasmtime en PATH (o ARKE_WASMTIME)."
+  pt-BR: "Plugins Wasm precisam do wasmtime no PATH (ou ARKE_WASMTIME)."
+  ja: "Wasm プラグインには PATH 上の wasmtime（または ARKE_WASMTIME）が必要です。"
+  ru: "Для плагинов Wasm нужен wasmtime в PATH (или ARKE_WASMTIME)."
+  fr: "Les extensions Wasm nécessitent wasmtime dans PATH (ou ARKE_WASMTIME)."
+  ko: "Wasm 플러그인은 PATH의 wasmtime(또는 ARKE_WASMTIME)이 필요합니다."
 menu.copy_relative_path:
   en: "Copy relative path"
   zh-TW: "複製相對路徑"
