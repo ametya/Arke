@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use arke_core::path::{key, key_within};
+use arke_core::path::{is_within, key, key_within};
 use gpui::Rgba;
 use rust_i18n::t;
 
@@ -73,31 +73,57 @@ pub(crate) fn provider_places() -> Vec<(String, PathBuf)> {
     places
 }
 
-/// Which provider `path` is in, when its folder says so. Read from the path only (and Dropbox's
-/// `info.json` for a folder moved elsewhere): no network, no sync client started.
+/// Which known provider root contains `path`. Dropbox roots may also come from `info.json`; no
+/// provider APIs are called and no sync client is started.
 pub(crate) fn provider_of(path: &Path) -> Option<CloudProvider> {
-    if dropbox_roots().iter().any(|root| path.starts_with(root)) || has_component(path, "dropbox") {
+    provider_of_in(path, dropbox_roots(), google_roots(), onedrive_roots())
+}
+
+fn provider_of_in(
+    path: &Path,
+    dropbox: &[PathBuf],
+    google: &[PathBuf],
+    onedrive: &[PathBuf],
+) -> Option<CloudProvider> {
+    if dropbox.iter().any(|root| is_within(path, root)) {
         return Some(CloudProvider::Dropbox);
     }
-    if google_roots().iter().any(|root| path.starts_with(root))
-        || has_component(path, "google drive")
-        || is_google_my_drive(path)
-    {
+    if google.iter().any(|root| is_within(path, root)) || is_google_my_drive(path) {
         return Some(CloudProvider::GoogleDrive);
     }
-    if has_component(path, "onedrive") {
+    if onedrive.iter().any(|root| is_within(path, root)) {
         return Some(CloudProvider::OneDrive);
     }
     None
 }
 
-/// Whether a path part is `name`, ignoring case (Windows paths).
-fn has_component(path: &Path, name: &str) -> bool {
-    path.components().any(|component| {
-        component
-            .as_os_str()
-            .to_str()
-            .is_some_and(|part| part.eq_ignore_ascii_case(name))
+/// Known OneDrive sync roots, from the client's environment variables and its usual folders.
+fn onedrive_roots() -> &'static [PathBuf] {
+    static ONEDRIVE_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    ONEDRIVE_ROOTS.get_or_init(|| {
+        let mut roots = ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .collect::<Vec<_>>();
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            let home = PathBuf::from(home);
+            if let Ok(entries) = std::fs::read_dir(&home) {
+                roots.extend(entries.flatten().filter_map(|entry| {
+                    let path = entry.path();
+                    let name = path.file_name()?.to_str()?;
+                    (path.is_dir()
+                        && (name.eq_ignore_ascii_case("OneDrive")
+                            || name
+                                .get(..9)
+                                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("OneDrive "))))
+                    .then_some(path)
+                }));
+            }
+        }
+        roots.sort();
+        roots.dedup();
+        roots
     })
 }
 
@@ -108,7 +134,10 @@ fn is_google_my_drive(path: &Path) -> bool {
         ancestor
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("My Drive"))
+            .is_some_and(|name| {
+                name.get(..8)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("My Drive"))
+            })
             && ancestor
                 .parent()
                 .is_some_and(|parent| parent.parent().is_none())
@@ -323,22 +352,29 @@ mod tests {
     #[test]
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn providers_are_told_from_the_path() {
+        let dropbox = [PathBuf::from(r"C:\Users\me\Dropbox")];
+        let google = [PathBuf::from(r"C:\Users\me\Google Drive")];
+        let onedrive = [PathBuf::from(r"C:\Users\me\OneDrive")];
+        let provider = |path| provider_of_in(path, &dropbox, &google, &onedrive);
         assert_eq!(
-            provider_of(Path::new(r"C:\Users\me\OneDrive\photo.jpg")),
+            provider(Path::new(r"C:\Users\me\OneDrive\photo.jpg")),
             Some(CloudProvider::OneDrive)
         );
         assert_eq!(
-            provider_of(Path::new(r"C:\Users\me\Dropbox\work\a.docx")),
+            provider(Path::new(r"C:\Users\me\Dropbox\work\a.docx")),
             Some(CloudProvider::Dropbox)
         );
         assert_eq!(
-            provider_of(Path::new(r"C:\Users\me\Google Drive\a.txt")),
+            provider(Path::new(r"C:\Users\me\Google Drive\a.txt")),
             Some(CloudProvider::GoogleDrive)
         );
         assert_eq!(
-            provider_of(Path::new(r"G:\My Drive\notes\a.txt")),
+            provider(Path::new(r"G:\My Drive\notes\a.txt")),
             Some(CloudProvider::GoogleDrive)
         );
-        assert_eq!(provider_of(Path::new(r"C:\Work\a.txt")), None);
+        assert_eq!(provider(Path::new(r"C:\Work\a.txt")), None);
+        assert_eq!(provider(Path::new(r"C:\Work\Dropbox\a.txt")), None);
+        assert_eq!(provider(Path::new(r"C:\Work\Google Drive\a.txt")), None);
+        assert_eq!(provider(Path::new(r"C:\Work\OneDrive\a.txt")), None);
     }
 }

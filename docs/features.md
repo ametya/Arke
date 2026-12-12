@@ -6,9 +6,9 @@ What Arke does, in more detail than the [README](../README.md). What changed whe
 *Experimental* features are covered by automated tests and local test servers but not yet widely
 used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
-This fork adds color tags and tag smart folders, duplicate search, Size-column bars, Lua/Wasm
-plugins and Dropbox/Google Drive detection; [fork status](fork-status.md) says exactly what is and
-isn't done.
+This fork adds color tags and tag smart folders, duplicate search, Size-column bars, saved whole-PC
+searches, Lua/Wasm plugins and Dropbox/Google Drive detection; [fork status](fork-status.md) says
+exactly what is and isn't done.
 
 ## Browse
 
@@ -25,6 +25,9 @@ isn't done.
 - Color tags: mark files and folders from the context menu with one of seven colors. The dot
   follows the item across folders, and every color in use gets a smart folder in the sidebar with
   everything tagged with it, wherever it is.
+- Save a **This PC** search from the search options panel. It appears under Saved searches in
+  Favorites and runs again in the active pane; the query is used as its initial name. Saved
+  searches are whole-PC only for now.
 - Each folder remembers its view and sort.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a

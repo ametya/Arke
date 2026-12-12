@@ -100,6 +100,7 @@ pub(crate) enum PanelItem {
     Filter(Facet),
     ClearFilters,
     Contents,
+    SaveSearch,
 }
 
 /// The search panel's own state: the filter menu open in it and its highlighted row, the
@@ -319,6 +320,34 @@ impl PcQuery {
 }
 
 impl Explorer {
+    /// Reuses a saved whole-PC query in this pane.
+    pub(crate) fn open_saved_search(
+        &mut self,
+        query: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search.within = None;
+        self.filter_terms.clear();
+        self.set_scope(Scope::Computer, cx);
+        self.filter_input
+            .update(cx, |input, cx| input.set_text(query, cx));
+        self.focus_filter_input(window, cx);
+    }
+
+    fn save_current_search(&self, cx: &mut Context<Self>) {
+        if self.scope() != Scope::Computer
+            || self.query.trim().is_empty()
+            || iq::has_content_term(&self.query)
+        {
+            return;
+        }
+        let query = self.query.trim().to_owned();
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.save_search(query), cx);
+        });
+    }
+
     /// The scope the box shows: the one waiting for the first character, else the one in use.
     pub(crate) const fn scope(&self) -> Scope {
         match self.search.waiting {
@@ -484,6 +513,12 @@ impl Explorer {
         }
         rows.push(filters);
         rows.push(vec![PanelItem::Contents]);
+        if self.scope() == Scope::Computer
+            && !self.query.trim().is_empty()
+            && !iq::has_content_term(&self.query)
+        {
+            rows.push(vec![PanelItem::SaveSearch]);
+        }
         rows
     }
 
@@ -593,6 +628,7 @@ impl Explorer {
                     self.toggle_contents(window, cx);
                 }
             }
+            PanelItem::SaveSearch => self.save_current_search(cx),
             PanelItem::IndexService => {
                 let (service, _) = index_control_state(cx);
                 if let (Some(global), Some((installed, false))) =
@@ -1240,6 +1276,36 @@ impl Explorer {
                     .child(status),
             )
             .child(self.render_filter_section(cursor, cx))
+            .when(
+                current == Scope::Computer
+                    && !self.query.trim().is_empty()
+                    && !iq::has_content_term(&self.query),
+                |d| {
+                    d.child(
+                        div()
+                            .id("save-search")
+                            .debug_selector(|| "save-search".to_owned())
+                            .a11y(gpui::Role::Button, t!("search.save_search").into_owned())
+                            .when(cursor == Some(PanelItem::SaveSearch), |d| {
+                                d.shadow(theme::focus_ring())
+                            })
+                            .px(theme::s_8())
+                            .h(theme::h_ctl_sm())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(theme::r_6())
+                            .cursor_pointer()
+                            .text_size(theme::fs_12())
+                            .text_color(theme::signal())
+                            .hover(|d| d.bg(theme::wash()))
+                            .child(t!("search.save_search").to_string())
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.save_current_search(cx);
+                            })),
+                    )
+                },
+            )
             .child(footer)
             // Last, so it covers what is below its button.
             .children(self.render_filter_menu(keyboard, cx));

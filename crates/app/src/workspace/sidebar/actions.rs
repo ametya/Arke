@@ -143,6 +143,16 @@ impl Workspace {
             SidebarAction::OpenTag(color) => {
                 crate::tags_window::open(color, Arc::clone(&self.services.shell), cx);
             }
+            SidebarAction::OpenSavedSearch(query) => {
+                self.active_view().update(cx, |view, cx| {
+                    view.open_saved_search(query, window, cx);
+                });
+            }
+            SidebarAction::ForgetSavedSearch(query) => {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|settings| settings.forget_search(&query), cx);
+                });
+            }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
                     .update(cx, |e, cx| e.open_properties(vec![(path, folder)], cx));

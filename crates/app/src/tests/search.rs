@@ -129,6 +129,7 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
         PanelItem::Filter(facet) => filter_name(facet),
         PanelItem::ClearFilters => t!("filter.clear_all").into_owned(),
         PanelItem::Contents => t!("filter.contents_tip").into_owned(),
+        PanelItem::SaveSearch => t!("search.save_search").into_owned(),
         PanelItem::IndexService | PanelItem::IndexRebuild => {
             panic!("the index buttons aren't named here")
         }
@@ -498,6 +499,62 @@ fn ctrl_k_searches_the_whole_computer(cx: &mut TestAppContext) {
         assert_eq!(v.query, "report", "the text stays");
     });
     assert!(in_box(cx));
+}
+
+/// A whole-PC query survives saving, reopening from Favorites and removing from its row.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn saved_pc_search_can_be_reopened_and_removed(cx: &mut TestAppContext) {
+    use crate::explorer::scope::Scope;
+    use crate::settings::SettingsStore;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\saved", vec![file("report.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\saved");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\saved"));
+
+    cx.simulate_keystrokes("ctrl-k");
+    cx.simulate_input("report");
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let save = cx.debug_bounds("save-search").expect("save action is shown");
+    cx.simulate_click(save.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let saved = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .saved_searches()
+    });
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].query, "report");
+
+    // Close the panel and clear the query, then reopen it by its sidebar row.
+    cx.simulate_keystrokes("escape escape");
+    cx.run_until_parked();
+    let row = cx
+        .debug_bounds("saved-search:report")
+        .expect("saved search is in Favorites");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    view.update(cx, |view, _| {
+        assert_eq!(view.query, "report");
+        assert_eq!(view.scope(), Scope::Computer);
+    });
+
+    let remove = cx
+        .debug_bounds("forget-search:report")
+        .expect("saved search has a remove button");
+    cx.simulate_click(remove.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let remaining = cx.update(|_, cx| {
+        SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .saved_searches()
+    });
+    assert!(remaining.is_empty());
 }
 
 /// #388: Ctrl+F from this PC or subfolders with the cursor in the box (and the scope strip open)

@@ -44,6 +44,14 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
   </tr>
 </table>
 
+## この fork について
+
+この fork では、重複ファイル検索、サイズ列のバー、カラータグとタグ連動のスマート
+フォルダー、PC 全体の検索保存、Lua/Wasm のコンテキストメニュー プラグイン、Dropbox / Google Drive のパス検出を追加しています。
+Authenticode 署名、ツリーマップ画面、名前やフォルダー範囲を指定できるスマートフォルダー、Dropbox / Google Drive の API と同期状態表示、
+パネルや設定画面を追加できるプラグイン基盤は未実装です。詳しくは英語の
+[fork の実装状況](docs/fork-status.md)を参照してください。
+
 ## Arke を選ぶ理由
 
 - **常に軽快に動きます。** 一覧表示、並べ替え、サムネイル、検索、ファイル操作はすべて UI スレッドの外で実行されます。応答のないネットワーク共有や 100,000 個のファイルがあるフォルダーがあっても、スクロールも入力もタブの切り替えも止まりません。
@@ -113,7 +121,7 @@ scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
 scoop install arke/arke
 ```
 
-Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、自身の鍵で署名されたファイルだけをインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
+Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、更新ファイルの minisign 署名を検証してからインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
 
 ## FAQ
 
@@ -175,10 +183,11 @@ cargo nextest run --workspace  # tests
 
 規約とリリース手順は [CONTRIBUTING.md](CONTRIBUTING.md)、コードの構成は [docs/architecture.md](docs/architecture.md) にあります（どちらも英語）。
 
-## コード署名ポリシー
+## Windows のコード署名
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/)（SignPath.io による無償のコード署名、証明書は SignPath Foundation が発行）。コミット、レビュー、承認：[Koimsurai](https://github.com/Koimsurai)。署名されるのは、このリポジトリの GitHub Actions のリリースワークフローがタグ付きコミットからビルドした exe だけで、各リリースは署名前に手作業で承認されます。
+リリース exe は Authenticode 署名されていません。そのため、初回起動時に SmartScreen が警告を表示することがあります。
+リリース ワークフローは更新ファイルに Arke の minisign 鍵で署名し、アプリは更新をインストールする前にその署名を検証します。
+これは Windows のコード署名とは別の仕組みで、SmartScreen の評価には影響しません。以前の upstream の説明にある SignPath ポリシーは、この fork のリリースには適用されません。
 
 ## プライバシー
 

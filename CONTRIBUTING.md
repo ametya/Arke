@@ -18,9 +18,12 @@ If you have found the cause in the code, say where in the issue; that is often m
 
 ## Development
 
-```bash
-cargo arke                     # run
-cargo nextest run --workspace  # tests (GPUI UI tests run headless)
+```powershell
+.\tools\dev-env.ps1                 # check requirements; no changes
+.\tools\dev-env.ps1 -Install        # install missing tools (Administrator for MSVC)
+.\tools\dev-env.ps1 -Install -Test  # install missing tools, then run workspace tests
+cargo arke                           # run
+cargo nextest run --workspace        # tests (GPUI UI tests run headless)
 cargo lint                     # clippy with -D warnings
 cargo fmt --all
 ```

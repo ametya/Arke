@@ -272,6 +272,17 @@ sidebar.smart_folders:
   ru: "Умные папки"
   fr: "Dossiers intelligents"
   ko: "스마트 폴더"
+sidebar.saved_searches:
+  en: Saved searches
+  zh-TW: 已儲存的搜尋
+  zh-CN: 已保存的搜索
+  de: Gespeicherte Suchen
+  es: Búsquedas guardadas
+  pt-BR: Pesquisas salvas
+  ja: 保存した検索
+  ru: "Сохраненные поиски"
+  fr: "Recherches enregistrées"
+  ko: 저장된 검색
 tags.title:
   en: Tagged items
   zh-TW: 已標籤的項目

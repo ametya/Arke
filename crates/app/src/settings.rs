@@ -831,6 +831,15 @@ impl TableTime {
     }
 }
 
+/// A search saved for reuse from the sidebar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SavedSearch {
+    /// Shown in the sidebar; initially the query itself.
+    pub(crate) name: String,
+    /// Everything-search query syntax.
+    pub(crate) query: String,
+}
+
 /// Every setting. Written by serde, read by `settings/read.rs`, which names each one.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[expect(
@@ -1341,6 +1350,51 @@ const NET_PLACES_MAX: usize = 6;
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    /// Saved whole-PC searches, stored in the forward-compatible settings map.
+    pub(crate) fn saved_searches(&self) -> Vec<SavedSearch> {
+        self.other
+            .get("saved_searches")
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default()
+    }
+
+    /// Adds a whole-PC search, keeping one entry per query and moving it to the front.
+    pub(crate) fn save_search(&mut self, query: String) {
+        let query = query.trim().to_owned();
+        if query.is_empty() {
+            return;
+        }
+        let mut saved_searches = self.saved_searches();
+        saved_searches.retain(|saved| saved.query != query);
+        saved_searches.insert(
+            0,
+            SavedSearch {
+                name: query.clone(),
+                query,
+            },
+        );
+        saved_searches.truncate(50);
+        self.other.insert(
+            "saved_searches".into(),
+            serde_json::to_value(saved_searches).unwrap_or_default(),
+        );
+    }
+
+    /// Removes the saved search with this query.
+    pub(crate) fn forget_search(&mut self, query: &str) {
+        let mut saved_searches = self.saved_searches();
+        saved_searches.retain(|saved| saved.query != query);
+        if saved_searches.is_empty() {
+            self.other.remove("saved_searches");
+        } else {
+            self.other.insert(
+                "saved_searches".into(),
+                serde_json::to_value(saved_searches).unwrap_or_default(),
+            );
+        }
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(
@@ -2318,6 +2372,32 @@ pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_searches_round_trip_deduplicate_and_remove() {
+        let mut settings = Settings::default();
+        settings.save_search("type:image summer".into());
+        settings.save_search("type:image summer".into());
+        settings.save_search("size:>1gb".into());
+        assert_eq!(
+            settings.saved_searches(),
+            [
+                SavedSearch {
+                    name: "size:>1gb".into(),
+                    query: "size:>1gb".into(),
+                },
+                SavedSearch {
+                    name: "type:image summer".into(),
+                    query: "type:image summer".into(),
+                }
+            ]
+        );
+        let saved = serde_json::to_value(&settings).unwrap();
+        let loaded: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(loaded.saved_searches(), settings.saved_searches());
+        settings.forget_search("type:image summer");
+        assert_eq!(settings.saved_searches().len(), 1);
+    }
 
     /// 0.10's enum: three variants, same rename rule. It must read what this version saves.
     #[derive(Deserialize)]

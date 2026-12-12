@@ -427,6 +427,16 @@ impl Sidebar {
                 out.push(self.render_tag_row(color, count, cx));
             }
         }
+        let saved_searches = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .saved_searches();
+        if !saved_searches.is_empty() && !list_hidden {
+            out.push(saved_searches_label());
+            for search in saved_searches {
+                out.push(self.render_saved_search_row(search, cx));
+            }
+        }
         (out, Some(start))
     }
 
@@ -479,6 +489,90 @@ impl Sidebar {
                 expanded: None,
                 open: std::rc::Rc::new(move |this, window, cx| {
                     this.run_sidebar_action(SidebarAction::OpenTag(color), window, cx);
+                }),
+                expand: None,
+                menu: None,
+                pin: None,
+                section: None,
+            },
+            self.workspace.clone(),
+        )
+        .into_any_element()
+    }
+
+    fn render_saved_search_row(
+        &self,
+        search: crate::settings::SavedSearch,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let search_query = search.query.clone();
+        let query = search_query.clone();
+        let debug_query = query.clone();
+        let forget_query = query.clone();
+        let click_query = search_query.clone();
+        let keyboard_query = search_query.clone();
+        let label = search.name;
+        let row = div()
+            .id(SharedString::from(format!("saved-search:{query}")))
+            .debug_selector(move || format!("saved-search:{debug_query}"))
+            .a11y(gpui::Role::TreeItem, label.clone())
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_8())
+            .pl(theme::s_4())
+            .pr(theme::s_4())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::wash()))
+            .child(div().size(theme::s_20()).flex_none())
+            .child(
+                svg()
+                    .path(Icon::Search.path())
+                    .size(theme::icon_sm())
+                    .flex_none()
+                    .text_color(theme::text_muted()),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(
+                div()
+                    .id(SharedString::from(format!("forget-search:{query}")))
+                    .a11y(gpui::Role::Button, t!("search.forget_search").into_owned())
+                    .rounded(theme::r_6())
+                    .p(theme::s_4())
+                    .hover(|d| d.bg(theme::wash_strong()))
+                    .child(
+                        svg()
+                            .path(Icon::Close.path())
+                            .size(theme::icon_sm())
+                            .text_color(theme::text_muted()),
+                    )
+                    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(SidebarEvent::Action(SidebarAction::ForgetSavedSearch(
+                            forget_query.clone(),
+                        )));
+                    })),
+            )
+            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                cx.emit(SidebarEvent::Action(SidebarAction::OpenSavedSearch(
+                    click_query.clone(),
+                )));
+            }));
+        self.nav_row(
+            row,
+            SharedString::from(format!("saved-search-key:{search_query}")),
+            false,
+            move || super::super::sidebar_keys::NavRow {
+                depth: 1,
+                expanded: None,
+                open: std::rc::Rc::new(move |this, window, cx| {
+                    this.run_sidebar_action(
+                        SidebarAction::OpenSavedSearch(keyboard_query.clone()),
+                        window,
+                        cx,
+                    );
                 }),
                 expand: None,
                 menu: None,
@@ -656,6 +750,29 @@ fn smart_folders_label() -> AnyElement {
                 .text_color(theme::text_subtle()),
         )
         .child(t!("sidebar.smart_folders").into_owned())
+        .into_any_element()
+}
+
+fn saved_searches_label() -> AnyElement {
+    div()
+        .debug_selector(|| "saved-searches-label".to_owned())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .pt(theme::s_8())
+        .pb(theme::s_2())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(
+            svg()
+                .path(Icon::Search.path())
+                .size(theme::icon_sm())
+                .flex_none()
+                .text_color(theme::text_subtle()),
+        )
+        .child(t!("sidebar.saved_searches").into_owned())
         .into_any_element()
 }
 

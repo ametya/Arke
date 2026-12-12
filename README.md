@@ -51,13 +51,13 @@ describes upstream Arke; the detailed, honest status is in
 **[docs/fork-status.md](docs/fork-status.md)**.
 
 - **Added here:** duplicate-file search (SHA-256), Size-column bars, seven color tags with automatic
-  tag-based smart folders, Lua/Wasm context-menu plugins, and Dropbox / Google Drive detection with
-  provider badges and **Copy cloud link**.
+  tag-based smart folders, saved whole-PC searches, Lua/Wasm context-menu plugins, and Dropbox /
+  Google Drive detection with provider badges and **Copy cloud link**.
 - **Already upstream, unchanged:** optional USN-journal index service, out-of-process shell
   extensions with pinning, dual-pane folder compare, OneDrive/Cloud Files status.
 - **Not done yet:** Authenticode signing / SmartScreen (needs a trusted certificate), a full treemap
-  window, arbitrary saved-search smart folders, provider APIs or native Dropbox/Google Drive sync
-  states, and a Zed-like plugin surface beyond context-menu commands.
+  window, saved searches with custom names or folder scope, provider APIs or native Dropbox/Google
+  Drive sync states, and a Zed-like plugin surface beyond context-menu commands.
 
 ## Why Arke
 
@@ -140,8 +140,9 @@ scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
 scoop install arke/arke
 ```
 
-Arke checks GitHub for a new version about once an hour and installs only files signed with its own
-key. The exes aren't code-signed for Windows, so SmartScreen may ask for confirmation the first time.
+Arke checks GitHub for a new version about once an hour and verifies the update's minisign signature
+before installing it. The exes aren't code-signed for Windows, so SmartScreen may ask for
+confirmation the first time.
 
 ## FAQ
 
@@ -210,21 +211,23 @@ Ideas and wording corrections are welcome as [issues](https://github.com/Koimsur
 
 You need Windows 10 or 11, the MSVC build tools and rustup.
 
-```bash
-cargo arke                     # run
-cargo nextest run --workspace  # tests
+```powershell
+.\tools\dev-env.ps1                 # check requirements; no changes
+.\tools\dev-env.ps1 -Install        # install missing tools (Administrator for MSVC)
+.\tools\dev-env.ps1 -Install -Test  # install missing tools, then run workspace tests
+cargo arke                           # run
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions and the release process,
 [docs/architecture.md](docs/architecture.md) how the code is laid out.
 
-## Code signing policy
+## Windows code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). Committers, reviewers and approvers:
-[Koimsurai](https://github.com/Koimsurai). Only exes built by this repository's release workflow on
-GitHub Actions from a tagged commit are signed, and each release is approved by hand before it is
-signed.
+Release executables are **not Authenticode-signed**. The release workflow signs update assets with
+Arke's minisign key so the app can verify updates before installing them; this is separate from
+Windows code signing and does not establish SmartScreen reputation. The SignPath policy in earlier
+upstream documentation does not describe this fork's release workflow. See
+[the fork status](docs/fork-status.md#not-done-or-deliberately-limited) for details.
 
 ## Privacy
 

@@ -348,6 +348,28 @@ scope.section:
   ru: "Где искать"
   fr: "Rechercher dans"
   ko: "검색 위치"
+search.save_search:
+  en: Save search
+  zh-TW: 儲存搜尋
+  zh-CN: 保存搜索
+  de: Suche speichern
+  es: Guardar búsqueda
+  pt-BR: Salvar pesquisa
+  ja: 検索を保存
+  ru: "Сохранить поиск"
+  fr: "Enregistrer la recherche"
+  ko: 검색 저장
+search.forget_search:
+  en: Remove saved search
+  zh-TW: 移除已儲存的搜尋
+  zh-CN: 移除已保存的搜索
+  de: Gespeicherte Suche entfernen
+  es: Quitar búsqueda guardada
+  pt-BR: Remover pesquisa salva
+  ja: 保存した検索を削除
+  ru: "Удалить сохраненный поиск"
+  fr: "Supprimer la recherche enregistrée"
+  ko: 저장된 검색 삭제
 search.panel:
   en: Search options
   zh-TW: 搜尋選項

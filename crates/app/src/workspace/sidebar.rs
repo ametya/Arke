@@ -142,6 +142,10 @@ pub(super) enum SidebarAction {
     ToggleSearchNetwork(PathBuf),
     /// A smart folder: the items tagged `color`, in a window of their own.
     OpenTag(crate::tags::TagColor),
+    /// Run a saved whole-PC search in the active pane.
+    OpenSavedSearch(String),
+    /// Remove a saved whole-PC search.
+    ForgetSavedSearch(String),
     /// Window menu (right click on the title bar).
     WindowMinimize,
     WindowMaximize,
