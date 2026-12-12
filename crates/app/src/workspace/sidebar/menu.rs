@@ -47,7 +47,9 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
-        A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
+        A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameSavedSearch(_) | A::RenameTab(_) => {
+            Icon::Rename
+        }
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
@@ -114,7 +116,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::RestoreAllRecycled => "restore_all",
         A::MoveToList(_) => "move_list",
         A::MoveToTiles(_) => "move_tiles",
-        A::RenamePlace(_) | A::RenameFavorite(_) => "rename",
+        A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameSavedSearch(_) => "rename",
         A::DisconnectDrive(_) => "disconnect",
         A::EjectDrive(_) => "eject",
         A::FormatDrive(_) => "format",
@@ -230,7 +232,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
-        A::OpenTag(_) | A::OpenSavedSearch(_) | A::ForgetSavedSearch(_) => 15,
+        A::OpenTag(_)
+        | A::OpenSavedSearch(_)
+        | A::RenameSavedSearch(_)
+        | A::ForgetSavedSearch(_) => 15,
         A::ToggleFollow(_) => 14,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,

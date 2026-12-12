@@ -750,6 +750,7 @@ impl Workspace {
             matches!(
                 action,
                 super::sidebar::SidebarAction::RenameFavorite(_)
+                    | super::sidebar::SidebarAction::RenameSavedSearch(_)
                     | super::sidebar::SidebarAction::RenamePlace(_)
             )
             .then_some(action)

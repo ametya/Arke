@@ -832,12 +832,45 @@ impl TableTime {
 }
 
 /// A search saved for reuse from the sidebar.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SavedSearch {
     /// Shown in the sidebar; initially the query itself.
     pub(crate) name: String,
     /// Everything-search query syntax.
     pub(crate) query: String,
+    /// Where the query runs: this PC, or one folder and its subfolders.
+    #[serde(default = "whole_pc_scope")]
+    pub(crate) scope: crate::explorer::scope::Scope,
+    /// The folder a subfolder search started in; `None` for this PC or the folder shown.
+    #[serde(default)]
+    pub(crate) folder: Option<PathBuf>,
+}
+
+/// Searches saved before scopes were added ran on this PC.
+const fn whole_pc_scope() -> crate::explorer::scope::Scope {
+    crate::explorer::scope::Scope::Computer
+}
+
+impl SavedSearch {
+    /// Whether two entries are the same saved search: the query, scope and folder, not the name.
+    pub(crate) fn same_place(&self, other: &Self) -> bool {
+        self.query == other.query && self.scope == other.scope && self.folder == other.folder
+    }
+
+    /// A stable id for the row (the name can change without moving it).
+    pub(crate) fn key(&self) -> String {
+        match self.scope {
+            crate::explorer::scope::Scope::Computer => self.query.clone(),
+            crate::explorer::scope::Scope::Subfolders => format!(
+                "{}|subfolders|{}",
+                self.query,
+                self.folder
+                    .as_ref()
+                    .map_or_else(String::new, |p| p.display().to_string())
+            ),
+            crate::explorer::scope::Scope::Here => format!("{}|here", self.query),
+        }
+    }
 }
 
 /// Every setting. Written by serde, read by `settings/read.rs`, which names each one.
@@ -1359,32 +1392,72 @@ impl Settings {
             .unwrap_or_default()
     }
 
-    /// Adds a whole-PC search, keeping one entry per query and moving it to the front.
-    pub(crate) fn save_search(&mut self, query: String) {
+    /// Adds a search, keeping one entry per query, scope and folder, and moving it to the front.
+    pub(crate) fn save_search(
+        &mut self,
+        query: String,
+        scope: crate::explorer::scope::Scope,
+        folder: Option<PathBuf>,
+    ) {
         let query = query.trim().to_owned();
-        if query.is_empty() {
+        if query.is_empty() || scope == crate::explorer::scope::Scope::Here {
             return;
         }
+        let folder = if scope == crate::explorer::scope::Scope::Subfolders {
+            folder
+        } else {
+            None
+        };
         let mut saved_searches = self.saved_searches();
-        saved_searches.retain(|saved| saved.query != query);
+        saved_searches.retain(|saved| {
+            !(saved.query == query && saved.scope == scope && saved.folder == folder)
+        });
         saved_searches.insert(
             0,
             SavedSearch {
                 name: query.clone(),
                 query,
+                scope,
+                folder,
             },
         );
         saved_searches.truncate(50);
-        self.other.insert(
-            "saved_searches".into(),
-            serde_json::to_value(saved_searches).unwrap_or_default(),
-        );
+        self.put_saved_searches(saved_searches);
     }
 
-    /// Removes the saved search with this query.
-    pub(crate) fn forget_search(&mut self, query: &str) {
+    /// Removes `search`, matching its query, scope and folder.
+    pub(crate) fn forget_search(&mut self, search: &SavedSearch) {
         let mut saved_searches = self.saved_searches();
-        saved_searches.retain(|saved| saved.query != query);
+        saved_searches.retain(|saved| !saved.same_place(search));
+        self.put_saved_searches(saved_searches);
+    }
+
+    /// Gives `search` a name of its own. Empty, or the query, brings the query back.
+    pub(crate) fn rename_search(&mut self, search: &SavedSearch, name: &str) {
+        let name: String = name
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect::<String>()
+            .trim()
+            .chars()
+            .take(64)
+            .collect();
+        let name = if name.is_empty() {
+            search.query.clone()
+        } else {
+            name
+        };
+        let mut saved_searches = self.saved_searches();
+        if let Some(saved) = saved_searches
+            .iter_mut()
+            .find(|saved| saved.same_place(search))
+        {
+            saved.name = name;
+            self.put_saved_searches(saved_searches);
+        }
+    }
+
+    fn put_saved_searches(&mut self, saved_searches: Vec<SavedSearch>) {
         if saved_searches.is_empty() {
             self.other.remove("saved_searches");
         } else {
@@ -2375,28 +2448,66 @@ mod tests {
 
     #[test]
     fn saved_searches_round_trip_deduplicate_and_remove() {
+        use crate::explorer::scope::Scope;
         let mut settings = Settings::default();
-        settings.save_search("type:image summer".into());
-        settings.save_search("type:image summer".into());
-        settings.save_search("size:>1gb".into());
+        settings.save_search("type:image summer".into(), Scope::Computer, None);
+        settings.save_search("type:image summer".into(), Scope::Computer, None);
+        settings.save_search("size:>1gb".into(), Scope::Computer, None);
+        settings.save_search(
+            "report".into(),
+            Scope::Subfolders,
+            Some(PathBuf::from(r"C:\Work")),
+        );
         assert_eq!(
             settings.saved_searches(),
             [
                 SavedSearch {
+                    name: "report".into(),
+                    query: "report".into(),
+                    scope: Scope::Subfolders,
+                    folder: Some(PathBuf::from(r"C:\Work")),
+                },
+                SavedSearch {
                     name: "size:>1gb".into(),
                     query: "size:>1gb".into(),
+                    scope: Scope::Computer,
+                    folder: None,
                 },
                 SavedSearch {
                     name: "type:image summer".into(),
                     query: "type:image summer".into(),
+                    scope: Scope::Computer,
+                    folder: None,
                 }
             ]
         );
         let saved = serde_json::to_value(&settings).unwrap();
         let loaded: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(loaded.saved_searches(), settings.saved_searches());
-        settings.forget_search("type:image summer");
-        assert_eq!(settings.saved_searches().len(), 1);
+
+        let target = settings.saved_searches()[0].clone();
+        settings.rename_search(&target, "  Work reports  ");
+        assert_eq!(settings.saved_searches()[0].name, "Work reports");
+        let target = settings.saved_searches()[0].clone();
+        settings.rename_search(&target, " ");
+        assert_eq!(settings.saved_searches()[0].name, "report");
+
+        let target = settings.saved_searches()[1].clone();
+        settings.forget_search(&target);
+        assert_eq!(settings.saved_searches().len(), 2);
+    }
+
+    #[test]
+    fn saved_searches_from_before_scopes_are_whole_pc() {
+        let mut settings = Settings::default();
+        settings.other.insert(
+            "saved_searches".into(),
+            serde_json::json!([{ "name": "old", "query": "old" }]),
+        );
+        let saved = settings.saved_searches();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].scope, crate::explorer::scope::Scope::Computer);
+        assert_eq!(saved[0].folder, None);
     }
 
     /// 0.10's enum: three variants, same rename rule. It must read what this version saves.

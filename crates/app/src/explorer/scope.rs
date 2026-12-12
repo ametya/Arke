@@ -320,30 +320,57 @@ impl PcQuery {
 }
 
 impl Explorer {
-    /// Reuses a saved whole-PC query in this pane.
+    /// Reuses a saved query in this pane, in the folder it was saved from when it has one.
     pub(crate) fn open_saved_search(
         &mut self,
-        query: String,
+        search: crate::settings::SavedSearch,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.search.within = None;
-        self.set_scope(Scope::Computer, cx);
+        let query = search.query;
+        match search.scope {
+            Scope::Computer => {
+                self.search.within = None;
+                self.set_scope(Scope::Computer, cx);
+            }
+            Scope::Subfolders => {
+                if let Some(folder) = search.folder {
+                    self.search_in_folder(folder, window, cx);
+                } else {
+                    self.search.within = None;
+                    self.search.root = None;
+                    self.set_scope(Scope::Subfolders, cx);
+                    self.refresh_placeholders(&rust_i18n::locale(), cx);
+                }
+            }
+            // Older or hand-edited entries only: a saved search is not made in the Here scope.
+            Scope::Here => {
+                self.search.within = None;
+                self.set_scope(Scope::Here, cx);
+            }
+        }
         // The box and `query` together, as typing would set them; `set_text` alone left `query`
         // empty, so the search never started.
         self.write_query(query, None, false, window, cx);
     }
 
     fn save_current_search(&self, cx: &mut Context<Self>) {
-        if self.scope() != Scope::Computer
-            || self.query.trim().is_empty()
-            || iq::has_content_term(&self.query)
+        let scope = self.scope();
+        if scope == Scope::Here || self.query.trim().is_empty() || iq::has_content_term(&self.query)
         {
             return;
         }
+        let folder = if scope == Scope::Subfolders {
+            self.search
+                .within
+                .clone()
+                .or_else(|| self.current_path().map(std::path::Path::to_path_buf))
+        } else {
+            None
+        };
         let query = self.query.trim().to_owned();
         crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(|settings| settings.save_search(query), cx);
+            store.update(|settings| settings.save_search(query, scope, folder), cx);
         });
     }
 
@@ -512,7 +539,7 @@ impl Explorer {
         }
         rows.push(filters);
         rows.push(vec![PanelItem::Contents]);
-        if self.scope() == Scope::Computer
+        if self.scope() != Scope::Here
             && !self.query.trim().is_empty()
             && !iq::has_content_term(&self.query)
         {
@@ -1280,7 +1307,7 @@ impl Explorer {
             )
             .child(self.render_filter_section(cursor, cx))
             .when(
-                current == Scope::Computer
+                current != Scope::Here
                     && !self.query.trim().is_empty()
                     && !iq::has_content_term(&self.query),
                 |d| {

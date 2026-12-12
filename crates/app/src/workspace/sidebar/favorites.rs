@@ -187,7 +187,7 @@ impl Sidebar {
         offset: usize,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Option<usize>) {
-        let renaming = self.favorite_rename.is_some();
+        let renaming = self.favorite_rename.is_some() || self.saved_search_rename.is_some();
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let pinned = settings.pinned.clone();
         let recycle_pinned = settings.recycle_pinned;
@@ -502,17 +502,27 @@ impl Sidebar {
         search: crate::settings::SavedSearch,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let search_query = search.query.clone();
-        let query = search_query.clone();
-        let debug_query = query.clone();
-        let forget_query = query.clone();
-        let forget_debug = query.clone();
-        let click_query = search_query.clone();
-        let keyboard_query = search_query.clone();
-        let label = search.name;
+        let key = search.key();
+        let debug_key = key.clone();
+        let forget_key = key.clone();
+        let forget_debug = key.clone();
+        let label = search.name.clone();
+        let open_action = SidebarAction::OpenSavedSearch(search.clone());
+        let forget_action = SidebarAction::ForgetSavedSearch(search.clone());
+        let rename_action = SidebarAction::RenameSavedSearch(search.clone());
+        let keyboard_open = open_action.clone();
+        let row_menu = vec![
+            (t!("menu.rename").to_string().into(), rename_action),
+            (
+                t!("search.forget_search").to_string().into(),
+                forget_action.clone(),
+            ),
+        ];
+        let keyboard_menu = row_menu.clone();
+        let renaming = self.saved_search_rename_box(&search);
         let row = div()
-            .id(SharedString::from(format!("saved-search:{query}")))
-            .debug_selector(move || format!("saved-search:{debug_query}"))
+            .id(SharedString::from(format!("saved-search:{key}")))
+            .debug_selector(move || format!("saved-search:{debug_key}"))
             .a11y(gpui::Role::TreeItem, label.clone())
             .h(theme::h_row_side())
             .flex()
@@ -532,10 +542,18 @@ impl Sidebar {
                     .flex_none()
                     .text_color(theme::text_muted()),
             )
-            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(match renaming {
+                Some(input) => crate::place_names::rename_box(input),
+                None => div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(label)
+                    .into_any_element(),
+            })
             .child(
                 div()
-                    .id(SharedString::from(format!("forget-search:{query}")))
+                    .id(SharedString::from(format!("forget-search:{forget_key}")))
                     .debug_selector(move || format!("forget-search:{forget_debug}"))
                     .a11y(gpui::Role::Button, t!("search.forget_search").into_owned())
                     .rounded(theme::r_4())
@@ -549,32 +567,33 @@ impl Sidebar {
                     )
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
-                        cx.emit(SidebarEvent::Action(SidebarAction::ForgetSavedSearch(
-                            forget_query.clone(),
-                        )));
+                        cx.emit(SidebarEvent::Action(forget_action.clone()));
                     })),
             )
             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                cx.emit(SidebarEvent::Action(SidebarAction::OpenSavedSearch(
-                    click_query.clone(),
-                )));
-            }));
+                cx.emit(SidebarEvent::Action(open_action.clone()));
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.emit(SidebarEvent::OpenMenu {
+                        position: e.position,
+                        items: row_menu.clone(),
+                    });
+                }),
+            );
         self.nav_row(
             row,
-            SharedString::from(format!("saved-search-key:{search_query}")),
+            SharedString::from(format!("saved-search-key:{key}")),
             false,
             move || super::super::sidebar_keys::NavRow {
                 depth: 1,
                 expanded: None,
                 open: std::rc::Rc::new(move |this, window, cx| {
-                    this.run_sidebar_action(
-                        SidebarAction::OpenSavedSearch(keyboard_query.clone()),
-                        window,
-                        cx,
-                    );
+                    this.run_sidebar_action(keyboard_open.clone(), window, cx);
                 }),
                 expand: None,
-                menu: None,
+                menu: Some(std::rc::Rc::new(move |_, _| keyboard_menu.clone())),
                 pin: None,
                 section: None,
             },
@@ -726,6 +745,17 @@ impl Sidebar {
             .filter(|r| r.path == path)
             .map(|r| r.input.clone())
     }
+
+    /// The box to draw while `search` is the saved search being renamed.
+    fn saved_search_rename_box(
+        &self,
+        search: &crate::settings::SavedSearch,
+    ) -> Option<Entity<TextInput>> {
+        self.saved_search_rename
+            .as_ref()
+            .filter(|r| r.search.same_place(search))
+            .map(|r| r.input.clone())
+    }
 }
 
 /// The small heading over the smart folders, inside the favorites list.
@@ -792,6 +822,15 @@ pub(in crate::workspace) struct FavoriteRename {
     input: Entity<TextInput>,
     /// Started with F2 in the sidebar: the keyboard goes back there after (`rename_returns_to`).
     /// Otherwise to the folder or page shown.
+    back: Option<FocusHandle>,
+    _subscriptions: [Subscription; 2],
+}
+
+/// A saved search being renamed in place, and the box it is typed in.
+pub(in crate::workspace) struct SavedSearchRename {
+    search: crate::settings::SavedSearch,
+    input: Entity<TextInput>,
+    /// Started with F2 in the sidebar: the keyboard goes back there after (`rename_returns_to`).
     back: Option<FocusHandle>,
     _subscriptions: [Subscription; 2],
 }
@@ -981,6 +1020,75 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Starts renaming a saved search in the sidebar. The name is only its label; the query and
+    /// folder stay as they are.
+    pub(super) fn start_saved_search_rename(
+        &mut self,
+        search: &crate::settings::SavedSearch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let peek = settings.sidebar_collapsed && !self.sidebar.read(cx).peek.is_open();
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_text(search.name.clone(), cx);
+            input.select_all_text(cx);
+            input
+        });
+        let focus = input.read(cx).focus_handle(cx);
+        let subscriptions =
+            [
+                cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                    match event {
+                        InputEvent::Confirm => this.commit_saved_search_rename(window, cx),
+                        InputEvent::Cancel => this.cancel_saved_search_rename(window, cx),
+                        InputEvent::Changed => {}
+                    }
+                }),
+                cx.on_blur(&focus, window, |this, window, cx| {
+                    this.commit_saved_search_rename(window, cx);
+                }),
+            ];
+        self.sidebar.update(cx, |s, _| {
+            s.saved_search_rename = Some(SavedSearchRename {
+                search: search.clone(),
+                input,
+                back: None,
+                _subscriptions: subscriptions,
+            });
+        });
+        if peek {
+            self.rename_peek(cx);
+        }
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn commit_saved_search_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(rename) = self.sidebar.update(cx, |s, _| s.saved_search_rename.take()) else {
+            return;
+        };
+        self.end_rename_peek(cx);
+        let typed = rename.input.read(cx).committed_text();
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |settings| settings.rename_search(&rename.search, &typed),
+                cx,
+            );
+        });
+        self.focus_back(rename.back.as_ref(), window, cx);
+        cx.notify();
+    }
+
+    fn cancel_saved_search_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(rename) = self.sidebar.update(cx, |s, _| s.saved_search_rename.take()) {
+            self.end_rename_peek(cx);
+            self.focus_back(rename.back.as_ref(), window, cx);
+            cx.notify();
+        }
+    }
+
     fn commit_favorite_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(rename) = self.sidebar.update(cx, |s, _| s.favorite_rename.take()) else {
             return;
@@ -1005,10 +1113,13 @@ impl Workspace {
         }
     }
 
-    /// The favorite being renamed gives the keyboard back to `back` once done (F2 in the sidebar).
+    /// The row being renamed gives the keyboard back to `back` once done (F2 in the sidebar).
     pub(in crate::workspace) fn rename_returns_to(&self, back: FocusHandle, cx: &mut App) {
         self.sidebar.update(cx, |s, _| {
             if let Some(rename) = s.favorite_rename.as_mut() {
+                rename.back = Some(back.clone());
+            }
+            if let Some(rename) = s.saved_search_rename.as_mut() {
                 rename.back = Some(back);
             }
         });

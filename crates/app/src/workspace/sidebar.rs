@@ -34,7 +34,7 @@ use crate::shell::{KnownFolder, PlaceKind};
 use crate::text_input::TextInput;
 use crate::theme;
 
-use favorites::FavoriteRename;
+use favorites::{FavoriteRename, SavedSearchRename};
 use tree::Tree;
 
 #[cfg(test)]
@@ -142,10 +142,12 @@ pub(super) enum SidebarAction {
     ToggleSearchNetwork(PathBuf),
     /// A smart folder: the items tagged `color`, in a window of their own.
     OpenTag(crate::tags::TagColor),
-    /// Run a saved whole-PC search in the active pane.
-    OpenSavedSearch(String),
-    /// Remove a saved whole-PC search.
-    ForgetSavedSearch(String),
+    /// Run a saved search in the active pane.
+    OpenSavedSearch(crate::settings::SavedSearch),
+    /// Give a saved search a name of its own.
+    RenameSavedSearch(crate::settings::SavedSearch),
+    /// Remove a saved search.
+    ForgetSavedSearch(crate::settings::SavedSearch),
     /// Window menu (right click on the title bar).
     WindowMinimize,
     WindowMaximize,
@@ -412,6 +414,8 @@ pub(crate) struct Sidebar {
     pub(super) place_rename: Option<super::place_rename::PlaceRename>,
     /// The favorite being renamed in place (#259).
     pub(super) favorite_rename: Option<FavoriteRename>,
+    /// The saved search being renamed in place.
+    pub(super) saved_search_rename: Option<SavedSearchRename>,
     /// The pinned tab being renamed in place.
     pub(super) tab_rename: Option<super::tab_rename::TabRename>,
     /// Folders the tree expanded by itself to show the current folder (#241). They collapse again
@@ -503,6 +507,7 @@ impl Sidebar {
             rail_below_scroll: ScrollHandle::new(),
             place_rename: None,
             favorite_rename: None,
+            saved_search_rename: None,
             tab_rename: None,
             tree_auto: HashSet::new(),
             followed: None,

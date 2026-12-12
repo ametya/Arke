@@ -549,6 +549,84 @@ fn saved_pc_search_can_be_reopened_and_removed(cx: &mut TestAppContext) {
     assert!(remaining.is_empty());
 }
 
+/// A subfolder search saves with the folder it started in, reopens there, and removes from its
+/// row like a whole-PC one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn saved_folder_search_reopens_in_its_folder(cx: &mut TestAppContext) {
+    use crate::explorer::scope::Scope;
+    use crate::settings::SettingsStore;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\saved", vec![file("report.txt", 1)]);
+    fs.insert_dir(r"C:\other", vec![file("other.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\other");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\other"));
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.search_in_folder(PathBuf::from(r"C:\saved"), window, cx);
+        });
+    });
+    cx.simulate_input("report");
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let save = cx
+        .debug_bounds("save-search")
+        .expect("a folder search can be saved");
+    cx.simulate_click(save.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+
+    let saved = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches());
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].scope, Scope::Subfolders);
+    assert_eq!(saved[0].folder, Some(PathBuf::from(r"C:\saved")));
+    let key = saved[0].key();
+
+    cx.simulate_keystrokes("escape escape");
+    cx.run_until_parked();
+    let row_id: &'static str = Box::leak(format!("saved-search:{key}").into_boxed_str());
+    let row = cx
+        .debug_bounds(row_id)
+        .expect("the saved folder search is in Favorites");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    view.update(cx, |view, _| {
+        assert_eq!(view.query, "report");
+        assert_eq!(view.scope(), Scope::Subfolders);
+    });
+    let (root, _) = cx.update(|window, cx| view.read(cx).search_walk_for_test(window, cx));
+    assert_eq!(root, Some(PathBuf::from(r"C:\saved")));
+
+    // Rename it from its row menu; the query and folder stay put.
+    side_menus::right_click(cx, row_id);
+    let labels = side_menus::labels(cx).expect("the saved search's menu opens");
+    assert!(
+        labels.contains(&t!("menu.rename").into_owned()),
+        "{labels:?}"
+    );
+    side_menus::pick(cx, &t!("menu.rename"));
+    cx.simulate_input("Work reports");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let renamed = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches());
+    assert_eq!(renamed[0].name, "Work reports");
+    assert_eq!(renamed[0].query, "report");
+    assert_eq!(renamed[0].folder, Some(PathBuf::from(r"C:\saved")));
+
+    let remove_id: &'static str = Box::leak(format!("forget-search:{key}").into_boxed_str());
+    let remove = cx
+        .debug_bounds(remove_id)
+        .expect("the saved folder search has a remove button");
+    cx.simulate_click(remove.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches())
+            .is_empty()
+    );
+}
+
 /// #388: Ctrl+F from this PC or subfolders with the cursor in the box (and the scope strip open)
 /// returns to this folder; from the list it only focuses the box and the scope stays.
 #[gpui::test]
