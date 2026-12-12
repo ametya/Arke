@@ -427,10 +427,7 @@ impl Sidebar {
                 out.push(self.render_tag_row(color, count, cx));
             }
         }
-        let saved_searches = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .saved_searches();
+        let saved_searches = SettingsStore::global(cx).read(cx).settings.saved_searches();
         if !saved_searches.is_empty() && !list_hidden {
             out.push(saved_searches_label());
             for search in saved_searches {
@@ -509,6 +506,7 @@ impl Sidebar {
         let query = search_query.clone();
         let debug_query = query.clone();
         let forget_query = query.clone();
+        let forget_debug = query.clone();
         let click_query = search_query.clone();
         let keyboard_query = search_query.clone();
         let label = search.name;
@@ -538,8 +536,9 @@ impl Sidebar {
             .child(
                 div()
                     .id(SharedString::from(format!("forget-search:{query}")))
+                    .debug_selector(move || format!("forget-search:{forget_debug}"))
                     .a11y(gpui::Role::Button, t!("search.forget_search").into_owned())
-                    .rounded(theme::r_6())
+                    .rounded(theme::r_4())
                     .p(theme::s_4())
                     .hover(|d| d.bg(theme::wash_strong()))
                     .child(

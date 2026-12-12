@@ -518,15 +518,12 @@ fn saved_pc_search_can_be_reopened_and_removed(cx: &mut TestAppContext) {
     cx.simulate_input("report");
     cx.simulate_keystrokes("alt-down");
     cx.run_until_parked();
-    let save = cx.debug_bounds("save-search").expect("save action is shown");
+    let save = cx
+        .debug_bounds("save-search")
+        .expect("save action is shown");
     cx.simulate_click(save.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    let saved = cx.update(|_, cx| {
-        SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .saved_searches()
-    });
+    let saved = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches());
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].query, "report");
 
@@ -548,12 +545,7 @@ fn saved_pc_search_can_be_reopened_and_removed(cx: &mut TestAppContext) {
         .expect("saved search has a remove button");
     cx.simulate_click(remove.center(), gpui::Modifiers::none());
     cx.run_until_parked();
-    let remaining = cx.update(|_, cx| {
-        SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .saved_searches()
-    });
+    let remaining = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches());
     assert!(remaining.is_empty());
 }
 

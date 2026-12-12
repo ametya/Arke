@@ -328,11 +328,10 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         self.search.within = None;
-        self.filter_terms.clear();
         self.set_scope(Scope::Computer, cx);
-        self.filter_input
-            .update(cx, |input, cx| input.set_text(query, cx));
-        self.focus_filter_input(window, cx);
+        // The box and `query` together, as typing would set them; `set_text` alone left `query`
+        // empty, so the search never started.
+        self.write_query(query, None, false, window, cx);
     }
 
     fn save_current_search(&self, cx: &mut Context<Self>) {
@@ -1294,7 +1293,7 @@ impl Explorer {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(theme::r_6())
+                            .rounded(theme::r_8())
                             .cursor_pointer()
                             .text_size(theme::fs_12())
                             .text_color(theme::signal())
