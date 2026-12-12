@@ -6,8 +6,8 @@
 GPU-rendered, written in Rust, one small exe.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Latest release"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="Latest release"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,15 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Installer** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-arm64.exe) |
 
-[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install)
+[All releases](https://github.com/ametya/Arke/releases) · [Scoop](#install)
 
 </div>
 
 > [!IMPORTANT]
-> Arke is published only here on [GitHub Releases](https://github.com/Koimsurai/Arke/releases) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on [SourceForge](https://sourceforge.net/projects/arke/). Other download sites aren't run by me, and their files don't match the official releases; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/Koimsurai/Arke/issues/1034). Every release lists SHA-256 checksums to check against, and Arke never asks for administrator rights when it first starts.
+> Upstream Arke is published on [its GitHub Releases](https://github.com/Koimsurai/Arke/releases) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket). This fork's builds are published on [ametya/Arke Releases](https://github.com/ametya/Arke/releases). Other download sites aren't run by either project; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/Koimsurai/Arke/issues/1034). Check the SHA-256 listed on the matching release page. Neither build asks for administrator rights on first start.
 
 <table align="center">
   <tr>
@@ -169,7 +169,7 @@ and updates › **Remove Arke from this PC** removes it all.
 
 The exes aren't code-signed, and a new unsigned exe has no reputation with SmartScreen. Each release
 comes with SHA-256 checksums and a VirusTotal scan, `gh attestation verify arke-<version>.exe -R
-Koimsurai/Arke` confirms that an exe was built by this repository's release workflow, and you can
+ametya/Arke` confirms that an exe was built by this fork's release workflow, and you can
 build it from source yourself.
 
 Some antivirus software blocks each new version until you allow it. If it stops the new version after

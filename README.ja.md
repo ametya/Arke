@@ -6,8 +6,8 @@
 GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新リリース"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub のスター数"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="最新リリース"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="GitHub のスター数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 および 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,15 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **インストーラー** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **ポータブル版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **インストーラー** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-arm64-setup.exe) |
+| **ポータブル版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.2/arke-0.13.0-rc.2-arm64.exe) |
 
-[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール)
+[すべてのリリース](https://github.com/ametya/Arke/releases) · [Scoop](#インストール)
 
 </div>
 
 > [!IMPORTANT]
-> Arke を公開しているのは [GitHub Releases](https://github.com/Koimsurai/Arke/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。ほかのダウンロードサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/Koimsurai/Arke/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
+> upstream Arke は [GitHub Releases](https://github.com/Koimsurai/Arke/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) で公開されています。この fork のビルドは [ametya/Arke Releases](https://github.com/ametya/Arke/releases) から入手できます。両プロジェクトが運営していないダウンロードサイトには注意してください。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/Koimsurai/Arke/issues/1034)。リリースページの SHA-256 を確認してください。どちらのビルドも初回起動時に管理者権限を求めません。
 
 <table align="center">
   <tr>
@@ -142,7 +142,7 @@ Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、�
 <details>
 <summary><b>SmartScreen やウイルス対策ソフトが警告するのはなぜですか?</b></summary>
 
-exe はコード署名されておらず、署名のない新しい exe は SmartScreen での評価がないためです。各リリースには SHA-256 チェックサムと VirusTotal のスキャン結果が付いています。`gh attestation verify arke-<version>.exe -R Koimsurai/Arke` で、exe がこのリポジトリのリリース ワークフローでビルドされたことを確認でき、ソースから自分でビルドすることもできます。
+exe はコード署名されておらず、署名のない新しい exe は SmartScreen での評価がないためです。各リリースには SHA-256 チェックサムと VirusTotal のスキャン結果が付いています。`gh attestation verify arke-<version>.exe -R ametya/Arke` で、exe がこの fork のリリース ワークフローでビルドされたことを確認でき、ソースから自分でビルドすることもできます。
 
 ウイルス対策ソフトによっては、許可するまで新しいバージョンのたびにブロックされます。更新後に新しいバージョンが止められた場合、Arke は元のバージョンに戻してそのことを知らせます。`arke.exe` を許可してから、もう一度更新してください。
 
