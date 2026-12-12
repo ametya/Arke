@@ -29,20 +29,22 @@ pub(super) fn draw(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
     }
     top = top
         .child(
-            Button::new("plugins-folder", t!("settings.plugin_folder").into_owned()).on_click(
-                cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
+            Button::new("plugins-folder", t!("settings.plugin_folder").into_owned())
+                .in_row()
+                .key_stop()
+                .on_click(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
                     cx.emit(SettingsEvent::OpenPluginsFolder);
-                }),
-            ),
+                })),
         )
         .child(
-            Button::new("plugins-reload", t!("settings.plugin_reload").into_owned()).on_click(
-                cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
+            Button::new("plugins-reload", t!("settings.plugin_reload").into_owned())
+                .in_row()
+                .key_stop()
+                .on_click(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
                     crate::plugins::refresh();
                     let _ = crate::plugins::all();
                     cx.notify();
-                }),
-            ),
+                })),
         );
     list = list.child(card(
         Icon::Bolt,
@@ -68,6 +70,8 @@ pub(super) fn draw(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
                     ("plugin-panel", plugin.index),
                     t!("settings.plugin_open").into_owned(),
                 )
+                .in_row()
+                .key_stop()
                 .on_click(cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
                     cx.emit(SettingsEvent::OpenPluginPanel(panel.clone()));
                 })),
