@@ -15,6 +15,7 @@ says what this fork added, what it only made partial, and what is still missing.
 | Lua plugins | Lua 5.4 is embedded. A `.lua` script returns a command table and gets `arke.toast`, `arke.copy`, `arke.read` and `arke.list`; it runs on a worker thread and is stopped after about 50 million instructions. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
 | Wasm plugins | `.wasm` commands run through `wasmtime` (on `PATH` or `ARKE_WASMTIME`), with the selected paths as arguments and a sidecar JSON for the menu label. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
 | Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), listed in the Windows sidebar, and marked with a provider badge. **Copy cloud link** runs the provider's own Windows context-menu command. | `crates/app/src/cloud_places.rs`, `crates/app/src/shell.rs` |
+| Update signing for the fork | Releases are signed with a fork-specific minisign key; both upstream's public key and this fork's are built into `update_sig.rs`, so updates from either repository verify. The secret lives in this fork's Actions. | `crates/app/src/update_sig.rs`, `.github/workflows/release.yml` |
 
 ## Upstream features used here, not changed by this fork
 
