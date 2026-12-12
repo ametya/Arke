@@ -132,6 +132,17 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
 \* Outside the folders Windows Search indexes; inside them, File Explorer is much faster.
 [How this was measured](docs/benchmarks.md)
 
+### Arke+ versus upstream Arke
+
+On an Intel Core i5-10400, Arke+ v0.13.0-rc.5 reached the first listing of the same 100,000-entry
+folder in a median 456 ms, versus 491 ms for the official Arke v0.12.3 build (about 7% shorter).
+Headless list-and-sort was 105.8 ms versus 107.4 ms (about 1.5% shorter). A no-service, directory-walk
+index run over 2.48 million entries had medians of 36.0 s versus 60.9 s, but the upstream runs varied
+from 43 to 109 s; this result is noisy and is **not** comparable to the MFT-backed 10-second result
+above. In three 100,000-entry scroll runs, both builds stayed at a 16.67 ms median frame interval
+with no frames over 33 ms; Arke+'s row-build average was 0.03 ms higher. See the
+[full method and caveats](docs/benchmarks.md#arke-0123-vs-arke-0130-rc5).
+
 ## Install
 
 Both downloads are the same Arke, with the same features and updates:
