@@ -52,8 +52,6 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
         A::OpenTag(_) => Icon::Tag,
-        A::OpenSavedSearch(_) => Icon::Search,
-        A::ForgetSavedSearch(_) => Icon::Close,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
@@ -64,10 +62,11 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::DiskCleanup(_) | A::EmptyRecycleBin => Icon::Trash,
         A::DisconnectDrive(_) => Icon::Power,
         A::MapDrive => Icon::NetDrive,
-        A::ToggleSearchNetwork(_) => Icon::Search,
+        A::ToggleSearchNetwork(_) | A::OpenSavedSearch(_) => Icon::Search,
         A::RequireSecure(_) => Icon::Globe,
         A::ForgetShare(_)
         | A::ForgetRemote(_)
+        | A::ForgetSavedSearch(_)
         | A::RemoveRecent(_)
         | A::ShelfRemove(_)
         | A::ShelfClear
@@ -231,9 +230,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
-        A::OpenTag(_) => 15,
-        A::OpenSavedSearch(_) => 15,
-        A::ForgetSavedSearch(_) => 15,
+        A::OpenTag(_) | A::OpenSavedSearch(_) | A::ForgetSavedSearch(_) => 15,
         A::ToggleFollow(_) => 14,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,

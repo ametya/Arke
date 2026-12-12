@@ -1186,6 +1186,10 @@ impl Explorer {
 
     /// The search panel below the focused box (floats over the content): where to search, what
     /// that scope does (index status for "this PC"), the filters, and a keyboard hint.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the panel's sections are laid out top to bottom in one place"
+    )]
     pub(super) fn render_scope_strip(
         &self,
         box_width: Pixels,
