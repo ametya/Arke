@@ -82,6 +82,11 @@ pub(crate) type Tags = BTreeMap<String, TaggedPath>;
 impl crate::settings::Settings {
     /// The tag of `path`, if it has one.
     pub(crate) fn tag_of(&self, path: &Path) -> Option<TagColor> {
+        // Most folders have no tags. Avoid allocating and lowercasing every row's full path just
+        // to miss in an empty map while the virtual list is rendered.
+        if self.tags.is_empty() {
+            return None;
+        }
         self.tags.get(&key(path)).map(|tag| tag.color)
     }
 

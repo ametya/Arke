@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use arke_core::path::{is_within, key, key_within};
+use arke_core::path::{key, key_within};
 use gpui::Rgba;
 use rust_i18n::t;
 
@@ -76,22 +76,55 @@ pub(crate) fn provider_places() -> Vec<(String, PathBuf)> {
 /// Which known provider root contains `path`. Dropbox roots may also come from `info.json`; no
 /// provider APIs are called and no sync client is started.
 pub(crate) fn provider_of(path: &Path) -> Option<CloudProvider> {
-    provider_of_in(path, dropbox_roots(), google_roots(), onedrive_roots())
+    let (dropbox, google, onedrive) = provider_root_keys();
+    provider_of_key(path, &key(path), dropbox, google, onedrive)
 }
 
+/// Cached canonical roots keep each row's provider check to one path normalization, regardless of
+/// how many Dropbox, Google Drive, or OneDrive roots are configured.
+fn provider_root_keys() -> &'static (Vec<String>, Vec<String>, Vec<String>) {
+    static ROOT_KEYS: OnceLock<(Vec<String>, Vec<String>, Vec<String>)> = OnceLock::new();
+    ROOT_KEYS.get_or_init(|| {
+        let keys = |roots: &[PathBuf]| roots.iter().map(|root| key(root)).collect();
+        (
+            keys(dropbox_roots()),
+            keys(google_roots()),
+            keys(onedrive_roots()),
+        )
+    })
+}
+
+#[cfg(test)]
 fn provider_of_in(
     path: &Path,
     dropbox: &[PathBuf],
     google: &[PathBuf],
     onedrive: &[PathBuf],
 ) -> Option<CloudProvider> {
-    if dropbox.iter().any(|root| is_within(path, root)) {
+    let keys = |roots: &[PathBuf]| roots.iter().map(|root| key(root)).collect::<Vec<_>>();
+    provider_of_key(
+        path,
+        &key(path),
+        &keys(dropbox),
+        &keys(google),
+        &keys(onedrive),
+    )
+}
+
+fn provider_of_key(
+    path: &Path,
+    path_key: &str,
+    dropbox: &[String],
+    google: &[String],
+    onedrive: &[String],
+) -> Option<CloudProvider> {
+    if dropbox.iter().any(|root| key_within(path_key, root)) {
         return Some(CloudProvider::Dropbox);
     }
-    if google.iter().any(|root| is_within(path, root)) || is_google_my_drive(path) {
+    if google.iter().any(|root| key_within(path_key, root)) || is_google_my_drive(path) {
         return Some(CloudProvider::GoogleDrive);
     }
-    if onedrive.iter().any(|root| is_within(path, root)) {
+    if onedrive.iter().any(|root| key_within(path_key, root)) {
         return Some(CloudProvider::OneDrive);
     }
     None

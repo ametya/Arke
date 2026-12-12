@@ -74,8 +74,23 @@ code records a cold HDD improvement from 28 seconds to 18 seconds for 36,000 fol
 ([`crates/core/src/index/build.rs`](../crates/core/src/index/build.rs)). The optional MFT-backed
 service remains the largest practical lever for whole-drive indexing when it is not installed.
 
-The scroll measurement shows no visible frame-rate regression on an ordinary folder. Row-build time
-is measurable but remains below half a millisecond at p95, and it was slightly higher in Arke+.
-Caching tag or cloud-provider lookups could reduce that cost, but the current measurement does not
-show a user-visible slowdown or prove that caching would help. A useful next profile would use a
-tag-heavy folder and configured cloud roots, then compare before and after the lookup changes.
+### Follow-up row-rendering optimization
+
+After the release comparison above, I measured the current source before and after two row-rendering
+changes on the same Core i5-10400 host. Both were built with Cargo's `release-fast` profile (optimized
+code, no LTO), with one warm-up run and three alternating scroll runs per build. The folder came
+from `genfiles 100000` and contained 100,001 listed entries including the generator marker. These
+are local before/after source measurements, not timings for the published RC5 executable.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Visible row-build average, median of 3 run averages | 0.15 ms | 0.14 ms |
+| Visible row-build p95, median of 3 runs | 0.38 ms | 0.35 ms |
+| Scroll frame interval p95, median of 3 runs | 16.98 ms | 16.98 ms |
+| Frames over 33 ms | 0 in every run | 0 in every run |
+
+The changes skip path normalization when there are no tags and normalize configured cloud roots
+once, rather than normalizing every root for every row. Row-build time fell by about 7–8% at the
+reported precision; the frame timing did not change. The test folder had no assigned tags and was
+outside configured cloud roots. A tag-heavy folder would be needed to measure the remaining tagged
+path lookup cost. No larger rendering change is justified by these results.

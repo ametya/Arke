@@ -143,6 +143,10 @@ above. In three 100,000-entry scroll runs, both builds stayed at a 16.67 ms medi
 with no frames over 33 ms; Arke+'s row-build average was 0.03 ms higher. See the
 [full method and caveats](docs/benchmarks.md#arke-0123-vs-arke-0130-rc5).
 
+A follow-up source change cut row-build time from 0.15 ms to 0.14 ms on the same 100,001-entry
+scroll test; frame timing was unchanged. This before/after check used the optimized `release-fast`
+development profile, not the published RC5 binary.
+
 ## Install
 
 Both downloads are the same Arke, with the same features and updates:

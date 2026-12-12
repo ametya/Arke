@@ -702,6 +702,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "OneDrive folders from the client's environment and the profile, read once; the badge \
          that reads them is drawn again with the row",
     ),
+    (
+        "cloud_places.rs ROOT_KEYS",
+        "canonical forms of the provider roots, derived once from the immutable root lists and \
+         read while drawing provider badges",
+    ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
         "crashlog.rs QUEUE",
