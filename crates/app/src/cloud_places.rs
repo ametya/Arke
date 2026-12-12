@@ -18,9 +18,9 @@ use rust_i18n::t;
 
 use crate::theme;
 
-/// A sync provider Arke can tell from the path, for the badge and the link command. Cloud Files
-/// providers are found by their attributes too; Dropbox and Google Drive are not Cloud Files
-/// clients, so their folders are found by where they are.
+/// A provider Arke can tell from the path, for the badge and the provider link command. Sync state
+/// comes separately from Windows Cloud Files when the provider registers a sync root; some modern
+/// Dropbox installations do, while Google Drive is currently detected by path only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CloudProvider {
     OneDrive,

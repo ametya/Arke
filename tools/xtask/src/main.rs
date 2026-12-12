@@ -1197,7 +1197,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     cmd_licenses()?;
     let commit = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_default();
     let repo = releases_repo();
-    println!("building Arke {version} ({channel})...");
+    println!("building Arke+ {version} ({channel})...");
     let linux = cfg!(target_os = "linux");
     let arches = if linux {
         vec![linux_arch(args)?]
@@ -1424,7 +1424,7 @@ fn cmd_publish(args: &[String]) -> Result<()> {
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
     let body = serde_json::json!({
         "tag_name": format!("v{version}"),
-        "name": format!("Arke {version}"),
+        "name": format!("Arke+ {version}"),
         "body": release_page(&repo, &version, &packaged, &notes),
         "prerelease": channel != "stable",
     });

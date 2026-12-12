@@ -638,8 +638,8 @@ pub(crate) enum PlaceKind {
     Wsl,
     /// Cloud sync folders such as OneDrive (sync roots registered with Windows).
     Cloud,
-    /// A Dropbox or Google Drive folder found by path; its client keeps no Cloud Files
-    /// attributes, so the files show a provider badge instead of a sync state.
+    /// A provider folder found by path but not registered as a Windows Cloud Files sync root.
+    /// Registered roots (including supported Dropbox installs) use `Cloud` and can show sync state.
     CloudFolder,
     /// A phone or other portable device (`mtp://`, #292).
     Phone,

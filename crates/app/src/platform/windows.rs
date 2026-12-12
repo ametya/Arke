@@ -743,8 +743,9 @@ impl Shell for WinShell {
             path,
             kind: PlaceKind::Cloud,
         }));
-        // Dropbox and Google Drive keep no Cloud Files roots: show the folders found by path,
-        // unless a drive or one of the roots above already has them.
+        // Show known provider folders when they aren't already represented by a drive or a
+        // registered Cloud Files root. Dropbox can use the native root above on supported clients;
+        // Google Drive currently falls back to path detection.
         for (label, path) in crate::cloud_places::provider_places() {
             if places.iter().any(|place| place.path == path) {
                 continue;

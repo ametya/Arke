@@ -1,9 +1,9 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke ロゴ"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
-<p align="center"><b>フリーズしない Windows 用ファイル マネージャー。</b><br>
-GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
+<p align="center"><b>Arkeをベースに、タグ管理・重複検索・クラウド連携などを統合した高機能フォーク。</b><br>
+フリーズしない Windows 用ファイル マネージャー。GPU レンダリング、Rust 製。</p>
 
 <p align="center">
   <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="最新リリース"></a>
@@ -30,6 +30,9 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 [すべてのリリース](https://github.com/ametya/Arke/releases) · [Scoop](#インストール)
 
+既存のインストールや設定との互換性のため、GitHub リポジトリ名、実行ファイル名（`arke.exe`）、
+データ フォルダー名は従来のままです。アプリの表示名は Arke+ です。
+
 </div>
 
 > [!IMPORTANT]
@@ -46,13 +49,20 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 ## この fork について
 
+**Arke+ は Koimsurai の Arke をベースにした独立した改変フォーク**です。2026-12-12 に変更を加え、上流プロジェクトとは提携・承認関係にありません。AGPL-3.0 と上流のライセンス・通知を維持しています。詳しい状況は英語の
+[fork の実装状況](docs/fork-status.md)を参照してください。
+
 この fork では、重複ファイル検索、サイズ列のバー、カラータグとタグ連動のスマート
 フォルダー、PC 全体の検索保存、Lua/Wasm のコンテキストメニュー プラグイン、Dropbox / Google Drive のパス検出を追加しています。
-Authenticode 署名、ツリーマップ画面、名前やフォルダー範囲を指定できるスマートフォルダー、Dropbox / Google Drive の API と同期状態表示、
+信頼済み証明書がまだ未設定のため Authenticode 署名は未有効です（リリース workflow は対応済み）。ツリーマップ画面、名前やフォルダー範囲を指定できるスマートフォルダー、Dropbox / Google Drive の正式 API 連携、
 パネルや設定画面を追加できるプラグイン基盤は未実装です。詳しくは英語の
 [fork の実装状況](docs/fork-status.md)を参照してください。
 
-## Arke を選ぶ理由
+Windows に Cloud Files sync root として登録された場所では、上流由来の同期状態と
+オンラインのみ／オフライン利用の切り替えを利用できます。対応する Dropbox クライアントも
+対象ですが、Google Drive の同期状態や両サービスの API・アカウント機能はありません。
+
+## Arke+ を選ぶ理由
 
 - **常に軽快に動きます。** 一覧表示、並べ替え、サムネイル、検索、ファイル操作はすべて UI スレッドの外で実行されます。応答のないネットワーク共有や 100,000 個のファイルがあるフォルダーがあっても、スクロールも入力もタブの切り替えも止まりません。
 - **何でも一瞬で見つかります。** Arke はローカル ドライブのファイル名インデックスを保持していて、開いた時点で最新です。
@@ -205,4 +215,4 @@ Arke は [阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026
 
 [AGPL-3.0](LICENSE)。サードパーティの通知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に、依存関係のライセンス全文は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
 
-Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+Arke の著作権は © 2026 Koimsurai ([NOTICE](NOTICE))。Arke+ の変更部分も同じ AGPL-3.0 で配布します。

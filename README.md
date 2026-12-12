@@ -1,9 +1,9 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke logo"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
-<p align="center"><b>A file explorer for Windows that never freezes.</b><br>
-GPU-rendered, written in Rust, one small exe.</p>
+<p align="center"><b>A high-feature fork of Arke, bringing together tags, duplicate search and cloud integrations.</b><br>
+A file explorer for Windows that never freezes. GPU-rendered, written in Rust.</p>
 
 <p align="center">
   <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="Latest release"></a>
@@ -30,6 +30,9 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 [All releases](https://github.com/ametya/Arke/releases) · [Scoop](#install)
 
+The GitHub repository, executable (`arke.exe`) and data folder retain their upstream-compatible
+names so existing installs and settings continue to work; the displayed product name is Arke+.
+
 </div>
 
 > [!IMPORTANT]
@@ -46,20 +49,25 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 ## This fork
 
-This is a fork of upstream Arke with the requested additions below. The rest of this README
-describes upstream Arke; the detailed, honest status is in
+**Arke+ is an independent modified fork of Arke by Koimsurai**, first updated on 2026-12-12.
+It is not affiliated with or endorsed by the upstream project. It remains under AGPL-3.0; the
+upstream license and notices are preserved. The rest of this README describes upstream Arke; the
+detailed, honest status is in
 **[docs/fork-status.md](docs/fork-status.md)**.
 
 - **Added here:** duplicate-file search (SHA-256), Size-column bars, seven color tags with automatic
   tag-based smart folders, saved whole-PC searches, Lua/Wasm context-menu plugins, and Dropbox /
   Google Drive detection with provider badges and **Copy cloud link**.
 - **Already upstream, unchanged:** optional USN-journal index service, out-of-process shell
-  extensions with pinning, dual-pane folder compare, OneDrive/Cloud Files status.
-- **Not done yet:** Authenticode signing / SmartScreen (needs a trusted certificate), a full treemap
-  window, saved searches with custom names or folder scope, provider APIs or native Dropbox/Google
-  Drive sync states, and a Zed-like plugin surface beyond context-menu commands.
+  extensions with pinning, dual-pane folder compare, and Windows Cloud Files state for registered
+  roots (including supported modern Dropbox roots).
+- **In progress:** Authenticode signing / SmartScreen (the release workflow can sign when a trusted
+  certificate is configured; none is configured yet).
+- **Not done yet:** a full treemap window, saved searches with custom names or folder scope, Dropbox
+  / Google Drive API integration and account features, and a Zed-like plugin surface beyond
+  context-menu commands. Google Drive is detected by local path; its sync status is not integrated.
 
-## Why Arke
+## Why Arke+
 
 - **It stays responsive.** Listing, sorting, thumbnails, search and file operations all run off the UI
   thread. An offline network share or a folder with 100,000 files doesn't stop you from scrolling,
@@ -223,11 +231,14 @@ cargo arke                           # run
 
 ## Windows code signing
 
-Release executables are **not Authenticode-signed**. The release workflow signs update assets with
-Arke's minisign key so the app can verify updates before installing them; this is separate from
-Windows code signing and does not establish SmartScreen reputation. The SignPath policy in earlier
-upstream documentation does not describe this fork's release workflow. See
-[the fork status](docs/fork-status.md#not-done-or-deliberately-limited) for details.
+The release workflow supports Authenticode signing when the fork's `WINDOWS_SIGNING_PFX_BASE64` and
+`WINDOWS_SIGNING_PFX_PASSWORD` Actions secrets contain a trusted code-signing certificate. They are
+not configured in this repository, so current release executables remain unsigned. A valid signature
+identifies the publisher, but SmartScreen can still warn until the file or publisher has established
+reputation. See [Windows signing setup](docs/windows-signing.md).
+
+The workflow also uses Arke+'s minisign key to verify app updates. That signature is separate from
+Authenticode and does not establish SmartScreen reputation.
 
 ## Privacy
 
@@ -254,4 +265,5 @@ The name comes from Greek myth: Arke is the twin sister of Iris, both winged mes
 [AGPL-3.0](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the
 dependencies' license texts in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+Arke is copyright © 2026 Koimsurai ([NOTICE](NOTICE)). Arke+ modifications are distributed under
+the same AGPL-3.0 license.

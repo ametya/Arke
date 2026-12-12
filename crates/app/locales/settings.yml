@@ -2867,6 +2867,17 @@ settings.about_tagline_linux:
   ru: "Быстрый файловый менеджер для Linux"
   fr: "Un explorateur de fichiers rapide pour Linux"
   ko: "Linux용 빠른 파일 관리자"
+settings.about_fork_notice:
+  en: "Independent Arke fork · AGPL-3.0 · © Koimsurai"
+  zh-TW: "Arke 獨立分支 · AGPL-3.0 · © Koimsurai"
+  zh-CN: "Arke 独立分支 · AGPL-3.0 · © Koimsurai"
+  de: "Unabhängiger Arke-Fork · AGPL-3.0 · © Koimsurai"
+  es: "Fork independiente de Arke · AGPL-3.0 · © Koimsurai"
+  pt-BR: "Fork independente do Arke · AGPL-3.0 · © Koimsurai"
+  ja: "Arke の独立 fork · AGPL-3.0 · © Koimsurai"
+  ru: "Независимый форк Arke · AGPL-3.0 · © Koimsurai"
+  fr: "Fork indépendant d'Arke · AGPL-3.0 · © Koimsurai"
+  ko: "독립 Arke 포크 · AGPL-3.0 · © Koimsurai"
 settings.version_line:
   en: "Version %{version}"
   zh-TW: "版本 %{version}"

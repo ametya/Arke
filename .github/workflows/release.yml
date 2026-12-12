@@ -264,6 +264,15 @@ jobs:
         with:
           name: xtask
           path: xtask-bin
+      # Authenticode must run before provenance, checksums and minisign are produced so each
+      # published digest describes the signed executable. Without a trusted certificate this step
+      # clearly skips; the release remains usable but Windows may show SmartScreen warnings.
+      - name: Authenticode sign Windows executables when configured
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: ./tools/sign-windows.ps1
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.exe
