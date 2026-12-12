@@ -656,6 +656,14 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "dialog-role:properties/view.rs",
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
+    (
+        "dialog-role:treemap.rs",
+        "the Treemap window, a window of its own: treemap::a_screen_reader_reads_the_tiles",
+    ),
+    (
+        "dialog-role:plugin_panel.rs",
+        "a plugin's read-only panel, a window of its own: tests::plugin_panel::a_plugin_panel_shows_its_text",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {

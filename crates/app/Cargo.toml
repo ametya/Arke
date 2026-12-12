@@ -50,6 +50,10 @@ foldhash = "0.2"
 tar.workspace = true
 # Lua plugins (`plugins.rs`): the interpreter is built in, so a `.lua` script runs as it is.
 mlua = { version = "0.11", features = ["lua54", "vendored"] }
+# Wasm plugins (`plugins.rs`): a small interpreter with WASI, so a `.wasm` script does not need
+# wasmtime installed.
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate"] }
+wasmi_wasi = "2.0.5"
 
 # GPUI's Linux platform: without a window system it runs headless and opens no window.
 [target.'cfg(target_os = "linux")'.dependencies]

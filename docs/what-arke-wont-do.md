@@ -7,10 +7,11 @@ that ask for these are closed with a link to the [short list](../README.md#what-
 ## Plugins from other programs
 
 Arke has its own plugin folder, and only that: scripts the user puts in `%APPDATA%\Arke\plugins`
-add commands to the context menu. They are Arke's own, opt-in extension point, not a way for other
-programs to load code into it. Lua runs in an embedded interpreter with an instruction limit; Wasm
-runs through `wasmtime` in its own process. Arke never loads a plugin from another program's
-folder, and Windows' context-menu extensions still run out of process as before.
+add commands to the context menu and can declare a read-only panel. They are Arke's own, opt-in
+extension point, not a way for other programs to load code into it. Lua runs in an embedded
+interpreter with an instruction limit; Wasm runs in a built-in interpreter. Arke never loads a
+plugin from another program's folder, and Windows' context-menu extensions still run out of process
+as before.
 
 **Instead:** other programs work with Arke from the outside, through the [integration
 API](integration.md) (read what Arke shows, search the whole computer, open a folder, run a command),

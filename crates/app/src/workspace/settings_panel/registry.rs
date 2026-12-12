@@ -14,8 +14,8 @@ use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, plugins,
+    reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -35,6 +35,7 @@ pub(super) enum PageId {
     FileOps,
     Search,
     ContextMenu,
+    Plugins,
     Shortcuts,
     Integration,
     About,
@@ -56,7 +57,7 @@ pub(super) struct PageDef {
 
 /// The categories, in the order the list shows them; a line goes before the last one, which is
 /// about Arke rather than a setting.
-pub(super) const PAGES: [PageDef; 11] = [
+pub(super) const PAGES: [PageDef; 12] = [
     PageDef {
         id: PageId::General,
         title: "settings.page_general",
@@ -96,6 +97,11 @@ pub(super) const PAGES: [PageDef; 11] = [
         id: PageId::ContextMenu,
         title: "settings.context_menu",
         icon: Icon::Menu,
+    },
+    PageDef {
+        id: PageId::Plugins,
+        title: "settings.plugins",
+        icon: Icon::Bolt,
     },
     PageDef {
         id: PageId::Shortcuts,
@@ -138,6 +144,7 @@ pub(super) enum GroupId {
     Network,
     Ranking,
     Menu,
+    Plugins,
     Keys,
     IntegrationNote,
     WindowsShell,
@@ -301,6 +308,7 @@ pub(super) static GROUPS: &[GroupDef] = &[
     )
     .needs(global_search_on),
     GroupDef::bare(GroupId::Menu, PageId::ContextMenu),
+    GroupDef::bare(GroupId::Plugins, PageId::Plugins),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
     GroupDef::boxed(
@@ -1165,6 +1173,12 @@ pub(super) static ROWS: &[Row] = &[
         context_menu::draw,
     )
     .holds(Holds::UserData),
+    Row::new(
+        (P::Plugins, G::Plugins, 10),
+        "plugins",
+        "settings.plugins",
+        plugins::draw,
+    ),
     Row::new(
         (P::Shortcuts, G::Keys, 10),
         "shortcuts",

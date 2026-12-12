@@ -177,6 +177,8 @@ pub(crate) enum MenuCommand {
     /// Folder item or background: list the files below it that hold the same bytes, in a window
     /// of their own.
     FindDuplicates,
+    /// Folder item or background: the space it holds as a treemap, in a window of its own.
+    Treemap,
     /// Item menu: mark the selection with this color (`None`: no tag).
     SetTag(Option<crate::tags::TagColor>),
     /// Item menu: run the plugin at this index (`plugins.rs`).
@@ -330,7 +332,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Compress => Icon::Zip,
         C::Refresh | C::RefreshPlugins => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
-        C::ViewIcons => Icon::ViewGrid,
+        C::ViewIcons | C::Treemap => Icon::ViewGrid,
         C::ViewColumns => Icon::ViewColumns,
         C::ViewPhotos => Icon::ViewPhotos,
         C::RevealInExplorer => Icon::Explorer,

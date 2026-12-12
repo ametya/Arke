@@ -55,17 +55,18 @@ upstream license and notices are preserved. The rest of this README describes up
 detailed, honest status is in
 **[docs/fork-status.md](docs/fork-status.md)**.
 
-- **Added here:** duplicate-file search (SHA-256), Size-column bars, seven color tags with automatic
-  tag-based smart folders, saved whole-PC searches, Lua/Wasm context-menu plugins, and Dropbox /
-  Google Drive detection with provider badges and **Copy cloud link**.
+- **Added here:** duplicate-file search (SHA-256), Size-column bars and a drill-down treemap window,
+  seven color tags with automatic tag-based smart folders, saved searches with a folder scope and
+  custom names, Lua/Wasm plugins with read-only panels, and Dropbox / Google Drive detection
+  (including a mounted Google Drive) with provider badges and **Copy cloud link**.
 - **Already upstream, unchanged:** optional USN-journal index service, out-of-process shell
   extensions with pinning, dual-pane folder compare, and Windows Cloud Files state for registered
   roots (including supported modern Dropbox roots).
 - **In progress:** Authenticode signing / SmartScreen (the release workflow can sign when a trusted
   certificate is configured; none is configured yet).
-- **Not done yet:** a full treemap window, saved searches with custom names or folder scope, Dropbox
-  / Google Drive API integration and account features, and a Zed-like plugin surface beyond
-  context-menu commands. Google Drive is detected by local path; its sync status is not integrated.
+- **Not done yet:** Dropbox / Google Drive API integration and account features, and arbitrary
+  plugin-drawn controls or sidebar sections. Google Drive is detected by local path; native sync
+  state appears only where its client registers a Windows Cloud Files root.
 
 ## Why Arke+
 

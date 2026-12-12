@@ -48,6 +48,7 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+mod plugins;
 mod registry;
 mod reset;
 mod rows;
@@ -140,6 +141,10 @@ pub(super) enum SettingsEvent {
     /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
     /// drawn, and open the layout editor over them.
     EditLayout,
+    /// Plugins › Open folder: show the folder scripts are read from.
+    OpenPluginsFolder,
+    /// Plugins › a panel: show the plugin's read-only text in a window of its own.
+    OpenPluginPanel(crate::plugins::Panel),
 }
 
 impl gpui::EventEmitter<SettingsEvent> for SettingsPanel {}
@@ -466,6 +471,22 @@ impl Workspace {
                     self.dismiss_page(&page.owner, window, cx);
                 }
                 self.open_layout_editor(window, cx);
+            }
+            SettingsEvent::OpenPluginsFolder => {
+                let Some(dir) = crate::plugins::dir() else {
+                    return;
+                };
+                if let Err(err) = std::fs::create_dir_all(&dir) {
+                    log::warn!("cannot make the plugins folder {}: {err}", dir.display());
+                    return;
+                }
+                self.close_settings(&CloseSettings, window, cx);
+                self.active_view().update(cx, |view, cx| {
+                    view.navigate(dir, arke_core::NavKind::New, cx);
+                });
+            }
+            SettingsEvent::OpenPluginPanel(panel) => {
+                crate::plugin_panel::open(panel.clone(), cx);
             }
         }
     }

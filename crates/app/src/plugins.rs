@@ -42,7 +42,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
-use rust_i18n::t;
 
 use crate::explorer::AppEvent;
 use crate::shell::Shell;
@@ -55,11 +54,30 @@ pub(crate) struct Plugin {
     pub(crate) path: PathBuf,
     /// What the menu says.
     pub(crate) label: String,
+    pub(crate) description: Option<String>,
     pub(crate) kind: Kind,
+    /// Whether it contributes a context-menu command.
+    pub(crate) command: bool,
     /// File extensions without the dot; empty for every file.
     pub(crate) extensions: Vec<String>,
     /// Whether a folder selection offers it too.
     pub(crate) folders: bool,
+    /// A read-only panel the plugin declares.
+    pub(crate) panel: Option<Panel>,
+}
+
+/// A read-only panel a plugin declares: a title and the text the host draws.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Panel {
+    pub(crate) title: String,
+    pub(crate) body: String,
+}
+
+/// A script that could not be loaded, shown in Settings › Plugins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LoadError {
+    pub(crate) path: PathBuf,
+    pub(crate) message: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,21 +86,41 @@ pub(crate) enum Kind {
     Wasm,
 }
 
+struct Loaded {
+    plugins: Arc<Vec<Plugin>>,
+    errors: Arc<Vec<LoadError>>,
+}
+
 /// The plugins, by index, loaded once until [`refresh`].
-static CACHE: parking_lot::RwLock<Option<Arc<Vec<Plugin>>>> = parking_lot::RwLock::new(None);
+static CACHE: parking_lot::RwLock<Option<Arc<Loaded>>> = parking_lot::RwLock::new(None);
 /// One load at a time: the startup warm-up and the first menu must not read the folder twice.
 static LOADING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// The plugins a menu can offer now.
 pub(crate) fn all() -> Arc<Vec<Plugin>> {
-    if let Some(plugins) = CACHE.read().as_ref() {
-        return Arc::clone(plugins);
+    Arc::clone(&loaded().plugins)
+}
+
+/// Scripts that could not be loaded, for Settings › Plugins.
+pub(crate) fn errors() -> Arc<Vec<LoadError>> {
+    Arc::clone(&loaded().errors)
+}
+
+fn loaded() -> Arc<Loaded> {
+    if let Some(loaded) = CACHE.read().as_ref() {
+        return Arc::clone(loaded);
     }
     let _loading = LOADING.lock();
-    if let Some(plugins) = CACHE.read().as_ref() {
-        return Arc::clone(plugins);
+    if let Some(loaded) = CACHE.read().as_ref() {
+        return Arc::clone(loaded);
     }
-    let loaded = Arc::new(dir().map_or_else(Vec::new, |dir| load_from(&dir)));
+    let loaded = Arc::new(dir().map_or_else(
+        || Loaded {
+            plugins: Arc::new(Vec::new()),
+            errors: Arc::new(Vec::new()),
+        },
+        |dir| load_with_errors(&dir),
+    ));
     *CACHE.write() = Some(Arc::clone(&loaded));
     loaded
 }
@@ -146,6 +184,9 @@ pub(crate) fn run(
     let Some(plugin) = all().get(index).cloned() else {
         return;
     };
+    if !plugin.command {
+        return;
+    }
     crate::explorer::spawn_thread("plugin-run", move || {
         let result: Result<String, String> = match plugin.kind {
             Kind::Lua => match run_lua(&plugin, &paths, &folder) {
@@ -301,45 +342,49 @@ fn run_lua(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<LuaOut, 
 }
 
 fn run_wasm(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<String, String> {
-    let Some(runtime) = wasmtime() else {
-        return Err(t!("plugins.no_wasmtime").into_owned());
-    };
-    let output = std::process::Command::new(runtime)
-        .arg("run")
-        .arg(&plugin.path)
-        .args(paths)
-        .env("ARKE_FOLDER", folder)
-        .output()
+    use wasmi_wasi::sync::WasiCtxBuilder;
+    use wasmi_wasi::wasi_common::pipe::WritePipe;
+
+    let bytes =
+        std::fs::read(&plugin.path).map_err(|err| format!("{}: {err}", plugin.path.display()))?;
+    let engine = wasmi::Engine::default();
+    let module = wasmi::Module::new(&engine, &bytes[..])
         .map_err(|err| format!("{}: {err}", plugin.label))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "{}: {}",
-            plugin.label,
-            stderr.trim().lines().next().unwrap_or("failed")
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    let stdout = WritePipe::new_in_memory();
+    let mut builder = WasiCtxBuilder::new();
+    let args: Vec<String> = std::iter::once(plugin.path.to_string_lossy().into_owned())
+        .chain(paths.iter().map(|path| path.to_string_lossy().into_owned()))
+        .collect();
+    builder
+        .args(&args)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    builder
+        .env("ARKE_FOLDER", &folder.to_string_lossy())
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    builder.stdout(Box::new(stdout.clone()));
+    let ctx = builder.build();
+    let mut store = wasmi::Store::new(&engine, ctx);
+    let mut linker = wasmi::Linker::new(&engine);
+    wasmi_wasi::sync::add_to_linker(&mut linker, |ctx| ctx)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    linker
+        .instantiate_and_start(&mut store, &module)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    drop(store);
+    let bytes = stdout
+        .try_into_inner()
+        .map_err(|_still| format!("{}: output was still in use", plugin.label))?
+        .into_inner();
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// `wasmtime`, from `ARKE_WASMTIME` or `PATH`.
-fn wasmtime() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("ARKE_WASMTIME") {
-        return Some(PathBuf::from(path));
-    }
-    let exe = if cfg!(windows) {
-        "wasmtime.exe"
-    } else {
-        "wasmtime"
-    };
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join(exe))
-        .find(|path| path.is_file())
-}
-
-fn load_from(dir: &Path) -> Vec<Plugin> {
+fn load_with_errors(dir: &Path) -> Loaded {
+    let mut errors = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+        return Loaded {
+            plugins: Arc::new(Vec::new()),
+            errors: Arc::new(errors),
+        };
     };
     let mut paths: Vec<PathBuf> = entries
         .flatten()
@@ -363,15 +408,25 @@ fn load_from(dir: &Path) -> Vec<Plugin> {
         };
         let mut plugin = match load_one(path.clone(), kind) {
             Ok(plugin) => plugin,
-            Err(err) => {
-                log::warn!("plugin {} was skipped: {err}", path.display());
+            Err(message) => {
+                log::warn!("plugin {} was skipped: {message}", path.display());
+                errors.push(LoadError { path, message });
                 continue;
             }
         };
         plugin.index = plugins.len();
         plugins.push(plugin);
     }
-    plugins
+    Loaded {
+        plugins: Arc::new(plugins),
+        errors: Arc::new(errors),
+    }
+}
+
+/// The loaded plugins, without the errors (tests only).
+#[cfg(test)]
+fn load_from(dir: &Path) -> Vec<Plugin> {
+    (*load_with_errors(dir).plugins).clone()
 }
 
 fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
@@ -382,9 +437,12 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
         index: 0,
         path: path.clone(),
         label,
+        description: None,
         kind,
+        command: kind == Kind::Wasm,
         extensions: Vec::new(),
         folders: false,
+        panel: None,
     };
     match kind {
         Kind::Lua => {
@@ -397,14 +455,32 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
                 .set_name(path.to_string_lossy())
                 .eval()
                 .map_err(|err| format!("{}: {err}", path.display()))?;
-            // A plugin without `run` is a fragment, not a command.
-            let _: Function = table
-                .get("run")
-                .map_err(|err| format!("{}: {err}", path.display()))?;
+            plugin.command = table
+                .get::<Option<Function>>("run")
+                .map_err(|err| format!("{}: {err}", path.display()))?
+                .is_some();
             if let Ok(Some(label)) = table.get::<Option<String>>("label") {
                 plugin.label = label;
             } else if let Ok(Some(label)) = table.get::<Option<String>>("name") {
                 plugin.label = label;
+            }
+            plugin.description = table.get::<Option<String>>("description").ok().flatten();
+            if let Ok(Some(panel)) = table.get::<Option<Table>>("panel") {
+                let title = panel
+                    .get::<Option<String>>("title")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| plugin.label.clone());
+                let body = panel.get::<Option<String>>("body").ok().flatten();
+                if let Some(body) = body.filter(|body| !body.trim().is_empty()) {
+                    plugin.panel = Some(Panel { title, body });
+                }
+            }
+            if !plugin.command && plugin.panel.is_none() {
+                return Err(format!(
+                    "{}: a plugin needs a run function or a panel",
+                    path.display()
+                ));
             }
             plugin.extensions = table
                 .get::<Option<Vec<String>>>("extensions")
@@ -429,6 +505,7 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
                 if let Some(label) = manifest["label"].as_str() {
                     label.clone_into(&mut plugin.label);
                 }
+                plugin.description = manifest["description"].as_str().map(str::to_owned);
                 plugin.extensions = manifest["extensions"].as_array().map_or_default(|list| {
                     list.iter()
                         .filter_map(|value| value.as_str())
@@ -437,6 +514,16 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
                         .collect()
                 });
                 plugin.folders = manifest["folders"].as_bool().unwrap_or(false);
+                if let (Some(title), Some(body)) = (
+                    manifest["panel"]["title"].as_str(),
+                    manifest["panel"]["body"].as_str(),
+                ) && !body.trim().is_empty()
+                {
+                    plugin.panel = Some(Panel {
+                        title: title.to_owned(),
+                        body: body.to_owned(),
+                    });
+                }
             }
         }
     }
@@ -490,9 +577,36 @@ mod tests {
     }
 
     #[test]
-    fn a_script_without_run_is_not_a_command() {
+    fn a_script_without_run_or_panel_is_an_error() {
         let dir = plugin_dir(&[("fragment.lua", "return { label = 'x' }")]);
         assert!(load_from(dir.path()).is_empty());
+        let loaded = load_with_errors(dir.path());
+        assert_eq!(loaded.errors.len(), 1);
+        assert!(loaded.errors[0].message.contains("run function or a panel"));
+    }
+
+    #[test]
+    fn a_panel_only_plugin_loads_without_a_command() {
+        let dir = plugin_dir(&[(
+            "panel.lua",
+            r#"
+            return {
+                description = "A read-only panel",
+                panel = { title = "Notes", body = "Hello from the plugin" },
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        assert!(!plugins[0].command);
+        assert_eq!(
+            plugins[0].panel,
+            Some(Panel {
+                title: "Notes".into(),
+                body: "Hello from the plugin".into(),
+            })
+        );
+        assert_eq!(plugins[0].description.as_deref(), Some("A read-only panel"));
     }
 
     #[test]
@@ -501,14 +615,22 @@ mod tests {
             ("count.wasm", ""),
             (
                 "count.json",
-                r#"{"label":"Count text","extensions":[".txt"],"folders":false}"#,
+                r#"{"label":"Count text","description":"Counts lines","extensions":[".txt"],"folders":false,"panel":{"title":"Count","body":"Pick text files."}}"#,
             ),
         ]);
         let plugins = load_from(dir.path());
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].label, "Count text");
+        assert_eq!(plugins[0].description.as_deref(), Some("Counts lines"));
         assert_eq!(plugins[0].extensions, ["txt"]);
         assert_eq!(plugins[0].kind, Kind::Wasm);
+        assert_eq!(
+            plugins[0].panel,
+            Some(Panel {
+                title: "Count".into(),
+                body: "Pick text files.".into(),
+            })
+        );
     }
 
     #[test]
@@ -528,14 +650,48 @@ mod tests {
     }
 
     #[test]
+    fn a_wasm_plugin_runs_with_the_built_in_interpreter() {
+        // (module (func (export "_start"))) — no imports, so no WASI functions are needed.
+        const EMPTY_START: &[u8] = &[
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, // magic and version
+            0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type: () -> ()
+            0x03, 0x02, 0x01, 0x00, // function 0 uses type 0
+            0x07, 0x0a, 0x01, 0x06, b'_', b's', b't', b'a', b'r', b't', 0x00,
+            0x00, // export _start
+            0x0a, 0x04, 0x01, 0x02, 0x00, 0x0b, // code: no locals, end
+        ];
+        let dir = plugin_dir(&[]);
+        let path = dir.path().join("empty.wasm");
+        std::fs::write(&path, EMPTY_START).unwrap();
+        let plugin = Plugin {
+            index: 0,
+            path,
+            label: "Empty".into(),
+            description: None,
+            kind: Kind::Wasm,
+            command: true,
+            extensions: Vec::new(),
+            folders: false,
+            panel: None,
+        };
+        assert_eq!(
+            run_wasm(&plugin, &[], Path::new(r"C:\work")),
+            Ok(String::new())
+        );
+    }
+
+    #[test]
     fn extensions_and_folders_choose_where_a_plugin_applies() {
         let plugin = Plugin {
             index: 0,
             path: PathBuf::new(),
             label: String::new(),
+            description: None,
             kind: Kind::Lua,
+            command: true,
             extensions: vec!["txt".into()],
             folders: false,
+            panel: None,
         };
         assert!(applies(&plugin, &[(PathBuf::from(r"C:\a.TXT"), false)]));
         assert!(!applies(&plugin, &[(PathBuf::from(r"C:\a.zip"), false)]));

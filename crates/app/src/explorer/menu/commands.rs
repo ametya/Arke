@@ -151,6 +151,16 @@ impl Explorer {
                     self.open_duplicates(root, cx);
                 }
             }
+            C::Treemap => {
+                let root = targets
+                    .first()
+                    .filter(|(_, dir)| *dir)
+                    .map(|(path, _)| path.clone())
+                    .or_else(|| self.current_path().map(std::path::Path::to_path_buf));
+                if let Some(root) = root {
+                    self.open_treemap(root, cx);
+                }
+            }
             C::SetTag(tag) => {
                 let paths: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
                 SettingsStore::global(cx).update(cx, |store, cx| {
@@ -603,6 +613,14 @@ impl Explorer {
         let fs = Arc::clone(&self.services.fs);
         cx.defer(move |cx| {
             crate::duplicate_finder::open(fs, root, cx);
+        });
+    }
+
+    /// The treemap window for `root`, opened after the menu that asked for it is done.
+    pub(crate) fn open_treemap(&self, root: PathBuf, cx: &mut Context<Self>) {
+        let fs = Arc::clone(&self.services.fs);
+        cx.defer(move |cx| {
+            crate::treemap::open(fs, root, cx);
         });
     }
 }

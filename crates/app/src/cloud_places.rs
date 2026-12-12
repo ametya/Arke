@@ -167,10 +167,7 @@ fn is_google_my_drive(path: &Path) -> bool {
         ancestor
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| {
-                name.get(..8)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("My Drive"))
-            })
+            .is_some_and(is_google_root_name)
             && ancestor
                 .parent()
                 .is_some_and(|parent| parent.parent().is_none())
@@ -202,16 +199,42 @@ fn dropbox_roots() -> &'static [PathBuf] {
     })
 }
 
-/// The folder Google Drive for desktop usually uses when it is not a mounted drive.
+/// The folder Google Drive for desktop usually uses when it is not a mounted drive, and the
+/// `My Drive`/`Shared drives` folders on its mounted drive if it has one.
 fn google_roots() -> &'static [PathBuf] {
     static GOOGLE_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     GOOGLE_ROOTS.get_or_init(|| {
-        let Some(home) = std::env::var_os("USERPROFILE") else {
-            return Vec::new();
-        };
-        let home = PathBuf::from(home);
-        vec![home.join("Google Drive"), home.join("My Drive")]
+        let mut roots = Vec::new();
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            let home = PathBuf::from(home);
+            roots.push(home.join("Google Drive"));
+            roots.push(home.join("My Drive"));
+        }
+        #[cfg(windows)]
+        for drive in crate::platform::sys::fixed_drive_roots() {
+            let Ok(entries) = std::fs::read_dir(&drive) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if is_google_root_name(&name) {
+                    roots.push(entry.path());
+                }
+            }
+        }
+        roots.sort();
+        roots.dedup();
+        roots
     })
+}
+
+/// Whether a folder directly under a drive is one Google Drive for desktop mounts.
+fn is_google_root_name(name: &str) -> bool {
+    name.eq_ignore_ascii_case("My Drive")
+        || name.eq_ignore_ascii_case("Shared drives")
+        || name
+            .get(..10)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("My Drive ("))
 }
 
 /// A Cloud Files sync root.
@@ -380,6 +403,15 @@ mod tests {
         let pinned = [pin("Docs", r"C:\Docs")];
         assert_eq!(labels(&pick(&roots, &pinned)), ["Docs"]);
         assert!(!key_within(r"c:\docs2", r"c:\docs"));
+    }
+
+    #[test]
+    fn google_mount_names_are_recognized_without_false_positives() {
+        assert!(is_google_root_name("My Drive"));
+        assert!(is_google_root_name("my drive (me@example.com)"));
+        assert!(is_google_root_name("Shared drives"));
+        assert!(!is_google_root_name("My Drives"));
+        assert!(!is_google_root_name("My Drive backup"));
     }
 
     #[test]

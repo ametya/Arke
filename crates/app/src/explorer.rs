@@ -239,6 +239,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::properties::bind_keys(cx);
     crate::duplicate_finder::bind_keys(cx);
     crate::tags_window::bind_keys(cx);
+    crate::plugin_panel::bind_keys(cx);
+    crate::treemap::bind_keys(cx);
     let list = Some("FileList");
     let root = Some("Explorer");
     let filter = Some("FilterBar");

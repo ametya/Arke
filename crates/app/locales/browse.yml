@@ -3250,6 +3250,95 @@ dupes.unreadable_other:
   ru: "Не удалось прочитать элементы: %{count}"
   fr: "%{count} éléments n'ont pas pu être lus"
   ko: "항목 %{count}개를 읽을 수 없습니다"
+# ─── Treemap
+treemap.title:
+  en: Treemap
+  zh-TW: 樹狀圖
+  zh-CN: 树状图
+  de: Treemap
+  es: Mapa de árbol
+  pt-BR: Mapa de árvore
+  ja: ツリーマップ
+  ru: Древовидная карта
+  fr: Carte proportionnelle
+  ko: 트리맵
+treemap.scanning:
+  en: "Scanning… %{size}"
+  zh-TW: "正在掃描… %{size}"
+  zh-CN: "正在扫描… %{size}"
+  de: "Wird gelesen… %{size}"
+  es: "Analizando… %{size}"
+  pt-BR: "Analisando… %{size}"
+  ja: "走査中… %{size}"
+  ru: "Сканирование… %{size}"
+  fr: "Analyse… %{size}"
+  ko: "검사 중… %{size}"
+treemap.total:
+  en: "%{size}, %{files} files"
+  zh-TW: "%{size}，%{files} 個檔案"
+  zh-CN: "%{size}，%{files} 个文件"
+  de: "%{size}, %{files} Dateien"
+  es: "%{size}, %{files} archivos"
+  pt-BR: "%{size}, %{files} arquivos"
+  ja: "%{size}、%{files} ファイル"
+  ru: "%{size}, файлов: %{files}"
+  fr: "%{size}, %{files} fichiers"
+  ko: "%{size}, 파일 %{files}개"
+treemap.partial:
+  en: Some folders could not be read; the sizes are a minimum.
+  zh-TW: 部分資料夾無法讀取，大小為最小值。
+  zh-CN: 部分文件夹无法读取，大小为最小值。
+  de: Einige Ordner konnten nicht gelesen werden; die Größen sind Mindestwerte.
+  es: No se pudieron leer algunas carpetas; los tamaños son mínimos.
+  pt-BR: Não foi possível ler algumas pastas; os tamanhos são mínimos.
+  ja: 一部のフォルダーを読み取れませんでした。サイズは最小値です。
+  ru: Некоторые папки не удалось прочитать; размеры являются минимальными.
+  fr: Certains dossiers n'ont pas pu être lus ; les tailles sont minimales.
+  ko: 일부 폴더를 읽을 수 없습니다. 크기는 최솟값입니다.
+treemap.empty:
+  en: Nothing to show.
+  zh-TW: 沒有可顯示的項目。
+  zh-CN: 没有可显示的项目。
+  de: Nichts anzuzeigen.
+  es: Nada que mostrar.
+  pt-BR: Nada para mostrar.
+  ja: 表示するものはありません。
+  ru: Нечего показать.
+  fr: Rien à afficher.
+  ko: 표시할 항목이 없습니다.
+treemap.up:
+  en: Up
+  zh-TW: 上一層
+  zh-CN: 上一层
+  de: Nach oben
+  es: Subir
+  pt-BR: Acima
+  ja: 上へ
+  ru: Вверх
+  fr: Monter
+  ko: 위로
+treemap.other:
+  en: Other
+  zh-TW: 其他
+  zh-CN: 其他
+  de: Andere
+  es: Otros
+  pt-BR: Outros
+  ja: その他
+  ru: Другое
+  fr: Autres
+  ko: 기타
+treemap.notes:
+  en: Names and sizes only; files are not opened.
+  zh-TW: 僅讀取名稱與大小，不會開啟檔案。
+  zh-CN: 仅读取名称和大小，不会打开文件。
+  de: Nur Namen und Größen; Dateien werden nicht geöffnet.
+  es: Solo nombres y tamaños; no se abren archivos.
+  pt-BR: Apenas nomes e tamanhos; os arquivos não são abertos.
+  ja: 名前とサイズのみを読み取り、ファイルは開きません。
+  ru: Только имена и размеры; файлы не открываются.
+  fr: Noms et tailles uniquement ; les fichiers ne sont pas ouverts.
+  ko: 이름과 크기만 읽으며 파일은 열지 않습니다.
 # ─── Tab dragging
 split.drop_here:
   en: Drop to open “%{name}” side by side

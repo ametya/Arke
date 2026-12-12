@@ -622,6 +622,7 @@ impl Explorer {
             // The hit list may span folders; there is no one folder to search.
             if !self.search.mode {
                 entries.push(item(t!("menu.find_duplicates"), None, C::FindDuplicates));
+                entries.push(item(t!("menu.treemap"), None, C::Treemap));
             }
             entries.push(plugins_submenu(&[]));
             entries.extend([
@@ -681,6 +682,7 @@ impl Explorer {
                 C::SearchInFolder,
             ));
             entries.push(item(t!("menu.find_duplicates"), None, C::FindDuplicates));
+            entries.push(item(t!("menu.treemap"), None, C::Treemap));
             entries.push(MenuEntry::Separator);
             entries.push(item(pin_label(pinned), None, C::TogglePin));
             // Network folders can be added to whole-PC search on their own, so large shares needn't
@@ -1120,7 +1122,7 @@ fn plugins_submenu(targets: &[(PathBuf, bool)]) -> MenuEntry {
     use MenuCommand as C;
     let mut children: Vec<MenuEntry> = crate::plugins::all()
         .iter()
-        .filter(|plugin| crate::plugins::applies(plugin, targets))
+        .filter(|plugin| plugin.command && crate::plugins::applies(plugin, targets))
         .map(|plugin| item(plugin.label.clone(), None, C::RunPlugin(plugin.index)))
         .collect();
     if !children.is_empty() {

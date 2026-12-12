@@ -75,6 +75,7 @@ mod page_filter;
 mod paste_data;
 mod photo_wall;
 mod place_names;
+mod plugin_panel;
 mod popup_menus;
 mod preview_info;
 mod preview_media;
@@ -123,6 +124,7 @@ mod toast_layout;
 mod too_big_for_bin;
 mod top_bar;
 mod touch;
+mod treemap;
 mod views;
 #[cfg(windows)]
 mod virtual_drop;

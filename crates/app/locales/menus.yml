@@ -371,6 +371,17 @@ menu.find_duplicates:
   ru: "Найти дубликаты…"
   fr: "Rechercher les doublons…"
   ko: "중복 파일 찾기…"
+menu.treemap:
+  en: "Treemap…"
+  zh-TW: "樹狀圖…"
+  zh-CN: "树状图…"
+  de: "Treemap…"
+  es: "Mapa de árbol…"
+  pt-BR: "Mapa de árvore…"
+  ja: "ツリーマップ…"
+  ru: "Древовидная карта…"
+  fr: "Carte proportionnelle…"
+  ko: "트리맵…"
 menu.tag:
   en: "Tag"
   zh-TW: "標籤"

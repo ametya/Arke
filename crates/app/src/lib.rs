@@ -109,6 +109,7 @@ mod palette;
 use platform::paths;
 mod place_names;
 mod platform;
+mod plugin_panel;
 mod plugins;
 mod prefs;
 mod press_guard;
@@ -135,6 +136,7 @@ mod texts;
 mod thumb_host;
 mod touch_hold;
 mod tray;
+mod treemap;
 #[cfg(windows)]
 mod uninstall;
 mod update;

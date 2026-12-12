@@ -726,6 +726,7 @@ fn find_duplicates_is_in_the_folder_and_background_menus(cx: &mut TestAppContext
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\d");
     wait_until(cx, &view, "load", loaded(r"C:\d"));
     let duplicates = t!("menu.find_duplicates").into_owned();
+    let treemap = t!("menu.treemap").into_owned();
 
     // A folder's own menu: right under the subfolder search.
     right_click(&view, cx, Some(0));
@@ -735,11 +736,13 @@ fn find_duplicates_is_in_the_folder_and_background_menus(cx: &mut TestAppContext
         .position(|label| *label == duplicates)
         .unwrap_or_else(|| panic!("{duplicates:?} in {labels:?}"));
     assert_eq!(labels[at - 1], t!("menu.search_in_folder").into_owned());
+    assert_eq!(labels[at + 1], treemap, "{labels:?}");
     cx.simulate_keystrokes("escape");
 
     // The background's, with no selection.
     right_click(&view, cx, None);
     let labels = menu_labels(&view, cx).expect("the folder background's menu opens");
     assert!(labels.contains(&duplicates), "{labels:?}");
+    assert!(labels.contains(&treemap), "{labels:?}");
     cx.simulate_keystrokes("escape");
 }

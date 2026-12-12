@@ -3982,6 +3982,83 @@ report.email_copied:
   ru: "Адрес скопирован"
   fr: "Adresse copiée"
   ko: "주소를 복사했습니다"
+settings.plugins:
+  en: Plugins
+  zh-TW: 外掛
+  zh-CN: 插件
+  de: Erweiterungen
+  es: Complementos
+  pt-BR: Plugins
+  ja: プラグイン
+  ru: Плагины
+  fr: Extensions
+  ko: 플러그인
+settings.plugins_desc:
+  en: Lua and Wasm scripts in the plugins folder add commands and read-only panels. Wasm runs in a built-in interpreter.
+  zh-TW: 外掛資料夾中的 Lua 與 Wasm 指令碼可加入命令與唯讀面板。Wasm 使用內建解譯器執行。
+  zh-CN: 插件文件夹中的 Lua 和 Wasm 脚本可添加命令和只读面板。Wasm 使用内置解释器运行。
+  de: Lua- und Wasm-Skripte im Plugins-Ordner fügen Befehle und schreibgeschützte Panels hinzu. Wasm läuft in einem eingebauten Interpreter.
+  es: Los scripts Lua y Wasm de la carpeta de complementos añaden comandos y paneles de solo lectura. Wasm se ejecuta en un intérprete integrado.
+  pt-BR: Scripts Lua e Wasm na pasta de plugins adicionam comandos e painéis somente leitura. Wasm roda em um interpretador integrado.
+  ja: プラグインフォルダーの Lua / Wasm スクリプトがコマンドと読み取り専用パネルを追加します。Wasm は内蔵インタープリターで実行します。
+  ru: Скрипты Lua и Wasm в папке плагинов добавляют команды и панели только для чтения. Wasm выполняется встроенным интерпретатором.
+  fr: Les scripts Lua et Wasm du dossier des extensions ajoutent des commandes et des panneaux en lecture seule. Wasm s'exécute dans un interpréteur intégré.
+  ko: 플러그인 폴더의 Lua 및 Wasm 스크립트가 명령과 읽기 전용 패널을 추가합니다. Wasm은 내장 인터프리터에서 실행됩니다.
+settings.plugins_empty:
+  en: No plugins found. Put a .lua or .wasm file in the plugins folder.
+  zh-TW: 找不到外掛。請將 .lua 或 .wasm 檔案放入外掛資料夾。
+  zh-CN: 未找到插件。请将 .lua 或 .wasm 文件放入插件文件夹。
+  de: Keine Erweiterungen gefunden. Legen Sie eine .lua- oder .wasm-Datei im Plugins-Ordner ab.
+  es: No se encontraron complementos. Coloque un archivo .lua o .wasm en la carpeta de complementos.
+  pt-BR: Nenhum plugin encontrado. Coloque um arquivo .lua ou .wasm na pasta de plugins.
+  ja: プラグインが見つかりません。.lua または .wasm ファイルをプラグインフォルダーに置いてください。
+  ru: Плагины не найдены. Положите файл .lua или .wasm в папку плагинов.
+  fr: Aucune extension trouvée. Placez un fichier .lua ou .wasm dans le dossier des extensions.
+  ko: 플러그인을 찾을 수 없습니다. .lua 또는 .wasm 파일을 플러그인 폴더에 넣으세요.
+settings.plugin_open:
+  en: Open panel
+  zh-TW: 開啟面板
+  zh-CN: 打开面板
+  de: Panel öffnen
+  es: Abrir panel
+  pt-BR: Abrir painel
+  ja: パネルを開く
+  ru: Открыть панель
+  fr: Ouvrir le panneau
+  ko: 패널 열기
+settings.plugin_errors:
+  en: Could not load
+  zh-TW: 無法載入
+  zh-CN: 无法加载
+  de: Konnte nicht geladen werden
+  es: No se pudo cargar
+  pt-BR: Não foi possível carregar
+  ja: 読み込めませんでした
+  ru: Не удалось загрузить
+  fr: Impossible de charger
+  ko: 로드할 수 없음
+settings.plugin_folder:
+  en: Open folder
+  zh-TW: 開啟資料夾
+  zh-CN: 打开文件夹
+  de: Ordner öffnen
+  es: Abrir carpeta
+  pt-BR: Abrir pasta
+  ja: フォルダーを開く
+  ru: Открыть папку
+  fr: Ouvrir le dossier
+  ko: 폴더 열기
+settings.plugin_reload:
+  en: Reload
+  zh-TW: 重新載入
+  zh-CN: 重新加载
+  de: Neu laden
+  es: Recargar
+  pt-BR: Recarregar
+  ja: 再読み込み
+  ru: Перезагрузить
+  fr: Recharger
+  ko: 다시 로드
 settings.shortcuts:
   en: Keyboard shortcuts
   zh-TW: 鍵盤快速鍵

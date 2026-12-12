@@ -1,8 +1,9 @@
 # Plugins
 
-Arke reads plugins from `%APPDATA%\Arke\plugins` (or `data\plugins` in a portable copy). Each
-script is one command in the file list's context menu. The folder opens from **Plugins › Open
-plugins folder** in a folder's background menu, and **Reload plugins** reads it again.
+Arke reads plugins from `%APPDATA%\Arke\plugins` (or `data\plugins` in a portable copy). A script
+can add one command to the file list's context menu and/or a read-only panel. Settings › Plugins
+lists what loaded, what failed, and each panel; its **Open folder** and **Reload** buttons do the
+same as the folder background menu's **Plugins** rows.
 
 Plugins are opt-in, user-installed code: only put scripts there that you trust.
 
@@ -38,30 +39,49 @@ return {
 Returning a string also adds a line to the notice. The script runs on a worker thread; a loop is
 stopped after about fifty million Lua instructions. Errors and the notice appear in Arke.
 
-## Wasm
+### Panels
 
-A `.wasm` file runs through [wasmtime](https://wasmtime.dev/), which must be on `PATH` (or named by
-`ARKE_WASMTIME`). Arke runs:
+A Lua plugin can declare a read-only panel next to its command:
 
-```text
-wasmtime run <plugin.wasm> <selected paths...>
+```lua
+return {
+  description = "A short note about this plugin",
+  panel = {
+    title = "Notes",
+    body = "Text the host shows in a window of its own.",
+  },
+  -- run = ... is optional when a panel is declared
+}
 ```
 
-with `ARKE_FOLDER` set to the folder shown. The program's output becomes the notice. WASI file
-access is what wasmtime grants by default (none); a plugin that needs the filesystem should be given
-the paths and opened by the host's own grant if you wrap it yourself.
+The panel is static text. It does not run while Settings is drawn and it has no controls; a panel-
+only plugin appears in Settings › Plugins, not in the context menu.
 
-A sidecar JSON file names the menu row and where it applies:
+## Wasm
+
+A `.wasm` file runs in a built-in [wasmi](https://wasmi-labs.github.io/wasmi/) interpreter with
+WASI, so no `wasmtime` install is needed. Arke passes the plugin path and the selected paths as
+arguments and sets `ARKE_FOLDER` to the folder shown. The program's output becomes the notice.
+There are no filesystem preopens; a plugin that needs files should be given their paths, as the
+Lua API does.
+
+A sidecar JSON file names the menu row and where it applies, and may declare a panel:
 
 ```json
-{ "label": "Count lines", "extensions": ["txt", "md"], "folders": false }
+{
+  "label": "Count lines",
+  "description": "Counts lines in the selected text files",
+  "extensions": ["txt", "md"],
+  "folders": false,
+  "panel": { "title": "Count lines", "body": "Pick text files and run the command." }
+}
 ```
 
 Without a sidecar, a `.wasm` command applies to files and is named after the file.
 
 ## What plugins cannot do
 
-They don't add panels, settings pages or sidebar sections, and they don't run when Arke starts:
-each run is a command you pick. This keeps the surface small enough to test and the release notes
-honest. The integration API in [`integration.md`](integration.md) remains the way for other programs
-to read what Arke shows.
+Panels are read-only: plugins cannot add arbitrary controls, settings pages or sidebar sections,
+and they do not run when Arke starts. Each command is picked by the user. This keeps the surface
+small enough to test and the release notes honest. The integration API in
+[`integration.md`](integration.md) remains the way for other programs to read what Arke shows.
