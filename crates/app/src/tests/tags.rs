@@ -61,11 +61,11 @@ fn the_tag_menu_marks_the_row_and_adds_a_smart_folder(cx: &mut TestAppContext) {
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn dropbox_files_offer_copy_cloud_link(cx: &mut TestAppContext) {
+fn google_drive_files_offer_copy_cloud_link(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\Users\me\Dropbox", vec![file("a.txt", 1)]);
-    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\Users\me\Dropbox");
-    wait_until(cx, &view, "load", loaded(r"C:\Users\me\Dropbox"));
+    fs.insert_dir(r"G:\My Drive", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"G:\My Drive");
+    wait_until(cx, &view, "load", loaded(r"G:\My Drive"));
     right_click(&view, cx, Some(0));
     let labels = menu_labels(&view, cx).expect("the menu opens");
     assert!(

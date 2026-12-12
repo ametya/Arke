@@ -1949,7 +1949,8 @@ mod tests {
 
     #[test]
     fn finds_the_update_key_built_into_arke() {
-        assert_eq!(arke_keys().unwrap().len(), 1);
+        // Upstream's key and this fork's own.
+        assert_eq!(arke_keys().unwrap().len(), 2);
     }
 
     /// A key Arke doesn't know stops the release before anything is uploaded.

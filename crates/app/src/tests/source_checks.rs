@@ -697,6 +697,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the usual Google Drive folders, read once; the badge that reads them is drawn again \
          with the row",
     ),
+    (
+        "cloud_places.rs ONEDRIVE_ROOTS",
+        "OneDrive folders from the client's environment and the profile, read once; the badge \
+         that reads them is drawn again with the row",
+    ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
         "crashlog.rs QUEUE",

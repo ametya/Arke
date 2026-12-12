@@ -863,7 +863,11 @@ impl Explorer {
             .iter()
             .all(|(path, _)| crate::cloud_places::provider_of(path).is_some())
         {
-            entries.push(item(t!("cloud.copy_link"), None, C::CopyCloudLink));
+            entries.push(item(
+                lab("cloud_link", t!("cloud.copy_link")),
+                None,
+                C::CopyCloudLink,
+            ));
         }
         // A folder's "New folder…" is a button here too, a click away (#190); the keyboard has it
         // in "New".
@@ -1125,9 +1129,10 @@ fn plugins_submenu(targets: &[(PathBuf, bool)]) -> MenuEntry {
     children.push(item(t!("menu.plugins_folder"), None, C::OpenPluginsFolder));
     children.push(item(t!("menu.plugins_reload"), None, C::RefreshPlugins));
     let label = t!("menu.plugins");
+    let access = own_access("plugins", &label, None);
     MenuEntry::Submenu {
         label: label.into(),
-        access: None,
+        access,
         enabled: true,
         icon: None,
         glyph: Some(Icon::Bolt),
@@ -1165,9 +1170,10 @@ fn tag_submenu(targets: &[(PathBuf, bool)], tags: &crate::tags::Tags) -> MenuEnt
     children.push(MenuEntry::Separator);
     children.push(item(t!("menu.tag_none"), None, C::SetTag(None)));
     let label = t!("menu.tag");
+    let access = own_access("tag", &label, None);
     MenuEntry::Submenu {
         label: label.into(),
-        access: None,
+        access,
         enabled: true,
         icon: None,
         glyph: Some(Icon::Tag),
