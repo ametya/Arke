@@ -25,8 +25,8 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **安裝版** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64-setup.exe) |
-| **免安裝版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64.exe) |
+| **安裝版** | [arke-setup.exe](https://github.com/ametya/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **免安裝版** | [arke.exe](https://github.com/ametya/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/latest/download/arke-arm64.exe) |
 
 [所有版本](https://github.com/ametya/Arke/releases)
 

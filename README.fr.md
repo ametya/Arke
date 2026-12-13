@@ -25,8 +25,8 @@ Rendu par GPU, écrit en Rust, un seul petit exe.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installateur** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64.exe) |
+| **Installateur** | [arke-setup.exe](https://github.com/ametya/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/latest/download/arke-arm64.exe) |
 
 [Toutes les versions](https://github.com/ametya/Arke/releases)
 

@@ -2,6 +2,7 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+
 ## 0.13.0 (2026-12-13)
 
 ### Novedades
@@ -31,11 +32,7 @@ Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la
 - Desplazarse por carpetas grandes es algo más rápido: sin etiquetas, las filas ya no normalizan rutas, y las raíces de nube configuradas se normalizan una vez en lugar de por fila (construcción de fila en la prueba de 100.000 entradas: 0,15 ms → 0,14 ms; ritmo de fotogramas sin cambios).
 - «Abrir carpetas en Arke» se comprueba cada cinco minutos mientras Arke se ejecuta, y el registro de carpetas se repara si una actualización de Windows o una directiva lo cambió.
 - Los avisos de actualización ahora usan el nombre Arke+, y los encabezados de What's New se traducen a todos los idiomas de interfaz compatibles.
-- Los avisos del panel ahora aparecen sobre las notas de bienvenida y actualización en vez de debajo, y las notas se apilan en una esquina.
-- «Buscar duplicados» informa de archivos de cualquier tamaño no vacío (incluida una nota repetida de 52 bytes) y lee a los lectores de pantalla lo que omite.
-- La fila del panel conserva «Nueva carpeta» con una selección activa, una pestaña dividida mantiene marcado el panel buscado y los botones de menú en japonés tienen sitio para sus etiquetas; «Etiqueta», «Complementos» y «Copiar enlace en la nube» ya no muestran teclas de acceso numéricas.
-- El botón «Personalizar» de la página de bienvenida funciona con Expandir/Contraer de UI Automation, los interruptores de unidades de Ajustes › Búsqueda se atenúan mientras la búsqueda del PC está apagada, y `arke.exe --api` lee una petición canalizada sin `-`.
-- La capacidad de una unidad se lee con su fila en los lectores de pantalla (ya no está el tooltip que tapaba el «+» de Red) y la barra de estado para lectores de pantalla queda dentro de la ventana.
+- Los avisos del panel ahora aparecen sobre las notas de bienvenida y actualización en vez de debajo, y las notas se apilan en una esquina. «Buscar duplicados» informa de archivos de cualquier tamaño no vacío (incluida una nota repetida de 52 bytes) y lee a los lectores de pantalla lo que omite. La fila del panel conserva «Nueva carpeta» con una selección activa, una pestaña dividida mantiene marcado el panel buscado y los botones de menú en japonés tienen sitio para sus etiquetas; «Etiqueta», «Complementos» y «Copiar enlace en la nube» ya no muestran teclas de acceso numéricas. El botón «Personalizar» de la página de bienvenida funciona con Expandir/Contraer de UI Automation, los interruptores de unidades de Ajustes › Búsqueda se atenúan mientras la búsqueda del PC está apagada, y `arke.exe --api` lee una petición canalizada sin `-`. La capacidad de una unidad se lee con su fila en los lectores de pantalla (ya no está el tooltip que tapaba el «+» de Red) y la barra de estado para lectores de pantalla queda dentro de la ventana.
 
 ## 0.12.3 (2026-12-10)
 

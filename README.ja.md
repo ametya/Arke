@@ -25,8 +25,8 @@
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **インストーラー** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64-setup.exe) |
-| **ポータブル版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.11/arke-0.13.0-rc.11-arm64.exe) |
+| **インストーラー** | [arke-setup.exe](https://github.com/ametya/Arke/releases/latest/download/arke-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/latest/download/arke-arm64-setup.exe) |
+| **ポータブル版** | [arke.exe](https://github.com/ametya/Arke/releases/latest/download/arke.exe) | [ARM64](https://github.com/ametya/Arke/releases/latest/download/arke-arm64.exe) |
 
 [すべてのリリース](https://github.com/ametya/Arke/releases)
 

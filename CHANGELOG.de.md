@@ -2,6 +2,7 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+
 ## 0.13.0 (2026-12-13)
 
 ### Funktionen
@@ -31,11 +32,7 @@ Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englisch
 - Das Scrollen großer Ordner ist etwas schneller: Ohne Etiketten normalisieren Zeilen keine Pfade mehr, und konfigurierte Cloud-Stammordner werden einmal statt pro Zeile normalisiert (Zeilenaufbau im 100.000-Einträge-Test 0,15 ms → 0,14 ms; Bildtakt unverändert).
 - „Ordner in Arke öffnen“ wird während der Laufzeit alle fünf Minuten erneut geprüft, und die Ordnerregistrierung wird repariert, wenn ein Windows-Update oder eine Richtlinie sie geändert hat.
 - Update-Hinweise nennen jetzt Arke+, und die Überschriften von What's New sind in allen unterstützten UI-Sprachen übersetzt.
-- Die Toasts eines Bereichs erscheinen jetzt über den Willkommens- und Update-Hinweisen statt darunter, und die Hinweise stapeln sich in einer Ecke.
-- „Duplikate suchen“ meldet Dateien jeder nicht leeren Größe (auch eine doppelte 52-Byte-Notiz) und liest die übersprungenen Inhalte Screenreadern vor.
-- Die Bereichsleiste behält „Neuer Ordner“ bei aktiver Auswahl, ein geteilter Tab markiert weiter den durchsuchten Bereich, und japanische Menüschaltflächen erhalten Platz für ihre Beschriftungen; „Tag“, „Plugins“ und „Cloud-Link kopieren“ zeigen keine Ziffern als Zugriffstasten mehr.
-- Die Schaltfläche „Anpassen“ der Willkommensseite reagiert auf Erweitern/Reduzieren von UI Automation, die Laufwerksschalter in den Sucheinstellungen werden grau, solange die PC-Suche aus ist, und `arke.exe --api` liest eine gepipte Anfrage auch ohne `-`.
-- Die Kapazität eines Laufwerks wird von Screenreadern mit seiner Zeile gelesen (der Tooltip, der das „+“ neben Network verdeckte, ist weg), und die Statusleiste für Screenreader bleibt im Fenster.
+- Die Toasts eines Bereichs erscheinen jetzt über den Willkommens- und Update-Hinweisen statt darunter, und die Hinweise stapeln sich in einer Ecke. „Duplikate suchen“ meldet Dateien jeder nicht leeren Größe (auch eine doppelte 52-Byte-Notiz) und liest die übersprungenen Inhalte Screenreadern vor. Die Bereichsleiste behält „Neuer Ordner“ bei aktiver Auswahl, ein geteilter Tab markiert weiter den durchsuchten Bereich, und japanische Menüschaltflächen erhalten Platz für ihre Beschriftungen; „Tag“, „Plugins“ und „Cloud-Link kopieren“ zeigen keine Ziffern als Zugriffstasten mehr. Die Schaltfläche „Anpassen“ der Willkommensseite reagiert auf Erweitern/Reduzieren von UI Automation, die Laufwerksschalter in den Sucheinstellungen werden grau, solange die PC-Suche aus ist, und `arke.exe --api` liest eine gepipte Anfrage auch ohne `-`. Die Kapazität eines Laufwerks wird von Screenreadern mit seiner Zeile gelesen (der Tooltip, der das „+“ neben Network verdeckte, ist weg), und die Statusleiste für Screenreader bleibt im Fenster.
 
 ## 0.12.3 (2026-12-10)
 
