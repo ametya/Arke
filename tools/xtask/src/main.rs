@@ -899,7 +899,7 @@ fn write_version(
         let changelog_path = root.join(notes::changelog_file(lang));
         let changelog = std::fs::read_to_string(&changelog_path)
             .unwrap_or_else(|_| notes::changelog_header(lang).into());
-        std::fs::write(&changelog_path, with_entry(&changelog, &entry, lang))
+        std::fs::write(&changelog_path, with_entry(&changelog, &entry, lang, next))
             .with_context(|| format!("writing {}", changelog_path.display()))?;
     }
     move_media(root, changes)?;
@@ -909,8 +909,24 @@ fn write_version(
     Ok(())
 }
 
-/// `changelog` with `entry` above its newest version.
-fn with_entry(changelog: &str, entry: &str, lang: &str) -> String {
+/// `changelog` with `entry` above its newest version. An entry for `version` that is already
+/// there (an RC's notes prepared before the stable version bump, or a release run tried twice)
+/// is replaced in place, never written twice.
+fn with_entry(changelog: &str, entry: &str, lang: &str, version: &str) -> String {
+    let marker = format!("\n## {version}");
+    if let Some(at) = changelog.find(&marker) {
+        let start = at + 1;
+        let rest = &changelog[start..];
+        let next = rest.find("\n## ").map_or(rest.len(), |next| next + 1);
+        let before = &changelog[..start];
+        let after = &rest[next..];
+        let mut out = format!("{before}\n{}", entry.trim_end());
+        if !after.is_empty() {
+            out.push_str("\n\n");
+            out.push_str(after);
+        }
+        return out;
+    }
     let (head, rest) = changelog
         .find("\n## ")
         .map_or((changelog, ""), |at| changelog.split_at(at + 1));
@@ -1664,6 +1680,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_changelog_entry_for_the_same_version_is_replaced() {
+        let changelog = "# Changelog\n\nGenerated.\n\n## 0.13.0 (old date)\n\nold text\n\n## 0.12.3 (2026-12-10)\n\nbase\n";
+        let entry = "## 0.13.0 (2026-12-13)\n\n### Fixes\n\nnew text\n\n";
+        let out = with_entry(changelog, entry, "en", "0.13.0");
+        assert_eq!(out.matches("## 0.13.0").count(), 1);
+        assert!(out.contains("new text"));
+        assert!(!out.contains("old text"));
+        assert!(out.contains("## 0.12.3 (2026-12-10)"));
+    }
+
+    #[test]
     fn prune_removes_incremental_sessions_and_old_build_units() {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path();
@@ -1893,7 +1920,7 @@ mod tests {
 - 舊的
 ";
         assert_eq!(
-            with_entry(old, entry, "zh-TW"),
+            with_entry(old, entry, "zh-TW", "0.4.0"),
             "# 更新紀錄
 
 說明。
@@ -1910,7 +1937,7 @@ mod tests {
 "
         );
         // A missing changelog starts with its header.
-        assert!(with_entry("", entry, "zh-CN").starts_with("# 更新日志"));
+        assert!(with_entry("", entry, "zh-CN", "0.4.0").starts_with("# 更新日志"));
     }
 
     /// A checkout in a temporary folder: Cargo.toml at 0.11.2, every changelog with 0.11.2,
