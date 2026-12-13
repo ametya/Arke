@@ -86,7 +86,7 @@ manager; the detailed, honest status of this fork is in
 - **Measured row-build improvement:** skipping path normalization when no tags are set and caching
   cloud-root normalization cut 100,000-item row construction from `0.15 ms` to `0.14 ms`; frame
   pacing was unchanged in the same scroll test.
-- **Latest upstream `main` included:** Linux RC preview (X11/Wayland, deb/rpm/Arch/Nix), faster
+- **Upstream `main` changes included:** Linux RC preview (X11/Wayland, deb/rpm/Arch/Nix), faster
   photo thumbnails and HDD indexing, extensionless-file preview, and improved Recycle Bin deletion.
 - **Upstream features kept unchanged:** the optional USN-journal index service, out-of-process shell
   extensions with pinning, dual-pane folder compare, and Windows Cloud Files state for registered

@@ -27,9 +27,9 @@ GPUI application's responsiveness.
 - **Cloud detection:** mounted Google Drive (`My Drive` / `Shared drives`) and Dropbox (`info.json`)
   appear in the sidebar with **Copy cloud link**.
 - **Performance:** 100,000-entry row construction improved from `0.15 ms` to `0.14 ms` in the local
-  scroll test; frame pacing was unchanged. Includes current upstream `main` improvements such as
-  the Linux RC preview (X11/Wayland, deb/rpm/Arch/Nix), faster thumbnails and HDD indexing, and
-  extensionless-file preview.
+  scroll test; frame pacing was unchanged. Includes the upstream `main` improvements at the fork
+  base, such as the Linux RC preview (X11/Wayland, deb/rpm/Arch/Nix), faster thumbnails and HDD
+  indexing, and extensionless-file preview.
 
 ### Notes and verification
 
@@ -64,7 +64,8 @@ GPUI application's responsiveness.
   （`info.json`）をサイドバーに表示し、**Copy cloud link** に対応します。
 - **パフォーマンス:** ローカルのスクロールテストで10万件の行構築が `0.15 ms` から `0.14 ms` に改善。
   フレーム間隔は変わりません。Linux RC プレビュー（X11/Wayland、deb/rpm/Arch/Nix）、サムネイルと
-  HDD インデックスの高速化、拡張子なしファイルのプレビューなど、upstream `main` の改善も含みます。
+  HDD インデックスの高速化、拡張子なしファイルのプレビューなど、fork ベース時点の upstream
+  `main` の改善も含みます。
 
 ### 確認事項
 
