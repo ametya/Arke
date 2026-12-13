@@ -119,6 +119,13 @@ pub(crate) fn notes_lang() -> &'static str {
     match rust_i18n::locale().as_ref() {
         "zh-TW" => "zh-TW",
         "zh-CN" => "zh-CN",
+        "ja" => "ja",
+        "de" => "de",
+        "es" => "es",
+        "pt-BR" => "pt-BR",
+        "ru" => "ru",
+        "fr" => "fr",
+        "ko" => "ko",
         _ => "en",
     }
 }

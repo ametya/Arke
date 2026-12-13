@@ -578,16 +578,17 @@ whats_new.auto_desc:
   fr: "Après une mise à jour, ouvre un onglet une fois si la nouvelle version a des points forts ; les autres mises à jour n'affichent qu'une notification"
   ko: "업데이트 후 새 버전에 주요 변경 사항이 있으면 탭을 한 번 엽니다. 그 밖의 업데이트는 알림만 표시합니다"
 whats_new.updated:
-  en: "Arke is now %{version}"
-  zh-TW: "Arke 已更新到 %{version}"
-  zh-CN: "Arke 已更新到 %{version}"
-  de: Arke ist jetzt %{version}
-  es: Arke ahora es %{version}
-  pt-BR: O Arke agora é %{version}
-  ja: Arke は %{version} になりました
-  ru: "Теперь Arke версии %{version}"
-  fr: "Arke est maintenant en version %{version}"
-  ko: "Arke가 %{version}이(가) 되었습니다"
+  en: "Arke+ is now %{version}"
+  zh-TW: "Arke+ 已更新到 %{version}"
+  zh-CN: "Arke+ 已更新到 %{version}"
+  de: Arke+ ist jetzt %{version}
+  es: Arke+ ahora es %{version}
+  pt-BR: O Arke+ agora é %{version}
+  ja: Arke+ は %{version} になりました
+  ru: "Теперь Arke+ версии %{version}"
+  fr: "Arke+ est maintenant en version %{version}"
+  ko: "Arke+가 %{version}이(가) 되었습니다"
+
 whats_new.since:
   en: "What changed since %{version}"
   zh-TW: "自 %{version} 以來的改動"
@@ -666,16 +667,17 @@ whats_new.changelog:
   fr: "Historique complet des modifications"
   ko: "전체 변경 내역"
 whats_new.star:
-  en: "If Arke is useful to you, a ⭐ on GitHub helps other people find it."
-  zh-TW: "覺得 Arke 好用的話，到 GitHub 點個 ⭐，能讓更多人找到它。"
-  zh-CN: "觉得 Arke 好用的话，到 GitHub 点个 ⭐，能让更多人找到它。"
-  de: "Wenn Arke Ihnen nützlich ist, hilft ein ⭐ auf GitHub anderen, es zu finden."
-  es: "Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren."
-  pt-BR: "Se o Arke for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo."
-  ja: "Arke が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。"
-  ru: "Если Arke вам полезен, звезда ⭐ на GitHub поможет другим найти его."
-  fr: "Si Arke vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver."
-  ko: "Arke가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 찾을 수 있게 도와주세요."
+  en: "If Arke+ is useful to you, a ⭐ on GitHub helps other people find it."
+  zh-TW: "覺得 Arke+ 好用的話，到 GitHub 點個 ⭐，能讓更多人找到它。"
+  zh-CN: "觉得 Arke+ 好用的话，在 GitHub 点个 ⭐，能让更多人找到它。"
+  de: "Wenn Arke+ Ihnen nützlich ist, hilft ein ⭐ auf GitHub anderen, es zu finden."
+  es: "Si Arke+ le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuentren."
+  pt-BR: "Se o Arke+ for útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontrá-lo."
+  ja: "Arke+ が役に立ったら、GitHub で ⭐ を付けると、ほかの人が見つけやすくなります。"
+  ru: "Если Arke+ вам полезен, звезда ⭐ на GitHub поможет другим найти его."
+  fr: "Si Arke+ vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver."
+  ko: "Arke+가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 찾을 수 있게 도와주세요."
+
 whats_new.others:
   en: "Other new features and fixes"
   zh-TW: "其他新功能與修正"
