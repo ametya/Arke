@@ -25,10 +25,10 @@
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **インストーラー** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-arm64-setup.exe) |
-| **ポータブル版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-arm64.exe) |
+| **インストーラー** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **ポータブル版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[すべてのリリース](https://github.com/ametya/Arke/releases) · [Scoop](#インストール)
+[すべてのリリース](https://github.com/ametya/Arke/releases)
 
 既存のインストールや設定との互換性のため、GitHub リポジトリ名、実行ファイル名（`arke.exe`）、
 データ フォルダー名は従来のままです。アプリの表示名は Arke+ です。
@@ -155,19 +155,14 @@ v0.12.3 が中央値 491 ms、Arke+ v0.13.0-rc.5 が 456 ms（約7%短縮）で�
 
 ## インストール
 
-どちらのダウンロードも同じ Arke で、機能も更新も同じです。
+どちらのダウンロードも同じ Arke+ で、機能も更新も同じです。
 
-- **インストーラー**：スタート メニューと 設定 › アプリ に Arke を追加します。管理者の承認なしで自分のアカウント用に、またはすべてのユーザー用にインストールできます。
+- **インストーラー**：スタート メニューと 設定 › アプリ に Arke+ を追加します。管理者の承認なしで自分のアカウント用に、またはすべてのユーザー用にインストールできます。
 - **ポータブル版**：任意のフォルダーから実行できる単一の exe です。設定 › バージョン情報と更新 › **この PC から Arke を削除** で削除できます。
 
-[Scoop](https://scoop.sh) を使う場合は次のとおりです。以降は Scoop が最新の状態に保ちます。
+Scoop の `arke` パッケージは上流の Arke をインストールし、Arke+ ではありません。Arke+ は上のダウンロードを使用してください。
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、更新ファイルの minisign 署名を検証してからインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
+Arke+ は新しいバージョンを GitHub で約 1 時間ごとに確認し、更新ファイルの minisign 署名を検証してからインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
 
 ## FAQ
 

@@ -1,13 +1,13 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 로고"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
 <p align="center"><b>멈추지 않는 Windows용 파일 탐색기.</b><br>
 GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="최신 릴리스"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 별"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="최신 릴리스"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 별"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 및 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,26 @@ GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **설치 프로그램** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **휴대용** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **설치 프로그램** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **휴대용** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[모든 릴리스](https://github.com/Koimsurai/Arke/releases) · [Scoop](#설치)
+[모든 릴리스](https://github.com/ametya/Arke/releases)
 
 </div>
 
 > [!IMPORTANT]
-> Arke는 [GitHub Releases](https://github.com/Koimsurai/Arke/releases)와 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), 미러인 [SourceForge](https://sourceforge.net/projects/arke/)에서만 배포됩니다. 다른 다운로드 사이트는 제가 운영하지 않으며, 그곳의 파일은 공식 릴리스와 일치하지 않습니다. `arke-explorer.com`과 `github.com/arke-file-explorer`는 [악성 코드를 배포합니다](https://github.com/Koimsurai/Arke/issues/1034). 모든 릴리스에는 확인용 SHA-256 체크섬이 있고, 공식 Arke는 처음 실행할 때 관리자 권한을 요구하지 않습니다.
+> Arke+ 빌드는 [ametya/Arke Releases](https://github.com/ametya/Arke/releases)에 게시됩니다. 업스트림 Arke는 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)에 있습니다. 다른 다운로드 사이트는 두 프로젝트와 무관하며 `arke-explorer.com`과 `github.com/arke-file-explorer`는 악성 소프트웨어를 배포합니다. 릴리스 페이지의 SHA-256을 확인하세요. 호환성을 위해 exe와 데이터 폴더 이름은 Arke로 유지됩니다.
+
+## Arke+ 포크
+
+**Arke+**는 [Arke](https://github.com/Koimsurai/Arke)의 독립적인 수정 포크로, 파일 정리·디스크 시각화·클라우드 감지·플러그인 확장을 추가하면서 원래 앱의 응답성을 유지합니다. 이 README의 나머지는 공통 파일 관리자 기능을 설명하며, 전체 포크 상태는 [docs/fork-status.md](docs/fork-status.md)(영문)에 있습니다.
+
+- **검색 및 정리:** 3단계 중복 파일 검색(크기 → 처음 64 KiB → SHA-256), 7색 태그와 스마트 폴더, ‘이 PC’ 또는 폴더와 하위 폴더 범위로 저장하고 이름을 지정할 수 있는 검색.
+- **디스크 시각화:** 세부 정보의 크기 막대와 상황에 맞는 메뉴에서 여는 드릴다운 Treemap.
+- **확장 및 클라우드:** Lua 5.4 및 `.wasm` 플러그인(내장 `wasmi`, 외부 런타임 불필요)과 읽기 전용 패널, 마운트된 Google Drive(`My Drive` / `Shared drives`) 및 Dropbox(`info.json`) 감지.
+- **성능 및 업스트림:** 10만 항목 행 구성이 0.15ms에서 0.14ms로 개선되고 프레임 간격은 그대로입니다. Linux 미리보기, 더 빠른 썸네일과 HDD 인덱싱 등 업스트림 `main` 개선도 포함합니다.
+
+제한 사항: Treemap은 폴더별 드릴다운 방식이고, 플러그인 패널은 읽기 전용 텍스트이며, 클라우드는 API가 아닌 로컬 경로/마운트 감지를 사용합니다. Windows 바이너리는 아직 Authenticode 서명이 없습니다.
 
 <table align="center">
   <tr>
@@ -44,7 +55,7 @@ GPU 렌더링, Rust로 작성, 작은 exe 하나.</p>
   </tr>
 </table>
 
-## Arke를 선택하는 이유
+## Arke+를 선택하는 이유
 
 - **항상 빠르게 반응합니다.** 목록 표시, 정렬, 미리 보기 그림, 검색, 파일 작업이 모두 UI 스레드
   밖에서 실행됩니다. 응답 없는 네트워크 공유나 파일이 100,000개인 폴더가 있어도 스크롤, 입력,
@@ -114,21 +125,16 @@ Arke가 도움이 되었다면 GitHub에서 ⭐를 눌러 다른 사람들이 �
 
 ## 설치
 
-두 다운로드는 같은 Arke이며 기능과 업데이트도 같습니다.
+두 다운로드는 같은 Arke+이며 기능과 업데이트도 같습니다.
 
 - **설치 프로그램**: 시작 메뉴와 설정 › 앱에 Arke를 추가합니다. 관리자 승인 없이 내 계정용으로,
   또는 모든 사용자용으로 설치할 수 있습니다.
 - **휴대용**: 어느 폴더에서나 실행할 수 있는 단일 exe입니다. 설정 › 정보 및 업데이트 ›
   **이 PC에서 Arke 제거**로 제거할 수 있습니다.
 
-[Scoop](https://scoop.sh)을 사용하면 이후 업데이트도 Scoop이 관리합니다.
+Scoop의 `arke` 패키지는 업스트림 Arke를 설치하며 Arke+가 아닙니다. Arke+는 위의 다운로드를 사용하세요.
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke는 약 1시간마다 GitHub에서 새 버전을 확인하며, 자체 키로 서명된 파일만 설치합니다. exe에는
+Arke+는 약 1시간마다 GitHub에서 새 버전을 확인하며, 자체 키로 서명된 파일만 설치합니다. exe에는
 Windows용 코드 서명이 없으므로 처음 실행할 때 SmartScreen이 확인을 요청할 수 있습니다.
 
 ## FAQ

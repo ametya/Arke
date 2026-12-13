@@ -116,6 +116,17 @@ the same format as changesets and knope, with the two translations added (see
 `.changeset/README.md`): Arke shows each version's notes in the user's language, from the three
 changelogs built into the exe.
 
+### Arke+ fork housekeeping
+
+Before tagging an Arke+ release, update these together with the code:
+
+- `README.md`, `README.ja.md`, and every other `README.<language>.md`: title, badges, download
+  links, the fork notice, the feature summary, and the known limitations.
+- The `.changeset/` entries and the changelog files; run `cargo xtask status` and check What's new
+  in the shipped UI languages.
+- `docs/fork-status.md`, `docs/features.md`, `docs/plugins.md`, `docs/system-changes.md`, and
+  `docs/release-notes-template.md` when the behavior or release process changes.
+
 Stable release:
 
 ```bash

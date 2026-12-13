@@ -25,10 +25,10 @@ A file explorer for Windows that never freezes. GPU-rendered, written in Rust.</
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.8/arke-0.13.0-rc.8-arm64.exe) |
+| **Installer** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[All releases](https://github.com/ametya/Arke/releases) · [Scoop](#install)
+[All releases](https://github.com/ametya/Arke/releases)
 
 The GitHub repository, executable (`arke.exe`) and data folder retain their upstream-compatible
 names so existing installs and settings continue to work; the displayed product name is Arke+.
@@ -185,22 +185,17 @@ development profile, not the published RC5 binary.
 
 ## Install
 
-Both downloads are the same Arke, with the same features and updates:
+Both downloads are the same Arke+, with the same features and updates:
 
-- **Installer**: adds Arke to the Start menu and to Settings › Apps, for your account without
+- **Installer**: adds Arke+ to the Start menu and to Settings › Apps, for your account without
   administrator approval, or for all users.
 - **Portable**: a single exe that runs from any folder. Settings › About and updates › **Remove Arke
   from this PC** removes it.
 
-With [Scoop](https://scoop.sh), which then keeps it up to date:
+Scoop's `arke` package installs upstream Arke, not Arke+. Use the downloads above for Arke+.
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke checks GitHub for a new version about once an hour and verifies the update's minisign signature
-before installing it. The exes aren't code-signed for Windows, so SmartScreen may ask for
+Arke+ checks GitHub for a new version about once an hour and verifies the update's minisign
+signature before installing it. The exes aren't code-signed for Windows, so SmartScreen may ask for
 confirmation the first time.
 
 ## FAQ

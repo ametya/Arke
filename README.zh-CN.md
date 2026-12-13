@@ -1,13 +1,13 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 标志"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
 <p align="center"><b>永远不卡的 Windows 文件管理器。</b><br>
 GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新版本"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 星标数"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="最新版本"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 星标数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 和 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,26 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **安装版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **便携版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **安装版** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **便携版** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安装)
+[所有版本](https://github.com/ametya/Arke/releases)
 
 </div>
 
 > [!IMPORTANT]
-> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 发布，[SourceForge](https://sourceforge.net/projects/arke/) 上有镜像。其他下载站都不是我经营的，上面的文件也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的文件带有木马](https://github.com/Koimsurai/Arke/issues/1034)。每个版本都附有 SHA-256 校验值可以核对；官方的 Arke 第一次启动时也不会要求管理员权限。
+> Arke+ 的构建发布在 [ametya/Arke Releases](https://github.com/ametya/Arke/releases)。上游 Arke 在 [Koimsurai/Arke](https://github.com/Koimsurai/Arke)。其他下载站与两个项目无关；`arke-explorer.com` 和 `github.com/arke-file-explorer` 分发恶意软件。请核对发布页的 SHA-256。为兼容现有安装，可执行文件和数据文件夹仍名为 Arke。
+
+## Arke+ 分支
+
+**Arke+** 是 [Arke](https://github.com/Koimsurai/Arke) 的独立修改分支，增加了文件整理、磁盘可视化、云盘检测和插件扩展，同时保留原应用的响应速度。下面的 README 仍介绍共享的文件管理器功能；完整的分支状态见 [docs/fork-status.md](docs/fork-status.md)（英文）。
+
+- **搜索与整理：** 三阶段重复文件查找（大小 → 前 64 KiB → SHA-256）、7 色标签与智能文件夹、可按“此电脑”或文件夹范围保存并自定义名称的搜索。
+- **磁盘可视化：** 详细信息中的大小条，以及右键菜单中的可下钻 Treemap。
+- **扩展与云盘：** Lua 5.4 / `.wasm` 插件（内嵌 `wasmi`，无需外部运行时）和只读面板；检测已挂载的 Google Drive（`My Drive` / `Shared drives`）和 Dropbox（`info.json`）。
+- **性能与上游：** 10 万项行构建从 0.15 ms 降至 0.14 ms，帧间隔不变；包含上游 `main` 的 Linux 预览、缩略图/HDD 索引等改进。
+
+已知限制：Treemap 为逐层下钻；插件面板为只读文本；云盘使用本地路径/挂载检测而非 API；Windows 二进制尚无 Authenticode 签名。
 
 <table align="center">
   <tr>
@@ -44,7 +55,7 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
   </tr>
 </table>
 
-## 为什么用 Arke
+## 为什么用 Arke+
 
 - **不会卡住。** 列目录、排序、缩略图、搜索和文件操作全都不在界面线程上运行。离线的网络共享、十万个文件的文件夹，都不会让你滚动、打字或切换标签页时停住。
 - **什么都找得到，而且马上。** Arke 为本地磁盘维护一份文件名索引，打开时就是最新的。
@@ -101,19 +112,14 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 ## 安装
 
-两种下载是同一个 Arke，功能和更新方式都一样：
+两种下载是同一个 Arke+，功能和更新方式都一样：
 
 - **安装版**：添加到开始菜单和“设置 › 应用”。装给自己的账户不需要管理员批准，也可以装给所有用户。
 - **便携版**：只有一个 exe，放在哪个文件夹都能运行。要删除就用 设置 › 关于与更新 › **从这台电脑卸载 Arke**。
 
-用 [Scoop](https://scoop.sh) 安装，之后也由它负责更新：
+Scoop 的 `arke` 包安装的是上游 Arke，不是 Arke+。要使用 Arke+，请从上面的 Releases 下载。
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke 大约每小时向 GitHub 检查一次新版本，而且只安装用自己密钥签名过的文件。exe 没有 Windows 的代码签名，第一次运行时 SmartScreen 可能会让你确认。
+Arke+ 大约每小时向 GitHub 检查一次新版本，而且只安装用自己密钥签名过的文件。exe 没有 Windows 的代码签名，第一次运行时 SmartScreen 可能会让你确认。
 
 ## 常见问题
 

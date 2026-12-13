@@ -1,13 +1,13 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Logotipo de Arke"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
 <p align="center"><b>Un explorador de archivos para Windows que nunca se congela.</b><br>
 Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Última versión"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="Estrellas en GitHub"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="Última versión"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="Estrellas en GitHub"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 y 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,26 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Instalador** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Instalador** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[Todas las versiones](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalación)
+[Todas las versiones](https://github.com/ametya/Arke/releases)
 
 </div>
 
 > [!IMPORTANT]
-> Arke solo se publica aquí, en [GitHub Releases](https://github.com/Koimsurai/Arke/releases), y en el [bucket de Scoop](https://github.com/Koimsurai/scoop-bucket), con una réplica en [SourceForge](https://sourceforge.net/projects/arke/). Los demás sitios de descarga no son míos y sus archivos no coinciden con las versiones oficiales; `arke-explorer.com` y `github.com/arke-file-explorer` [distribuyen malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versión incluye sumas SHA-256 para comprobarlo, y Arke nunca pide permisos de administrador al abrirse por primera vez.
+> Las compilaciones de Arke+ se publican en [ametya/Arke Releases](https://github.com/ametya/Arke/releases). El Arke upstream está en [Koimsurai/Arke](https://github.com/Koimsurai/Arke). Los sitios de descarga ajenos no pertenecen a ninguno de los dos proyectos; `arke-explorer.com` y `github.com/arke-file-explorer` distribuyen malware. Comprueba el SHA-256 de la página de la versión. Los nombres del exe y de la carpeta de datos siguen siendo Arke por compatibilidad.
+
+## Rama Arke+
+
+**Arke+** es una bifurcación independiente y modificada de [Arke](https://github.com/Koimsurai/Arke) con organización de archivos, visualización del disco, detección de nubes y extensiones, manteniendo la capacidad de respuesta de la aplicación original. El resto de este README describe el administrador de archivos compartido; el estado completo de la bifurcación está en [docs/fork-status.md](docs/fork-status.md) (inglés).
+
+- **Búsqueda y organización:** búsqueda de duplicados en tres fases (tamaño → primeros 64 KiB → SHA-256), etiquetas de siete colores con carpetas inteligentes y búsquedas guardadas para «Este equipo» o una carpeta y sus subcarpetas, con nombre propio.
+- **Visualización del disco:** barras de tamaño en Detalles y un Treemap con exploración desde el menú contextual.
+- **Extensiones y nube:** plugins Lua 5.4 y `.wasm` (con `wasmi` integrado, sin runtime externo) y paneles de solo lectura; detección de Google Drive montado (`My Drive` / `Shared drives`) y Dropbox (`info.json`).
+- **Rendimiento y upstream:** la construcción de filas de 100.000 elementos bajó de 0,15 ms a 0,14 ms sin cambiar el ritmo de fotogramas; incluye mejoras del upstream `main` como la vista previa de Linux, miniaturas e indexación de HDD más rápidas.
+
+Limitaciones: el Treemap explora carpeta por carpeta; los paneles de plugins son texto de solo lectura; la nube usa rutas/montajes locales, no API; los binarios de Windows aún no tienen firma Authenticode.
 
 <table align="center">
   <tr>
@@ -44,7 +55,7 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
   </tr>
 </table>
 
-## Por qué Arke
+## Por qué Arke+
 
 - **Sigue respondiendo.** El listado, la ordenación, las miniaturas, la búsqueda y las operaciones
   con archivos se ejecutan fuera del hilo de la interfaz. Un recurso de red sin conexión o una
@@ -114,21 +125,16 @@ archivos es mucho más rápido.
 
 ## Instalación
 
-Ambas descargas son el mismo Arke, con las mismas funciones y actualizaciones:
+Ambas descargas son el mismo Arke+, con las mismas funciones y actualizaciones:
 
 - **Instalador**: agrega Arke al menú Inicio y a Configuración › Aplicaciones, para su cuenta sin
   aprobación de administrador o para todos los usuarios.
 - **Portable**: un único exe que funciona desde cualquier carpeta. Configuración › Acerca de y
   actualizaciones › **Quitar Arke de este equipo** lo elimina.
 
-Con [Scoop](https://scoop.sh), que además lo mantiene actualizado:
+El paquete `arke` de Scoop instala el Arke upstream, no Arke+. Para Arke+, usa las descargas de arriba.
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke consulta GitHub en busca de una versión nueva aproximadamente una vez por hora e instala solo
+Arke+ consulta GitHub en busca de una versión nueva aproximadamente una vez por hora e instala solo
 archivos firmados con su propia clave. Los exe no tienen firma de código para Windows, así que
 SmartScreen puede pedir confirmación la primera vez.
 

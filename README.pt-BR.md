@@ -1,13 +1,13 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Logotipo do Arke"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
 <p align="center"><b>Um explorador de arquivos para Windows que nunca trava.</b><br>
 Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Última versão"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="Estrelas no GitHub"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="Última versão"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="Estrelas no GitHub"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 e 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,26 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Instalador** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portátil** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Instalador** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **Portátil** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[Todas as versões](https://github.com/Koimsurai/Arke/releases) · [Scoop](#instalação)
+[Todas as versões](https://github.com/ametya/Arke/releases)
 
 </div>
 
 > [!IMPORTANT]
-> O Arke só é publicado aqui, no [GitHub Releases](https://github.com/Koimsurai/Arke/releases), e no [bucket do Scoop](https://github.com/Koimsurai/scoop-bucket), com um espelho no [SourceForge](https://sourceforge.net/projects/arke/). Outros sites de download não são meus, e os arquivos deles não correspondem às versões oficiais; `arke-explorer.com` e `github.com/arke-file-explorer` [distribuem malware](https://github.com/Koimsurai/Arke/issues/1034). Cada versão traz somas SHA-256 para conferir, e o Arke nunca pede permissão de administrador na primeira vez que é aberto.
+> As compilações do Arke+ são publicadas em [ametya/Arke Releases](https://github.com/ametya/Arke/releases). O Arke upstream está em [Koimsurai/Arke](https://github.com/Koimsurai/Arke). Sites de download de terceiros não pertencem a nenhum dos projetos; `arke-explorer.com` e `github.com/arke-file-explorer` distribuem malware. Confira o SHA-256 na página da versão. Os nomes do exe e da pasta de dados continuam Arke por compatibilidade.
+
+## Ramo Arke+
+
+**Arke+** é um fork independente e modificado do [Arke](https://github.com/Koimsurai/Arke) com organização de arquivos, visualização do disco, detecção de nuvem e extensões, mantendo a responsividade do aplicativo original. O restante deste README descreve o gerenciador de arquivos compartilhado; o status completo do fork está em [docs/fork-status.md](docs/fork-status.md) (em inglês).
+
+- **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC” ou uma pasta e suas subpastas, com nome personalizado.
+- **Visualização do disco:** barras de tamanho em Detalhes e um Treemap com drill-down no menu de contexto.
+- **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis somente leitura; detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).
+- **Desempenho e upstream:** a montagem de linhas de 100.000 itens caiu de 0,15 ms para 0,14 ms, sem mudar o ritmo dos quadros; inclui melhorias do upstream `main`, como a prévia Linux, miniaturas e indexação de HDD mais rápidas.
+
+Limitações: o Treemap explora pasta por pasta; os painéis de plugins são texto somente leitura; a nuvem usa caminhos/montagens locais, não APIs; os binários do Windows ainda não têm assinatura Authenticode.
 
 <table align="center">
   <tr>
@@ -44,7 +55,7 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
   </tr>
 </table>
 
-## Por que o Arke
+## Por que o Arke+
 
 - **Ele continua respondendo.** Listagem, ordenação, miniaturas, pesquisa e operações com arquivos
   rodam fora da thread da interface. Um compartilhamento de rede offline ou uma pasta com 100.000
@@ -114,21 +125,16 @@ rápido.
 
 ## Instalação
 
-Os dois downloads são o mesmo Arke, com os mesmos recursos e atualizações:
+Os dois downloads são o mesmo Arke+, com os mesmos recursos e atualizações:
 
 - **Instalador**: adiciona o Arke ao menu Iniciar e a Configurações › Aplicativos, para a sua conta
   sem aprovação de administrador ou para todos os usuários.
 - **Portátil**: um único exe que roda de qualquer pasta. Configurações › Sobre e atualizações ›
   **Remover o Arke deste computador** o remove.
 
-Com o [Scoop](https://scoop.sh), que também o mantém atualizado:
+O pacote `arke` do Scoop instala o Arke upstream, não o Arke+. Para usar o Arke+, baixe pelas opções acima.
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-O Arke consulta o GitHub por uma nova versão cerca de uma vez por hora e só instala arquivos
+O Arke+ consulta o GitHub por uma nova versão cerca de uma vez por hora e só instala arquivos
 assinados com a própria chave. Os exes não têm assinatura de código para o Windows, então o
 SmartScreen pode pedir confirmação na primeira vez.
 

@@ -1,13 +1,13 @@
 <p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Логотип Arke"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Arke+</h1>
 
 <p align="center"><b>Проводник для Windows, который никогда не зависает.</b><br>
 Отрисовка на GPU, написан на Rust, один небольшой exe.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Последний выпуск"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="Звезды на GitHub"></a>
+  <a href="https://github.com/ametya/Arke/releases"><img src="https://img.shields.io/github/v/release/ametya/Arke?label=version&color=c2410c" alt="Последний выпуск"></a>
+  <a href="https://github.com/ametya/Arke/stargazers"><img src="https://img.shields.io/github/stars/ametya/Arke?style=flat&label=stars&color=c2410c" alt="Звезды на GitHub"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 и 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
 </p>
@@ -25,15 +25,26 @@
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Установщик** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Портативная версия** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Установщик** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [arke-arm64-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
+| **Портативная версия** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [arke-arm64.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
 
-[Все релизы](https://github.com/Koimsurai/Arke/releases) · [Scoop](#установка)
+[Все релизы](https://github.com/ametya/Arke/releases)
 
 </div>
 
 > [!IMPORTANT]
-> Arke публикуется только здесь, в [GitHub Releases](https://github.com/Koimsurai/Arke/releases), и в [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), а зеркало находится на [SourceForge](https://sourceforge.net/projects/arke/). Другие сайты для загрузки не мои, и их файлы не совпадают с официальными релизами; `arke-explorer.com` и `github.com/arke-file-explorer` [распространяют вредоносное ПО](https://github.com/Koimsurai/Arke/issues/1034). К каждому релизу приложены контрольные суммы SHA-256 для проверки, а при первом запуске Arke никогда не запрашивает права администратора.
+> Сборки Arke+ публикуются в [ametya/Arke Releases](https://github.com/ametya/Arke/releases). Оригинальный Arke — в [Koimsurai/Arke](https://github.com/Koimsurai/Arke). Посторонние сайты загрузки не принадлежат ни одному из проектов; `arke-explorer.com` и `github.com/arke-file-explorer` распространяют вредоносное ПО. Сверяйте SHA-256 на странице выпуска. Имена exe и папки данных остаются Arke для совместимости.
+
+## Форк Arke+
+
+**Arke+** — независимый изменённый форк [Arke](https://github.com/Koimsurai/Arke) с организацией файлов, визуализацией диска, обнаружением облаков и расширениями, сохраняющий отзывчивость оригинального приложения. Остальная часть README описывает общий файловый менеджер; полный статус форка — в [docs/fork-status.md](docs/fork-status.md) (на английском).
+
+- **Поиск и организация:** трёхэтапный поиск дубликатов (размер → первые 64 KiB → SHA-256), семь цветовых меток с умными папками и сохранённые поиски для «Этот компьютер» или папки с подпапками и собственным именем.
+- **Визуализация диска:** полосы размера в «Подробностях» и Treemap с углублением из контекстного меню.
+- **Расширения и облака:** плагины Lua 5.4 и `.wasm` (встроенный `wasmi`, внешний runtime не нужен) с панелями только для чтения; обнаружение смонтированного Google Drive (`My Drive` / `Shared drives`) и Dropbox (`info.json`).
+- **Производительность и upstream:** построение строки для 100 000 элементов улучшено с 0,15 мс до 0,14 мс без изменения частоты кадров; включены изменения upstream `main`: предпросмотр Linux, ускоренные миниатюры и индексация HDD.
+
+Ограничения: Treemap работает с пошаговым углублением; панели плагинов — только текст; облака определяются по локальным путям/монтированию, а не через API; двоичные файлы Windows пока без подписи Authenticode.
 
 <table align="center">
   <tr>
@@ -44,7 +55,7 @@
   </tr>
 </table>
 
-## Почему Arke
+## Почему Arke+
 
 - **Он остается отзывчивым.** Построение списка, сортировка, эскизы, поиск и файловые операции
   выполняются вне потока интерфейса. Недоступная сетевая папка или папка со 100 000 файлов не
@@ -114,21 +125,16 @@
 
 ## Установка
 
-Обе загрузки — один и тот же Arke, с теми же возможностями и обновлениями:
+Обе загрузки — один и тот же Arke+, с теми же возможностями и обновлениями:
 
 - **Установщик**: добавляет Arke в меню «Пуск» и в Параметры › Приложения, для вашей учетной записи
   без разрешения администратора или для всех пользователей.
 - **Портативная версия**: один exe, который запускается из любой папки. Параметры › О программе и
   обновления › **Удалить Arke с этого компьютера** удаляет его.
 
-Через [Scoop](https://scoop.sh), который потом сам обновляет Arke:
+Пакет `arke` в Scoop устанавливает оригинальный Arke, а не Arke+. Для Arke+ используйте загрузки выше.
 
-```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
-```
-
-Arke проверяет GitHub на наличие новой версии примерно раз в час и устанавливает только файлы,
+Arke+ проверяет GitHub на наличие новой версии примерно раз в час и устанавливает только файлы,
 подписанные его собственным ключом. Для exe нет подписи кода Windows, поэтому при первом запуске
 SmartScreen может запросить подтверждение.
 
