@@ -152,7 +152,7 @@ impl WhatsNewPage {
             }
             Mode::Browse => {
                 versions.extend(whats_new::this_build(lang).map(|r| (r, true)));
-                versions.extend(released(all));
+                versions.extend(released(whats_new::up_to(&all, &version)));
             }
         }
         // The version whose highlights are cards: the first, or after an update the newest

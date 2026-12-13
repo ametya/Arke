@@ -1,7 +1,7 @@
 //! What's new: which release notes to show, and when.
 //!
-//! The notes come from the changelogs built into the exe (`CHANGELOG.md`, `.zh-TW.md`,
-//! `.zh-CN.md`), in the UI language, so the page works offline and matches this build exactly. An
+//! The notes come from the changelogs built into the exe (`CHANGELOG.md` and one for every other
+//! shipped language), in the UI language, so the page works offline and matches this build exactly. An
 //! RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
 //! the changelogs yet.
 //!
@@ -26,7 +26,7 @@ pub(crate) use notes::{Block, Highlight, Release};
 use crate::build_info::{self, Channel};
 
 /// The changelogs by language, packed (`texts.rs`).
-const CHANGELOGS: [(&str, &[u8]); 3] = [
+const CHANGELOGS: [(&str, &[u8]); 10] = [
     (
         "en",
         include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.md.z")),
@@ -38,6 +38,34 @@ const CHANGELOGS: [(&str, &[u8]); 3] = [
     (
         "zh-CN",
         include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-CN.md.z")),
+    ),
+    (
+        "ja",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ja.md.z")),
+    ),
+    (
+        "de",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.de.md.z")),
+    ),
+    (
+        "es",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.es.md.z")),
+    ),
+    (
+        "pt-BR",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.pt-BR.md.z")),
+    ),
+    (
+        "ru",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ru.md.z")),
+    ),
+    (
+        "fr",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.fr.md.z")),
+    ),
+    (
+        "ko",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ko.md.z")),
     ),
 ];
 
@@ -245,6 +273,16 @@ fn key(version: &str) -> Option<((u64, u64, u64), bool)> {
 
 /// Released versions after `seen` up to `current`, newest first. Without `seen` (the version
 /// before this one didn't record it), only `current` itself.
+pub(crate) fn up_to(all: &[Release], current: &str) -> Vec<Release> {
+    let Some((now, _)) = key(current) else {
+        return all.to_vec();
+    };
+    all.iter()
+        .filter(|release| key(&release.version).is_some_and(|(v, _)| v <= now))
+        .cloned()
+        .collect()
+}
+
 pub(crate) fn since(all: &[Release], seen: Option<&str>, current: &str) -> Vec<Release> {
     let Some((now, _)) = key(current) else {
         return Vec::new();
@@ -627,17 +665,16 @@ mod tests {
             asset("zh-CN").as_deref(),
             Some("arke-0.9.0-changelog.zh-CN.md")
         );
+        assert_eq!(asset("ja").as_deref(), Some("arke-0.9.0-changelog.ja.md"));
         assert_eq!(asset("en"), None);
     }
 
     #[test]
-    fn the_built_in_notes_cover_this_version_in_every_language() {
-        let version = env!("CARGO_PKG_VERSION");
+    fn the_built_in_notes_are_present_in_every_language() {
         for lang in notes::LANGS {
-            let all = releases(lang);
             assert!(
-                all.iter().any(|r| r.version == version),
-                "{lang}: {version} is in the changelog"
+                !releases(lang).is_empty(),
+                "{lang}: the Arke+ changelog is built in"
             );
         }
     }

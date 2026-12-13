@@ -107,13 +107,13 @@ prereleases; it still has a dry-run option that builds both exes without publish
 Record user-visible changes as changesets:
 
 ```bash
-cargo xtask change minor "Tabs can be reordered by dragging" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序"
+cargo xtask change minor "Tabs can be reordered by dragging" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序" --ja "タブをドラッグして並べ替えられます" --de "Registerkarten lassen sich per Ziehen umordnen" --es "Las pestañas se pueden reordenar arrastrándolas" --pt-BR "As abas podem ser reordenadas arrastando" --ru "Вкладки можно переставлять перетаскиванием" --fr "Les onglets peuvent être réordonnés par glisser-déposer" --ko "탭을 끌어서 순서를 바꿀 수 있습니다"
 cargo xtask status
 ```
 
 `patch` is a fix, `minor` a feature, `major` a breaking change. The files in `.changeset/` use
 the same format as changesets and knope, with the two translations added (see
-`.changeset/README.md`): Arke shows each version's notes in the user's language, from the three
+`.changeset/README.md`): Arke shows each version's notes in the user's language, from the
 changelogs built into the exe.
 
 ### Arke+ fork housekeeping

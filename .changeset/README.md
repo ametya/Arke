@@ -1,8 +1,8 @@
 # Changesets
 
 One file per user-visible change (the changesets and knope format), in English with a
-Traditional and a Simplified Chinese translation, since Arke shows the notes in the user's
-language (Settings › About › What's new):
+translation for every UI language Arke ships, since Arke shows the notes in the user's language
+(Settings › About › What's new): `zh-TW`, `zh-CN`, `ja`, `de`, `es`, `pt-BR`, `ru`, `fr` and `ko`.
 
 ```md
 ---
@@ -16,15 +16,37 @@ Tabs can be reordered by dragging
 
 <!-- zh-CN -->
 标签页可以拖动排序
+
+<!-- ja -->
+タブをドラッグして並べ替えられます
+
+<!-- de -->
+Registerkarten lassen sich per Ziehen umordnen
+
+<!-- es -->
+Las pestañas se pueden reordenar arrastrándolas
+
+<!-- pt-BR -->
+As abas podem ser reordenadas arrastando
+
+<!-- ru -->
+Вкладки можно переставлять перетаскиванием
+
+<!-- fr -->
+Les onglets peuvent être réordonnés par glisser-déposer
+
+<!-- ko -->
+탭을 끌어서 순서를 바꿀 수 있습니다
 ```
 
 A change that only Linux users see starts with `Linux: ` (`Linux：` in the translations), so
 Windows users can pass over it in What's new.
 
 `default` is `patch` (fix), `minor` (feature) or `major` (breaking). Create one with
-`cargo xtask change minor "..." --zh-TW "..." --zh-CN "..."`; `cargo xtask status` lists the ones
-still missing a translation, and `cargo xtask version` (which needs them all) writes them into
-`CHANGELOG.md`, `CHANGELOG.zh-TW.md` and `CHANGELOG.zh-CN.md` and deletes them.
+`cargo xtask change minor "..." --zh-TW "..." --zh-CN "..." --ja "..." --de "..." --es "..."
+--pt-BR "..." --ru "..." --fr "..." --ko "..."`; `cargo xtask status` lists the ones still
+missing a translation, and `cargo xtask version` (which needs them all) writes them into
+`CHANGELOG*.md` and deletes them.
 
 ## Highlights
 

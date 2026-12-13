@@ -1,7 +1,8 @@
 //! Arke release tool: `cargo xtask <command>`.
 //!
 //! ```text
-//! cargo xtask change <patch|minor|major> <text> --zh-TW <text> --zh-CN <text>
+//! cargo xtask change <patch|minor|major> <text> --zh-TW ... --zh-CN ... --ja ... --de ...
+//!                                                 --es ... --pt-BR ... --ru ... --fr ... --ko ...
 //!                    [--highlight <1-4> [--media <name>]]
 //!                                                 record a change (.changeset/*.md, knope format,
 //!                                                 with the translations; see crates/notes); a
@@ -10,10 +11,9 @@
 //!                                                 <name>-dark.webp
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack
-//! cargo xtask version                             bump version from changesets, write the three
-//!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
-//!                                                 and move the highlights' pictures into
-//!                                                 crates/app/assets/whats_new
+//! cargo xtask version                             bump version from changesets, write every
+//!                                                 language's changelog and move the highlights'
+//!                                                 pictures into crates/app/assets/whats_new
 //! cargo xtask release-version <stable|rc|nightly> [--number N]
 //!                                                 print the version a build would get
 //! cargo xtask i18n <status|missing|merge> ...     translation helper for the locale files (i18n.rs)
@@ -548,9 +548,15 @@ fn section(changes: &[Change], lang: &str) -> String {
     notes::section(&texts, lang)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the command's flags and translations are parsed in one place"
+)]
 fn cmd_change(args: &[String]) -> Result<()> {
-    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> --zh-TW <text> \
-                         --zh-CN <text> [--highlight <1-4> [--media <name>]]";
+    const USAGE: &str = "usage: cargo xtask change <patch|minor|major> <summary> \
+                         --zh-TW <text> --zh-CN <text> --ja <text> --de <text> --es <text> \
+                         --pt-BR <text> --ru <text> --fr <text> --ko <text> \
+                         [--highlight <1-4> [--media <name>]]";
     let bump = args.first().and_then(|b| Bump::parse(b)).context(USAGE)?;
     // English words until the first --lang option; each option takes the next argument.
     let mut english = Vec::new();
@@ -699,8 +705,8 @@ fn cmd_version() -> Result<()> {
     let missing = untranslated(&changes);
     ensure!(
         missing.is_empty(),
-        "every changeset needs its zh-TW and zh-CN text (Arke shows the notes in the user's \
-         language); missing:\n  {}",
+        "every changeset needs text in every language Arke ships (Arke shows the notes in the \
+         user's language); missing:\n  {}",
         missing.join("\n  ")
     );
     let (problems, _) = highlight_report(&root(), &changes, pending_bump(&changes));
@@ -721,8 +727,8 @@ fn cmd_version() -> Result<()> {
 }
 
 /// Releases `changes` in `root` as version `next` on `date` (YYYYMMDD): the version in
-/// Cargo.toml, the three changelogs, the highlights' pictures in place of the last ones when it
-/// has highlights ([`move_media`]), and the changesets deleted.
+/// Cargo.toml, every language's changelog, the highlights' pictures in place of the last ones
+/// when it has highlights ([`move_media`]), and the changesets deleted.
 fn write_version(
     root: &Path,
     changes: &[Change],
@@ -1737,7 +1743,7 @@ mod tests {
         assert!(with_entry("", entry, "zh-CN").starts_with("# 更新日志"));
     }
 
-    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, the three changelogs with 0.11.2,
+    /// A checkout in a temporary folder: Cargo.toml at 0.11.2, every changelog with 0.11.2,
     /// last version's pictures in the app, and `changesets` (file name, text) with `media`
     /// (file name, size in bytes) waiting in `.changeset/media`.
     fn checkout(changesets: &[(&str, &str)], media: &[(&str, usize)]) -> tempfile::TempDir {
@@ -1774,7 +1780,51 @@ mod tests {
         dir
     }
 
-    const CARDS: &str = "---\ndefault: minor\nhighlight: 1\nmedia: cards\n---\n\n# Cards\nWhat's new has cards\n\n<!-- zh-TW -->\n# 卡片\n新功能頁有卡片\n\n<!-- zh-CN -->\n# 卡片\n新功能页有卡片\n";
+    const CARDS: &str = r"---
+default: minor
+highlight: 1
+media: cards
+---
+
+# Cards
+What's new has cards
+
+<!-- zh-TW -->
+# 卡片
+新功能頁有卡片
+
+<!-- zh-CN -->
+# 卡片
+新功能页有卡片
+
+<!-- ja -->
+# カード
+新機能ページにカードがあります
+
+<!-- de -->
+# Karten
+What's new zeigt Karten
+
+<!-- es -->
+# Tarjetas
+What's new muestra tarjetas
+
+<!-- pt-BR -->
+# Cartões
+O What's new mostra cartões
+
+<!-- ru -->
+# Карточки
+What's new показывает карточки
+
+<!-- fr -->
+# Cartes
+What's new affiche des cartes
+
+<!-- ko -->
+# 카드
+What's new에 카드가 표시됩니다
+";
     const FIX: &str =
         "---\ndefault: patch\n---\n\nA fix\n\n<!-- zh-TW -->\n修正\n\n<!-- zh-CN -->\n修复\n";
 
@@ -1796,7 +1846,41 @@ mod tests {
         let untitled = "---\ndefault: minor\nhighlight: 2\nmedia: big\n---\n\n# Big\nBig one\n\n<!-- zh-TW -->\n大的\n";
         let many = |place: u8| {
             format!(
-                "---\ndefault: minor\nhighlight: {place}\n---\n\n# T\nX\n<!-- zh-TW -->\n# T\nX\n<!-- zh-CN -->\n# T\nX\n"
+                r"---
+default: minor
+highlight: {place}
+---
+
+# T
+X
+<!-- zh-TW -->
+# T
+X
+<!-- zh-CN -->
+# T
+X
+<!-- ja -->
+# T
+X
+<!-- de -->
+# T
+X
+<!-- es -->
+# T
+X
+<!-- pt-BR -->
+# T
+X
+<!-- ru -->
+# T
+X
+<!-- fr -->
+# T
+X
+<!-- ko -->
+# T
+X
+"
             )
         };
         let (three, again, four) = (many(3), many(3), many(4));

@@ -25,8 +25,8 @@ A file explorer for Windows that never freezes. GPU-rendered, written in Rust.</
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.9/arke-0.13.0-rc.9-arm64.exe) |
+| **Installer** | [arke-setup.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.10/arke-0.13.0-rc.10-setup.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.10/arke-0.13.0-rc.10-arm64-setup.exe) |
+| **Portable** | [arke.exe](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.10/arke-0.13.0-rc.10.exe) | [ARM64](https://github.com/ametya/Arke/releases/download/v0.13.0-rc.10/arke-0.13.0-rc.10-arm64.exe) |
 
 [All releases](https://github.com/ametya/Arke/releases)
 
