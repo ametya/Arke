@@ -748,26 +748,20 @@ fn update_notice_shows_the_notes_and_can_be_closed(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    cx.update(|_, cx| Workspace::pretend_build_for_test("0.3.0", Some(Channel::Stable), cx));
+    cx.update(|_, cx| Workspace::pretend_build_for_test("0.12.3", Some(Channel::Stable), cx));
     cx.run_until_parked();
     assert!(
         cx.debug_bounds("update-notice").is_none(),
         "nothing found yet"
     );
 
-    cx.update(|_, cx| UpdateState::set_for_test(cx, UpdateState::Available(release("0.4.0"))));
+    cx.update(|_, cx| UpdateState::set_for_test(cx, UpdateState::Available(release("0.14.0"))));
     cx.run_until_parked();
     assert!(cx.debug_bounds("update-notice").is_some());
 
     click(cx, "update-notice-notes");
     assert_eq!(shown_page(cx), Some(t!("whats_new.title").into_owned()));
-    assert_eq!(
-        page_versions(cx),
-        Some(vec![
-            ("0.4.0".to_string(), true),
-            ("0.3.0".to_string(), false)
-        ])
-    );
+    assert_eq!(page_versions(cx), Some(vec![("0.14.0".to_string(), true)]));
     let page = ws.update(cx, |ws, _| ws.whats_new_for_test()).unwrap();
     assert!(
         cx.debug_bounds("whats-new-install").is_some(),
@@ -777,9 +771,9 @@ fn update_notice_shows_the_notes_and_can_be_closed(cx: &mut TestAppContext) {
 
     click(cx, "update-notice-close");
     assert!(cx.debug_bounds("update-notice").is_none(), "closed");
-    assert_eq!(settings(cx).update_dismissed.as_deref(), Some("0.4.0"));
+    assert_eq!(settings(cx).update_dismissed.as_deref(), Some("0.14.0"));
 
-    cx.update(|_, cx| UpdateState::set_for_test(cx, UpdateState::Available(release("0.5.0"))));
+    cx.update(|_, cx| UpdateState::set_for_test(cx, UpdateState::Available(release("0.15.0"))));
     cx.run_until_parked();
     assert!(
         cx.debug_bounds("update-notice").is_some(),
