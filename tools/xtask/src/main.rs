@@ -9,6 +9,8 @@
 //!                                                 highlight is a card on What's new, its picture
 //!                                                 .changeset/media/<name>.webp and
 //!                                                 <name>-dark.webp
+//! cargo xtask prune [--all|--days N]              remove old Cargo build units and incremental
+//!                                                 sessions from target/ (see cmd_prune)
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack
 //! cargo xtask version                             bump version from changesets, write every
@@ -61,8 +63,10 @@
 )]
 
 use std::fmt::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
@@ -656,6 +660,142 @@ fn cmd_change(args: &[String]) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// The build units Cargo keeps in `target/<profile>/build/<package>/<hash>` and the incremental
+/// sessions beside them. Cargo never removes old ones, so a checkout that switches features and
+/// profiles accumulates tens of gigabytes; this prunes them and leaves the current exes.
+fn cmd_prune(args: &[String]) -> Result<()> {
+    let all = args.iter().any(|arg| arg == "--all");
+    let days = args
+        .windows(2)
+        .find(|pair| pair[0] == "--days")
+        .and_then(|pair| pair[1].parse::<u64>().ok())
+        .unwrap_or(7);
+    let target = root().join("target");
+    ensure!(target.is_dir(), "no target/ at {}", target.display());
+    let before = dir_size(&target);
+    let cutoff = SystemTime::now()
+        .checked_sub(Duration::from_secs(days.saturating_mul(86_400)))
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let freed = prune_target(&target, all, cutoff);
+    let after = dir_size(&target);
+    println!(
+        "target: {} -> {} (freed {})",
+        size_text(before),
+        size_text(after),
+        size_text(freed)
+    );
+    if all {
+        println!("every build unit and incremental session was removed");
+    } else {
+        println!("kept build units younger than {days} days; --all removes every unit");
+    }
+    Ok(())
+}
+
+fn prune_target(target: &Path, all: bool, cutoff: SystemTime) -> u64 {
+    let mut freed = 0;
+    let Ok(profiles) = fs::read_dir(target) else {
+        return 0;
+    };
+    for profile in profiles.flatten() {
+        let profile = profile.path();
+        if !profile.is_dir() {
+            continue;
+        }
+        freed += remove_path(&profile.join("incremental"));
+        let Ok(packages) = fs::read_dir(profile.join("build")) else {
+            continue;
+        };
+        for package in packages.flatten() {
+            let package = package.path();
+            if !package.is_dir() {
+                continue;
+            }
+            let Ok(units) = fs::read_dir(&package) else {
+                continue;
+            };
+            for unit in units.flatten() {
+                let unit = unit.path();
+                if unit.is_dir() && (all || modified_before(&unit, cutoff)) {
+                    freed += remove_path(&unit);
+                }
+            }
+        }
+    }
+    // Scratch files nextest leaves; the downloaded tools in nextest-tools stay.
+    freed += remove_path(&target.join("test-temp"));
+    freed
+}
+
+/// Whether `path` or anything under it changed before `cutoff`, so an old unit directory is
+/// removed even when Cargo updated an output in place and left the directory's own time alone.
+fn modified_before(path: &Path, cutoff: SystemTime) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.modified().is_ok_and(|at| at >= cutoff) {
+        return false;
+    }
+    if !meta.is_dir() {
+        return true;
+    }
+    fs::read_dir(path).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .all(|entry| modified_before(&entry.path(), cutoff))
+    })
+}
+
+fn remove_path(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    let size = dir_size(path);
+    let removed = if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    match removed {
+        Ok(()) => size,
+        Err(err) => {
+            eprintln!("xtask: cannot remove {}: {err}", path.display());
+            0
+        }
+    }
+}
+
+fn dir_size(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    fs::read_dir(path).map_or(0, |entries| {
+        entries.flatten().map(|entry| dir_size(&entry.path())).sum()
+    })
+}
+
+/// A byte count as the explorer shows drive usage (`decimal`, not binary units).
+fn size_text(bytes: u64) -> String {
+    let units = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000. && unit + 1 < units.len() {
+        value /= 1000.;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", units[unit])
+    }
 }
 
 fn cmd_status() -> Result<()> {
@@ -1493,6 +1633,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("change") => cmd_change(rest),
         Some("status") => cmd_status(),
+        Some("prune") => cmd_prune(rest),
         Some("version") => cmd_version(),
         Some("release-version") => {
             let channel = rest.first().map_or_default(String::as_str);
@@ -1505,7 +1646,7 @@ fn main() -> ExitCode {
         Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|prune|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
         )),
     };
     match result {
@@ -1521,6 +1662,35 @@ fn main() -> ExitCode {
 #[expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prune_removes_incremental_sessions_and_old_build_units() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path();
+        let incremental = target.join("debug/incremental/arke_app-old");
+        let old_unit = target.join("debug/build/arke-app/old");
+        let new_unit = target.join("debug/build/arke-app/new");
+        let scratch = target.join("test-temp/scratch");
+        for dir in [&incremental, &old_unit, &new_unit, &scratch] {
+            super::fs::create_dir_all(dir).unwrap();
+            super::fs::write(dir.join("file"), b"x").unwrap();
+        }
+        let exe = target.join("debug/arke.exe");
+        super::fs::write(&exe, b"exe").unwrap();
+
+        // Nothing is old: only incremental data and scratch files go.
+        let freed = prune_target(target, false, SystemTime::UNIX_EPOCH);
+        assert!(freed > 0);
+        assert!(!incremental.exists());
+        assert!(!scratch.exists());
+        assert!(old_unit.exists());
+
+        // --all goes through every unit and leaves the exe.
+        prune_target(target, true, SystemTime::now());
+        assert!(!old_unit.exists());
+        assert!(!new_unit.exists());
+        assert!(exe.exists());
+    }
 
     #[test]
     fn bumps_follow_cargo_for_zero_versions() {

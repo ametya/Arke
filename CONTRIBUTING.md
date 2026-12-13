@@ -26,7 +26,13 @@ cargo arke                           # run
 cargo nextest run --workspace        # tests (GPUI UI tests run headless)
 cargo lint                     # clippy with -D warnings
 cargo fmt --all
+cargo xtask prune              # if target/ grows: old Cargo units and incremental data
 ```
+
+Cargo keeps old build-unit and incremental directories when features or profiles change, so
+`target/` can reach tens of gigabytes even after a successful build. `cargo xtask prune` removes
+incremental data and build units older than seven days (`--days N` changes that; `--all` removes
+every unit), leaving the current exes; `cargo clean` removes everything.
 
 Tests run with [cargo-nextest](https://nexte.st) (`cargo install cargo-nextest --locked`).
 CI runs on pushes to `main` and on pull requests: fmt, [typos](https://github.com/crate-ci/typos)

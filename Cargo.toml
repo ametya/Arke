@@ -216,6 +216,12 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# Test binaries are rebuilt for many feature and profile combinations; their incremental data
+# was most of target's growth on Windows (17 GB of 29 GB of debug artifacts). Tests rebuild from
+# the cached artifacts without it, and `cargo xtask prune` clears what older builds left.
+[profile.test]
+incremental = false
+
 # Dev with full debug info, for a debugger ("debug" is a reserved profile name).
 [profile.dbg]
 inherits = "dev"
