@@ -1,8 +1,8 @@
 //! Finding files that hold exactly the same bytes ("Find duplicates…").
 //!
-//! - The folder is walked without following links or junctions, and files smaller than
-//!   [`Options::min_size`] are left out: a pair of empty `.log` files is rarely a duplicate worth
-//!   deleting.
+//! - The folder is walked without following links or junctions, and empty files are left out
+//!   ([`Options::min_size`] defaults to 1): a pair of empty `.log` files is rarely a duplicate
+//!   worth deleting, but a 52-byte note repeated across folders is as real as a large photo.
 //! - Only files sharing a size are candidates, so a folder of unique-sized files is never opened.
 //!   Candidates then share a hash of their first [`QUICK_BYTES`] bytes before anything reads a
 //!   whole file: files that merely have the same length leave the walk there.
@@ -24,9 +24,9 @@ use sha2::{Digest, Sha256};
 use crate::entry::{Entry, EntryKind};
 use crate::fs::Fs;
 
-/// Smallest file the default search reports; files below it are usually noise (lock files,
-/// shortcuts, empty documents).
-pub const DEFAULT_MIN_SIZE: u64 = 4096;
+/// Smallest file the default search reports: empty files only. Tiny files were skipped as noise
+/// before, which also hid real duplicates such as a 52-byte note in two folders.
+pub const DEFAULT_MIN_SIZE: u64 = 1;
 /// How much of a large file the first pass reads. Files of this size or smaller are already
 /// fully hashed by it.
 pub const QUICK_BYTES: u64 = 64 * 1024;
@@ -465,7 +465,26 @@ mod tests {
     }
 
     #[test]
-    fn small_files_are_left_out_by_default() {
+    fn empty_files_are_left_out_by_default() {
+        let fs = fixture();
+        fs.insert_dir(r"C:\a", vec![file("one.log", 0), file("two.log", 0)]);
+        let cancel = AtomicBool::new(false);
+        let report = find_duplicates(
+            fs.as_ref(),
+            Path::new(r"C:\a"),
+            &Options::default(),
+            &cancel,
+            &mut |_| {},
+        )
+        .expect("not cancelled");
+        assert!(report.groups.is_empty());
+        assert_eq!(report.files_seen, 2);
+        assert_eq!(report.files_hashed, 0);
+    }
+
+    /// Tiny files are real duplicates: only empty ones are noise.
+    #[test]
+    fn tiny_equal_files_are_reported_by_default() {
         let fs = fixture();
         fs.insert_dir(r"C:\a", vec![file("one.txt", 10), file("two.txt", 10)]);
         fs.set_content(r"C:\a\one.txt", b"0123456789".to_vec());
@@ -479,9 +498,8 @@ mod tests {
             &mut |_| {},
         )
         .expect("not cancelled");
-        assert!(report.groups.is_empty());
-        assert_eq!(report.files_seen, 2);
-        assert_eq!(report.files_hashed, 0);
+        assert_eq!(report.groups.len(), 1);
+        assert_eq!(report.groups[0].files.len(), 2);
     }
 
     #[test]

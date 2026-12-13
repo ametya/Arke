@@ -59,6 +59,51 @@ fn the_tag_menu_marks_the_row_and_adds_a_smart_folder(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 2, "the tag window opens");
 }
 
+/// The tag and plugins submenus are popup windows that are never activated, so their own UIA
+/// tree stays empty. Their rows are told from the window that keeps the menu's keys instead: a
+/// screen reader opening the tag submenu hears its colors, and the plugins one its rows.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_tag_and_plugins_submenu_rows_are_told(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    screen::connect(cx);
+
+    right_click(&view, cx, Some(0));
+    super::popup_menus::highlight_row(cx, &t!("menu.tag"));
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    let labels = Screen::read(cx).labels("MenuItem");
+    for color in TagColor::ALL {
+        assert!(
+            labels.contains(&color.label()),
+            "the tag submenu tells {:?}: {labels:?}",
+            color.label()
+        );
+    }
+    assert!(
+        labels.contains(&t!("menu.tag_none").to_string()),
+        "{labels:?}"
+    );
+    cx.simulate_keystrokes("escape");
+
+    right_click(&view, cx, Some(0));
+    super::popup_menus::highlight_row(cx, &t!("menu.plugins"));
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    let labels = Screen::read(cx).labels("MenuItem");
+    for row in [t!("menu.plugins_folder"), t!("menu.plugins_reload")] {
+        assert!(
+            labels.contains(&row.to_string()),
+            "the plugins submenu tells {row:?}: {labels:?}"
+        );
+    }
+    cx.simulate_keystrokes("escape");
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn google_drive_files_offer_copy_cloud_link(cx: &mut TestAppContext) {

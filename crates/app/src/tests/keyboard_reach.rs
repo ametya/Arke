@@ -941,17 +941,23 @@ fn check_menu(
             let key = n.json()["aria"]["access_key"].as_str();
             key.filter(|k| !k.is_empty()).map(str::to_owned)
         };
-        // A menu with access keys (a Windows menu's underlined letters) has one on every item.
+        // A menu with access keys (a Windows menu's underlined letters) has one on every row,
+        // except a submenu whose label has no free letter left (Tag and Plugins): the arrows
+        // reach those, and Right opens them.
         if all.iter().any(|n| access(n).is_some()) {
-            for item in all.iter().filter(|n| access(n).is_none()) {
+            for item in all
+                .iter()
+                .filter(|n| access(n).is_none() && n.expanded().is_none())
+            {
                 problems.push(format!("{} tells no access key", desc(item)));
             }
         }
         // What the arrows must reach: the items without an access key, which reaches them too
-        // (the file menu's row of icons: Cut, Copy, Rename, Delete).
+        // (the file menu's row of icons: Cut, Copy, Rename, Delete). A submenu is entered with
+        // Right after Down highlights it; it is not a quick Down stop of its own.
         let items: BTreeSet<String> = all
             .iter()
-            .filter(|n| access(n).is_none())
+            .filter(|n| access(n).is_none() && n.expanded().is_none())
             .map(desc)
             .collect();
         (ids(&root), items)

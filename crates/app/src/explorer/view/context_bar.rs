@@ -253,8 +253,10 @@ impl Explorer {
     pub(in crate::explorer) fn actions_present(&self) -> Vec<Item> {
         if !self.search.mode && !self.selection.is_empty() {
             let peer = self.peer_target().is_some();
+            let can_new = self.folder_buttons().1;
             let mut items: Vec<Item> = hide_order(peer, self.selection.len())
                 .iter()
+                .filter(|act| **act != Act::NewFolder || can_new)
                 .map(|act| act.item())
                 .collect();
             items.dedup();
@@ -529,10 +531,12 @@ impl Explorer {
     /// The selection's buttons in the order they move into "⋯" ([`hide_order`]), without the
     /// ones the user hid.
     fn selection_order(&self) -> Vec<Act> {
+        let can_new = self.folder_buttons().1;
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
             .filter(|act| self.display.bar.shows(act.item()))
+            .filter(|act| *act != Act::NewFolder || can_new)
             .collect()
     }
 
@@ -584,6 +588,17 @@ impl Explorer {
                 compact,
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.rename_file(&RenameFile, w, cx);
+                }),
+            )
+            .into_any_element(),
+            Act::NewFolder => action_button(
+                "sel-new-folder",
+                Icon::FolderPlus,
+                t!("ctx.new_folder"),
+                Tone::Normal,
+                compact,
+                cx.listener(|this, _: &ClickEvent, w, cx| {
+                    this.new_folder(&NewFolder, w, cx);
                 }),
             )
             .into_any_element(),
@@ -991,6 +1006,7 @@ enum Act {
     Copy,
     MoveToPeer,
     CopyToPeer,
+    NewFolder,
     Delete,
 }
 
@@ -1003,6 +1019,7 @@ impl Act {
             Self::Cut => Item::Cut,
             Self::Copy => Item::Copy,
             Self::MoveToPeer | Self::CopyToPeer => Item::Peer,
+            Self::NewFolder => Item::NewFolder,
             Self::Delete => Item::Delete,
         }
     }
@@ -1015,6 +1032,7 @@ impl Act {
             Item::Rename => Self::Rename,
             Item::Cut => Self::Cut,
             Item::Copy => Self::Copy,
+            Item::NewFolder => Self::NewFolder,
             Item::Delete => Self::Delete,
             _ => return None,
         })
@@ -1027,9 +1045,21 @@ impl Act {
 /// Rename; Move to goes before Copy to, as Cut goes before Copy.
 const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
     match (peer, count) {
-        (true, _) => &[Act::MoveToPeer, Act::CopyToPeer, Act::Delete],
-        (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
-        (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
+        (true, _) => &[
+            Act::MoveToPeer,
+            Act::CopyToPeer,
+            Act::Delete,
+            Act::NewFolder,
+        ],
+        (false, 1) => &[
+            Act::Open,
+            Act::Rename,
+            Act::Cut,
+            Act::Copy,
+            Act::Delete,
+            Act::NewFolder,
+        ],
+        (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete, Act::NewFolder],
     }
 }
 

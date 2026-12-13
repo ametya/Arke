@@ -2481,11 +2481,11 @@ fn the_window_has_a_status_bar_along_its_bottom(cx: &mut TestAppContext) {
         .debug_bounds("window-status")
         .expect("the status bar is laid out");
     let size = cx.update(|window, _| window.viewport_size());
-    assert!(at.left() < gpui::px(0.), "from the left edge: {at:?}");
-    assert!(at.right() > size.width, "to the right edge: {at:?}");
+    assert_eq!(at.left(), gpui::px(0.), "from the left edge: {at:?}");
+    assert_eq!(at.right(), size.width, "to the right edge: {at:?}");
     assert!(
-        at.top() < size.height && at.bottom() > size.height,
-        "across the bottom edge: {at:?} in {size:?}"
+        at.top() < size.height && at.bottom() == size.height,
+        "on the bottom edge, inside the window: {at:?} in {size:?}"
     );
 
     // It follows the selection.

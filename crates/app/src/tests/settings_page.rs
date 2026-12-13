@@ -708,7 +708,7 @@ fn welcome_tip_stays_in_the_corner_with_motion_on(cx: &mut TestAppContext) {
     use crate::settings::SettingsStore;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
     cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(1000.)));
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
@@ -733,6 +733,24 @@ fn welcome_tip_stays_in_the_corner_with_motion_on(cx: &mut TestAppContext) {
             "after {wait} ms: {b:?}"
         );
     }
+    // A toast that comes later sits above the note, not under it.
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |v, cx| {
+        v.notice.text = Some("Copied 1 item".into());
+        cx.notify();
+    });
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let tip = cx.debug_bounds("welcome-tip").expect("the note is drawn");
+    let toast = cx
+        .debug_bounds("toast-notice")
+        .expect("the later notice is drawn");
+    assert!(
+        toast.bottom() <= tip.top(),
+        "the toast {toast:?} sits above the note {tip:?}"
+    );
     crate::motion::force_for_test(false);
 }
 

@@ -47,6 +47,8 @@
     )
 )]
 
+use std::io::IsTerminal as _;
+
 // First, so the `tn!` macro is visible in every module below.
 #[macro_use]
 mod plural;
@@ -222,18 +224,20 @@ pub fn run() -> std::process::ExitCode {
     // `--api -` reads the request from stdin: Windows PowerShell 5.1 drops the quotes inside an
     // argument it passes to a program, so piping the JSON is the way that works everywhere.
     if args.get(1).map(String::as_str) == Some(api::ARG) {
-        let json = match args.get(2).map(String::as_str) {
-            Some("-") => {
-                let mut bytes = Vec::new();
-                if let Err(err) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes) {
-                    log::warn!("reading the API request from stdin failed: {err}");
-                }
-                api::stdin_text(&bytes)
+        let arg = args.get(2).map(String::as_str);
+        // `--api -` always reads stdin; bare `--api` does too when the request is piped in
+        // (`echo ... | arke.exe --api`), but not from an interactive console, where it would wait
+        // for input nobody types.
+        let piped = arg.is_none() && !std::io::stdin().is_terminal();
+        let json = if arg == Some("-") || piped {
+            let mut bytes = Vec::new();
+            if let Err(err) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes) {
+                log::warn!("reading the API request from stdin failed: {err}");
             }
-            other => {
-                let raw = platform::sys::raw_command_line();
-                api::command_line_request(other.unwrap_or_default(), &raw)
-            }
+            api::stdin_text(&bytes)
+        } else {
+            let raw = platform::sys::raw_command_line();
+            api::command_line_request(arg.unwrap_or_default(), &raw)
         };
         return run_api_cli(json.trim());
     }

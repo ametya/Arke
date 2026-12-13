@@ -257,48 +257,48 @@ mod access_tests {
             "folder",
             "open open_tab new search_folder fav_add terminal compress move_new new_window shelf \
          copy_path reveal props more new_folder cut copy rename delete copy_rel link keep \
-         free tag plugins",
+         free",
         ),
         (
             "folder_rm",
             "open open_tab new search_folder fav_remove terminal compress move_new new_window \
          shelf copy_path reveal props more new_folder cut copy rename delete copy_rel link \
-         keep free tag plugins",
+         keep free",
         ),
         (
             "file_archive",
             "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete extract_to extract_here copy_rel link keep free tag plugins",
+         delete extract_to extract_here copy_rel link keep free",
         ),
         (
             "files_archives",
             "open compress move_new shelf copy_path reveal props more cut copy rename delete \
-         extract_each extract_here copy_rel keep free tag plugins",
+         extract_each extract_here copy_rel keep free",
         ),
         (
             "file_image",
             "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete set_bg copy_rel link keep free tag plugins",
+         delete set_bg copy_rel link keep free",
         ),
         (
             "file_json",
             "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete import copy_rel link keep free tag plugins",
+         delete import copy_rel link keep free",
         ),
         (
             "file_lnk",
             "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete file_location copy_rel link keep free tag plugins",
+         delete file_location copy_rel link keep free",
         ),
         (
             "background",
             "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
-         props more undo plugins",
+         props more undo",
         ),
         (
             "background_rm",
             "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
-         props more undo plugins",
+         props more undo",
         ),
         (
             "view_sub",

@@ -285,6 +285,24 @@ fn tab_goes_down_the_page(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), button(&get_started));
 }
 
+/// "Customize" reports expanded/collapsed, so UIA offers Expand and Collapse rather than Invoke;
+/// both must run the same toggle (a screen reader's Enter was dead before).
+#[gpui::test]
+fn a_screen_reader_expands_and_collapses_customize(cx: &mut TestAppContext) {
+    let (_ws, cx) = start(cx);
+    first_run(cx);
+    super::screen::connect(cx);
+    let customize = t!("welcome.customize").into_owned();
+    assert!(cx.debug_bounds("welcome-source-0").is_none(), "folded");
+    super::screen::expand(cx, &customize);
+    assert!(cx.debug_bounds("welcome-source-0").is_some(), "expanded");
+    super::screen::collapse(cx, &customize);
+    assert!(
+        cx.debug_bounds("welcome-source-0").is_none(),
+        "collapsed again"
+    );
+}
+
 /// A summary cell unfolds the sections.
 #[gpui::test]
 fn a_summary_cell_unfolds_its_section(cx: &mut TestAppContext) {

@@ -63,8 +63,8 @@ fn hides_trailing_key(access: Access, cues: Cues, locale: &str) -> bool {
 /// [`button_key`] drawn as a small muted letter beside the top of the icon button's icon, like a
 /// superscript, with no box. It is laid over the button, so the button keeps its size and nothing
 /// moves when it comes and goes. Its place is set against the icon (a box the icon's size): the
-/// gap after it plus the widest letter (about 10 px) fit in the space beside the icon even in the
-/// narrowest button, about 45 px with five in a 240 px menu, so it never reaches the next button.
+/// gap after it plus the widest letter (about 10 px) fit in the space beside the icon: the menu
+/// widens for long labels, so five buttons always have room for the key (see [`action_row_width`]).
 fn key_badge(key: char, enabled: bool, command: MenuCommand) -> AnyElement {
     div()
         .debug_selector(move || format!("menu-action-key-{command:?}"))
@@ -258,7 +258,7 @@ impl Explorer {
             .join(".");
         if let Some(menu) = self.context_menu.open.as_ref().filter(shows) {
             // Fades in; replays when switching submenus.
-            let panel = Self::render_menu_panel(menu, level, &pinned, max_h, cx);
+            let panel = Self::render_menu_panel(menu, level, &pinned, max_h, window, cx);
             return Some(
                 panel
                     .with_animation(
@@ -277,7 +277,7 @@ impl Explorer {
             .filter(shows)?;
         // Dismissed: presses already go to what is below while it fades.
         crate::popup::pass_mouse_through(window);
-        let panel = Self::render_menu_panel(ghost, level, &pinned, max_h, cx);
+        let panel = Self::render_menu_panel(ghost, level, &pinned, max_h, window, cx);
         Some(crate::motion::leave(
             panel,
             ElementId::Name(format!("menu-{serial}-{id}-leave").into()),
@@ -293,6 +293,7 @@ impl Explorer {
         level: usize,
         pinned: &[String],
         max_h: Pixels,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let entries = menu.level(level);
@@ -344,6 +345,11 @@ impl Explorer {
             (None, footer)
         };
         let geometry = Rc::clone(&menu.geometry);
+        // The icon row's buttons share the menu's width: give them room for the longest label
+        // (Japanese "名前の変更" and German "Umbenennen" were squeezed at 240 px).
+        let action_width = action_row_width(entries, window);
+        let min_w = crate::theme::scaled_px(240.).max(action_width);
+        let max_w = crate::theme::scaled_px(420.).max(min_w);
         // A level taller than the screen is capped at `max_h`: its rows scroll, and the icon
         // buttons above or below them stay in view. One that fits lays out as a plain stack.
         div()
@@ -351,8 +357,8 @@ impl Explorer {
             .role(gpui::Role::Menu)
             .when(level == 0, |d| d.aria_label(t!("a11y.context_menu")))
             .occlude()
-            .min_w(crate::theme::scaled_px(240.))
-            .max_w(crate::theme::scaled_px(420.))
+            .min_w(min_w)
+            .max_w(max_w)
             .max_h(max_h)
             .flex()
             .flex_col()
@@ -781,6 +787,32 @@ pub(super) const fn footer_start(entries: &[MenuEntry]) -> usize {
         [.., MenuEntry::Actions(_)] => entries.len() - 1,
         _ => entries.len(),
     }
+}
+
+/// The narrowest menu that draws its icon row without squeezing the longest label: the buttons
+/// are equal width, so each needs the widest label plus a little air. The icon row is drawn in
+/// the same width as the rows, and five buttons share it.
+fn action_row_width(entries: &[MenuEntry], window: &Window) -> Pixels {
+    let Some(MenuEntry::Actions(items)) = entries
+        .iter()
+        .find(|entry| matches!(entry, MenuEntry::Actions(_)))
+    else {
+        return px(0.);
+    };
+    let widest = items
+        .iter()
+        .map(|item| {
+            crate::explorer::top_bar::text_width(
+                &item.label,
+                theme::fs_12(),
+                gpui::FontWeight::NORMAL,
+                window,
+            )
+        })
+        .fold(px(0.), Ord::max);
+    let button = widest + theme::s_4() * 2.;
+    let gaps = theme::s_2() * items.len().saturating_sub(1) as f32;
+    button * items.len() as f32 + gaps + theme::s_4() * 2.
 }
 
 /// What a row draws (separators have none).

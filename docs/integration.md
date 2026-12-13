@@ -44,11 +44,12 @@ JSON format, reachable two ways.
 
 ```
 arke.exe --api "{\"v\":1,\"cmd\":\"state\"}"
+echo {"v":1,"cmd":"state"} | arke.exe --api
 echo {"v":1,"cmd":"state"} | arke.exe --api -
 ```
 
-- `--api -` reads the request from standard input (cmd and most shells), which avoids quoting it
-  on the command line.
+- A piped request is read from standard input (cmd and most shells), which avoids quoting it on
+  the command line: bare `--api` reads stdin when it is redirected, and `--api -` always does.
 - The reply is printed to standard output as one line of UTF-8 JSON. The exit code is 0, or 1
   for an error reply.
 - When Arke is already running, the command asks it through Arke's single instance pipe.

@@ -792,6 +792,21 @@ pub(crate) fn switch(
     switch_with(id, on, toggle, (true, false))
 }
 
+/// [`switch`] that can be greyed out while the setting it belongs to can't be used (the drives
+/// while the whole-PC search is off): still shown, but clearly not in effect and not a Tab stop.
+pub(crate) fn switch_usable(
+    id: &'static str,
+    on: bool,
+    usable: bool,
+    toggle: impl Fn(&mut Settings) + 'static,
+) -> AnyElement {
+    crate::components::Switch::new(id, on)
+        .disabled(!usable)
+        .when(usable, crate::components::Switch::key_stop)
+        .on_toggle(move |_, _, cx| set(cx, &toggle))
+        .into_any_element()
+}
+
 /// [`switch`] that Tab doesn't stop at and a click doesn't focus, for a flyout over the folder:
 /// the keys stay with the folder (the view options' tree switch). `claim`: read as focused, the
 /// flyout having the keyboard on it (#322).

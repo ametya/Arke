@@ -1878,6 +1878,27 @@ fn told_rows(cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
+/// Japanese labels in the icon row get the room they need: five equal buttons in a 240 px menu
+/// squeezed "名前の変更" (Rename). The menu widens for its longest label.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn japanese_icon_row_labels_are_not_squeezed(cx: &mut TestAppContext) {
+    rust_i18n::set_locale("ja");
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\m", vec![dir("sub")]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
+    wait_until(cx, &view, "load", loaded(r"C:\m"));
+    right_click(&view, cx, Some(0));
+    let (popup, _) = level_popup(&view, cx, 0).expect("the menu has a window");
+    let mut popup_cx = VisualTestContext::from_window(popup, &cx.cx);
+    let button = drawn_in(&mut popup_cx, "menu-action-Rename").expect("Rename drawn");
+    let label = t!("menu.rename").to_string();
+    assert!(
+        button.size.width >= crate::theme::fs_12() * label.chars().count() as f32,
+        "{label:?} needs room in {button:?}"
+    );
+}
+
 /// The icon row (#671) is on the pointer's side of the menu, as in File Explorer: at the top
 /// when the menu opens down from the pointer, at the bottom when it has to open upward. The other
 /// rows keep their order, and a screen reader is told the buttons where they are drawn.

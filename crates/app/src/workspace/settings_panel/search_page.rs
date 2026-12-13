@@ -14,7 +14,7 @@ use rust_i18n::t;
 use super::exclude_box::exclude;
 use super::rows::{
     card, card_min_h, choice, needs, row, row_desc, row_icon, row_text, set, sub_row_with, switch,
-    text_button,
+    switch_usable, text_button,
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
@@ -288,7 +288,11 @@ pub(super) fn service(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEleme
 /// A switch per local disk, the box that finds a folder to leave out (`exclude_box.rs`) with what
 /// it found, and the folders left out, which can be put back.
 pub(super) fn drives(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let mut rows = drive_rows(p.s, crate::platform::sys::fixed_drive_roots());
+    let mut rows = drive_rows(
+        p.s,
+        p.s.global_search,
+        crate::platform::sys::fixed_drive_roots(),
+    );
     let finder = &p.panel.exclude_box;
     rows.push(finder.row(p.window, cx));
     rows.extend(finder.found().iter().enumerate().map(|(ix, folder)| {
@@ -600,8 +604,9 @@ fn drive_id(ids: &[&'static str; 26], root: &std::path::Path) -> Option<&'static
         .then(|| ids[(letter as u8 - b'A') as usize])
 }
 
-/// Search scope: a switch per local disk.
-fn drive_rows(s: &Settings, drives: Vec<PathBuf>) -> Vec<AnyElement> {
+/// Search scope: a switch per local disk. While the whole-PC search is off the switches are
+/// greyed out (and not Tab stops): they keep their setting, but say it does nothing yet.
+fn drive_rows(s: &Settings, global_search: bool, drives: Vec<PathBuf>) -> Vec<AnyElement> {
     let mut rows: Vec<AnyElement> = Vec::new();
     for root in drives {
         let Some(id) = drive_id(&DRIVE_SWITCH_IDS, &root) else {
@@ -616,7 +621,7 @@ fn drive_rows(s: &Settings, drives: Vec<PathBuf>) -> Vec<AnyElement> {
             Icon::Drive,
             SharedString::from(root.display().to_string()),
             None,
-            switch(id, on, move |st| {
+            switch_usable(id, on, global_search, move |st| {
                 let before = st.search_skipped_drives.len();
                 st.search_skipped_drives
                     .retain(|d| !arke_core::path::same(d, &target));

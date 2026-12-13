@@ -27,7 +27,7 @@ use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::theme;
 use crate::workspace::sidebar_keys::{Expand, NavRow};
-use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
+use crate::workspace::{TooltipBelowExt as _, Workspace};
 
 /// One tree indent level.
 fn tree_indent() -> gpui::Pixels {
@@ -42,7 +42,7 @@ fn usage_bar_h() -> gpui::Pixels {
 pub(super) struct DriveSpace {
     free: String,
     used: f32,
-    /// Free and total bytes, for the row's tooltip.
+    /// Free and total bytes, read with the row by a screen reader.
     bytes: (u64, u64),
 }
 /// Max subfolders listed per folder; past that a tree is not useful.
@@ -354,10 +354,12 @@ impl Sidebar {
         } else {
             self.place_rename_box(path)
         };
-        // A drive: what the number on the right is, as File Explorer's navigation pane tells.
-        let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
         let key = tree_key(favorite, depth, path);
+        // A drive's capacity is read with its row: there is no visual tooltip any more (one shown
+        // under the row's right end covered the Network header's "+" below it).
+        let spoken_label = label.clone();
+        let space_spoken = space.as_ref().map(|s| s.bytes);
         if !here
             && let Some(current) = current
             && current.starts_with(path)
@@ -367,7 +369,17 @@ impl Sidebar {
         }
         let row = div()
                 .id(key.clone())
-                .a11y_lazy(gpui::Role::TreeItem, || label.clone())
+                .a11y_lazy(gpui::Role::TreeItem, move || match space_spoken {
+                    Some((free, total)) => format!(
+                        "{spoken_label}, {}",
+                        t!(
+                            "home.space",
+                            free = arke_core::format::format_size(free),
+                            total = arke_core::format::format_size(total)
+                        )
+                    ),
+                    None => spoken_label,
+                })
                 .debug_selector(|| format!("sidebar {label}"))
                 // Nesting level, from 0 as AccessKit counts it (UI Automation gets it plus one);
                 // "selected" only on the current row.
@@ -462,17 +474,7 @@ impl Sidebar {
                             position: e.position,
                         });
                     }),
-                )
-                .when_some(space_tip, |d, (free, total)| {
-                    d.tooltip(move |_, cx| {
-                        let text = t!(
-                            "home.space",
-                            free = arke_core::format::format_size(free),
-                            total = arke_core::format::format_size(total)
-                        );
-                        cx.new(|_| Tooltip(text.into_owned().into())).into()
-                    })
-                });
+                );
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
         let row_menu = Rc::clone(&at);

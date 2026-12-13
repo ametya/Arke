@@ -361,20 +361,20 @@ impl DuplicatesWindow {
                     .child(unreadable),
             );
         }
-        // What the search does not do, said where it starts: skip tiny files, and never delete.
+        // What the search does not do, said where it starts: skip empty files, and never delete.
+        // Both lines are labels too, so a screen reader hears them with the status.
         let notes = [
-            t!(
-                "dupes.smaller_skipped",
-                size = format_size(dupes::DEFAULT_MIN_SIZE)
-            )
-            .into_owned(),
+            t!("dupes.empty_skipped").into_owned(),
             t!("dupes.read_only").into_owned(),
         ];
-        for note in notes {
+        for (ix, note) in notes.into_iter().enumerate() {
+            let spoken = note.clone();
             status = status.child(
                 div()
+                    .id(("dupes-note", ix))
                     .text_size(theme::fs_12())
                     .text_color(theme::text_subtle())
+                    .a11y_text(move || spoken)
                     .child(note),
             );
         }

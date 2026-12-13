@@ -1257,7 +1257,7 @@ impl Workspace {
                 cx.notify();
             });
         });
-        Some(crate::motion::corner_card(
+        Some(
             div()
                 .id("updated-notice")
                 .debug_selector(|| "updated-notice".to_owned())
@@ -1298,8 +1298,9 @@ impl Workspace {
                 .child(div().flex().justify_end().child(open))
                 .with_animation("updated-notice-appear", crate::motion::enter(), |el, t| {
                     crate::motion::slide_in(el, t, 0., crate::motion::SLIDE)
-                }),
-        ))
+                })
+                .into_any_element(),
+        )
     }
 
     /// Runs as a release build of `version` and lets startup decide again, as on a new run.

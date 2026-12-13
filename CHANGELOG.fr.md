@@ -31,6 +31,11 @@ Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la
 - Le défilement des grands dossiers est un peu plus rapide : sans étiquettes, les lignes ne normalisent plus les chemins, et les racines cloud configurées sont normalisées une fois au lieu de l’être par ligne (construction de ligne dans le test à 100 000 entrées : 0,15 ms → 0,14 ms ; cadence d’images inchangée).
 - « Ouvrir les dossiers dans Arke » est vérifié toutes les cinq minutes pendant qu’Arke tourne, et l’enregistrement des dossiers est réparé si une mise à jour de Windows ou une stratégie l’a modifié.
 - Les avis de mise à jour utilisent désormais le nom Arke+, et les titres de What's New sont traduits dans toutes les langues d’interface prises en charge.
+- Les toasts d'un volet passent désormais au-dessus des notes de bienvenue et de mise à jour au lieu de dessous, et les notes s'empilent dans un même coin.
+- « Rechercher les doublons » signale les fichiers de toute taille non vide (y compris une note répétée de 52 octets) et lit aux lecteurs d'écran ce qui est ignoré.
+- La ligne du volet garde « Nouveau dossier » quand une sélection est active, un onglet fractionné garde le volet recherché encadré, et les boutons de menu japonais ont la place pour leurs libellés ; « Étiquette », « Extensions » et « Copier le lien cloud » n'affichent plus de touches d'accès numériques.
+- Le bouton « Personnaliser » de la page de bienvenue fonctionne avec Développer/Réduire d'UI Automation, les interrupteurs de lecteurs dans Paramètres › Recherche sont grisés tant que la recherche du PC est désactivée, et `arke.exe --api` lit une requête canalisée sans `-`.
+- La capacité d'un lecteur est lue avec sa ligne par les lecteurs d'écran (l'infobulle qui couvrait le « + » de Réseau est supprimée), et la barre d'état pour lecteurs d'écran reste dans la fenêtre.
 
 ## 0.12.3 (2026-12-10)
 

@@ -105,12 +105,13 @@ fn go(cx: &mut VisualTestContext, view: &Entity<Explorer>, path: &str) {
 /// What the pane row draws besides the path, by debug selector, and the path bar's width: at a
 /// given width the same in every folder (#528).
 fn row_drawn(cx: &mut VisualTestContext) -> (Vec<&'static str>, Pixels) {
-    const PIECES: [&str; 10] = [
+    const PIECES: [&str; 11] = [
         "sel-open",
         "sel-rename",
         "sel-cut",
         "sel-copy",
         "sel-delete",
+        "sel-new-folder",
         "sel-more",
         "sort-options",
         "view-switcher",
@@ -249,6 +250,10 @@ fn each_pane_keeps_its_own_filter(cx: &mut TestAppContext) {
     assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
     assert_eq!(left.update(cx, |v, _| v.query.clone()), "qu");
     assert!(right.update(cx, |v, _| v.query.is_empty()));
+    assert!(
+        cx.debug_bounds("search-target").is_some(),
+        "the filtered pane stays outlined after the keyboard leaves its box"
+    );
     cx.dispatch_action(FocusFilter);
     settle(cx);
     assert!(searching(cx, &right), "Ctrl+F searches the active pane");
@@ -718,12 +723,13 @@ fn select_one(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
 }
 
 /// One item's buttons, in the order they move into "⋯".
-const ONE_ITEM_BUTTONS: [&str; 5] = [
+const ONE_ITEM_BUTTONS: [&str; 6] = [
     "sel-open",
     "sel-rename",
     "sel-cut",
     "sel-copy",
     "sel-delete",
+    "sel-new-folder",
 ];
 
 /// #388, #474, #528: with one item selected (one more button, Rename) and the preview pane open,
@@ -821,6 +827,10 @@ fn a_960_px_window_keeps_the_buttons_in_a_deep_folder(cx: &mut TestAppContext) {
     assert!(
         !folded(cx) && cx.debug_bounds("sel-delete").is_some(),
         "buttons beside the path: {deep:?}"
+    );
+    assert!(
+        cx.debug_bounds("sel-new-folder").is_some(),
+        "New folder stays in the row while a selection is active"
     );
     let path = bounds(cx, "path-bar");
     let actions = bounds(cx, "selection-actions");
@@ -1133,7 +1143,7 @@ fn resize_like_the_platform(cx: &mut VisualTestContext, width: f32) {
 
 /// What the pane row drew last: which of one item's buttons, "⋯", and whether the path bar
 /// collapsed levels into "…".
-fn row_state(cx: &mut VisualTestContext) -> ([bool; 5], bool, bool) {
+fn row_state(cx: &mut VisualTestContext) -> ([bool; 6], bool, bool) {
     let drawn = ONE_ITEM_BUTTONS.map(|id| cx.debug_bounds(id).is_some());
     let more = cx.debug_bounds("sel-more").is_some();
     let elided = cx.debug_bounds("crumb-more").is_some();

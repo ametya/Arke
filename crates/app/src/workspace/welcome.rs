@@ -625,6 +625,9 @@ impl WelcomePage {
     /// Get started and Customize, and what Get started will change.
     fn actions(&self, s: &Settings, cx: &Context<Self>) -> AnyElement {
         use crate::components::{Button, ButtonSize, ButtonVariant};
+        let page = cx.weak_entity();
+        let clicked = page.clone();
+        let expanded = page;
         let customize = Button::new("welcome-customize", t!("welcome.customize").into_owned())
             .variant(ButtonVariant::Standard)
             .size(ButtonSize::Regular)
@@ -634,7 +637,23 @@ impl WelcomePage {
                 cx.notify();
             }))
             .into_div()
-            .aria_expanded(self.customize);
+            // Expanded state replaces Invoke in UIA, so a screen reader's Enter (Expand/Collapse)
+            // has to toggle it too. Click is kept for clients that send it instead (#a11y).
+            .aria_expanded(self.customize)
+            .a11y_on_click(move |_, cx| {
+                let _ = clicked.update(cx, |this, cx| {
+                    this.customize = !this.customize;
+                    cx.notify();
+                });
+            })
+            .a11y_on_expand(move |want, _, cx| {
+                let _ = expanded.update(cx, |this, cx| {
+                    if this.customize != want {
+                        this.customize = want;
+                        cx.notify();
+                    }
+                });
+            });
         let lines = self.will(s);
         let will = div()
             .id("welcome-will")
@@ -1662,7 +1681,7 @@ impl Workspace {
             this.pages.welcome_tip = false;
             cx.notify();
         }));
-        Some(crate::motion::corner_card(
+        Some(
             div()
                 .id("welcome-tip")
                 .debug_selector(|| "welcome-tip".to_owned())
@@ -1689,8 +1708,9 @@ impl Workspace {
                 .child(close)
                 .with_animation("welcome-tip-appear", crate::motion::enter(), |el, t| {
                     crate::motion::slide_in(el, t, 0., crate::motion::SLIDE)
-                }),
-        ))
+                })
+                .into_any_element(),
+        )
     }
 }
 

@@ -41,12 +41,14 @@
 //! `App::set_reduce_motion`, so every `with_animation` draws its final state at once, and no ghosts
 //! are made.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, ElementId, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Rgba, Styled, Window, div, px,
+    IntoElement, ParentElement, Pixels, Point, Rgba, Styled, Window, canvas, div, px,
 };
 
 /// A control changing state in place.
@@ -158,7 +160,7 @@ pub fn exit() -> Animation {
 ///
 /// The offset is set with `left` and `top`: on an element placed with `right` or `bottom` (a corner
 /// card) it would pin the element to the top left instead, so animate a child of the placed box
-/// ([`corner_card`]).
+/// ([`corner_stack`]).
 pub fn slide_in<E: Styled>(el: E, t: f32, dx: f32, dy: f32) -> E {
     if !enabled() {
         return el;
@@ -176,15 +178,62 @@ pub fn fade_in<E: Styled>(el: E, t: f32) -> E {
     el.opacity(t.clamp(0., 1.))
 }
 
-/// A card in the window's bottom right corner (the first-run card, the update notice), 360 px wide.
-/// The box is placed here; the card inside it may slide in, since its offsets move it within the box.
-pub fn corner_card(card: impl IntoElement) -> AnyElement {
+thread_local! {
+    /// Height of each window's bottom-right corner cards, so the panes' toasts can sit above them
+    /// instead of under them (see [`corner_stack`]).
+    static CORNER_HEIGHTS: RefCell<HashMap<gpui::WindowId, Pixels>> =
+        RefCell::default();
+}
+
+/// How tall the window's corner cards were last drawn.
+pub fn corner_height(window: &Window) -> Pixels {
+    let id = window.window_handle().window_id();
+    CORNER_HEIGHTS.with_borrow(|heights| heights.get(&id).copied().unwrap_or(px(0.)))
+}
+
+/// Records the corner cards' height for this frame; a later frame is drawn when it changes, so
+/// the panes' toasts move with them.
+pub fn set_corner_height(window: &Window, height: Pixels) {
+    let id = window.window_handle().window_id();
+    CORNER_HEIGHTS.with_borrow_mut(|heights| {
+        if height > px(0.) {
+            heights.insert(id, height);
+        } else {
+            heights.remove(&id);
+        }
+    });
+}
+
+/// The window's bottom-right corner cards (the first-run note, an update notice), stacked 360 px
+/// wide, newest last. The stack records its height ([`corner_height`]) so the panes' toasts are
+/// lifted above it rather than drawn under it.
+pub fn corner_stack(cards: impl IntoIterator<Item = AnyElement>) -> AnyElement {
     gpui::div()
         .absolute()
         .bottom(crate::theme::s_16())
         .right(crate::theme::s_16())
         .w(crate::theme::scaled_px(360.))
-        .child(card)
+        .flex()
+        .flex_col()
+        .gap(crate::theme::s_8())
+        // Pinned to the stack's box, without taking part in its height.
+        .child(
+            canvas(
+                |bounds, window, _| {
+                    let height = bounds.size.height;
+                    if corner_height(window) != height {
+                        set_corner_height(window, height);
+                        window.on_next_frame(|window, _| window.refresh());
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .children(cards)
         .into_any_element()
 }
 

@@ -279,7 +279,11 @@ impl Render for Explorer {
         self.media
             .update(cx, |m, cx| m.drawing(window_id, view, cx));
         self.before_render(window, cx);
-        let searching = self.search_box_state(window, cx) == layout::SearchBox::Typing;
+        // While the box is typed in, outline the pane it searches. In a split tab the search box
+        // is shared by the title row, so an outlined pane stays marked after the keyboard leaves
+        // the box: that is which pane the filter belongs to (`each_pane_keeps_its_own_filter`).
+        let searching = self.search_box_state(window, cx) == layout::SearchBox::Typing
+            || (self.pane.split && (self.search.mode || !self.query.trim().is_empty()));
         div()
             .id("explorer")
             .key_context("Explorer")
@@ -352,7 +356,7 @@ impl Render for Explorer {
                     )
                     .children((self.pane.split && self.pane.active).then(active_outline))
                     .children(searching.then(search_outline))
-                    .children(self.render_toast_stack(cx)),
+                    .children(self.render_toast_stack(window, cx)),
             )
             .children(self.render_floating(window, cx))
             .children(self.render_right_drag_listener(cx))

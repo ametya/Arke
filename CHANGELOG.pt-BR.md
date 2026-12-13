@@ -31,6 +31,11 @@ Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a vers�
 - Rolar pastas grandes ficou um pouco mais rápido: sem tags, as linhas não normalizam mais caminhos, e as raízes de nuvem configuradas são normalizadas uma vez em vez de por linha (montagem de linha no teste de 100.000 itens: 0,15 ms → 0,14 ms; ritmo dos quadros inalterado).
 - “Abrir pastas no Arke” é verificado a cada cinco minutos enquanto o Arke está em execução, e o registro de pastas é reparado se uma atualização do Windows ou uma política o alterou.
 - Os avisos de atualização agora usam o nome Arke+, e os títulos do What's New são traduzidos em todos os idiomas de interface compatíveis.
+- Os avisos do painel agora aparecem acima das notas de boas-vindas e de atualização, em vez de ficarem sob elas, e as notas se empilham em um canto.
+- O «Localizar duplicados» informa arquivos de qualquer tamanho não vazio (inclusive uma nota repetida de 52 bytes) e lê para leitores de tela o que é ignorado.
+- A linha do painel mantém «Nova pasta» com uma seleção ativa, uma aba dividida mantém o painel pesquisado contornado e os botões de menu em japonês têm espaço para os rótulos; «Etiqueta», «Plugins» e «Copiar link da nuvem» não mostram mais teclas de acesso numéricas.
+- O botão «Personalizar» da página de boas-vindas funciona com Expandir/Recolher do UI Automation, os interruptores de unidades em Configurações › Pesquisa ficam cinza enquanto a pesquisa do PC está desligada, e `arke.exe --api` lê uma solicitação canalizada sem `-`.
+- A capacidade de uma unidade é lida com a linha por leitores de tela (a dica que cobria o «+» de Rede foi removida), e a barra de status para leitores de tela fica dentro da janela.
 
 ## 0.12.3 (2026-12-10)
 

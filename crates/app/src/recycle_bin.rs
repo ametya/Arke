@@ -1696,7 +1696,7 @@ impl RecycleBin {
                 d.child(self.render_header(wide, cx))
             })
             .child(body)
-            .children(self.render_toasts(cx))
+            .children(self.render_toasts(window, cx))
             .children(self.render_menu(window, cx))
             .children(self.render_menu_keys(cx))
             .children(self.render_ask(cx))
@@ -1767,7 +1767,7 @@ impl RecycleBin {
 
     /// Bottom right, like the file list's: the running permanent delete (progress, Cancel) and
     /// what failed (Close).
-    fn render_toasts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_toasts(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut toasts: Vec<AnyElement> = Vec::new();
         if let Some(progress) = &Self::progress(cx) {
             // Like the file list: a short delete is only in the operation center.
@@ -1804,11 +1804,17 @@ impl RecycleBin {
         if toasts.is_empty() {
             return None;
         }
+        let corner = crate::motion::corner_height(window);
+        let bottom = if corner > px(0.) {
+            theme::s_16() + corner + theme::s_8()
+        } else {
+            theme::s_16()
+        };
         Some(
             div()
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(bottom)
                 .w(crate::theme::scaled_px(360.))
                 .flex()
                 .flex_col()

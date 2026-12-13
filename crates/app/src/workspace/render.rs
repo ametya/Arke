@@ -283,9 +283,7 @@ impl Render for Workspace {
             .children(self.render_tab_drop_watch(cx))
             .children(editor)
             .children(sidebar_menu)
-            .children(self.render_welcome_tip(cx))
-            .children(update_page::update_notice(cx))
-            .children(self.render_updated_notice(cx))
+            .children(self.render_corners(window, cx))
             .children(self.render_recycle_ask())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
@@ -348,10 +346,6 @@ impl Render for Workspace {
             .children(self.render_status_line(cx))
     }
 }
-
-/// How far the window's status bar reaches past the window's left, right and bottom edges, into
-/// the invisible resize border Windows counts as part of the window.
-const STATUS_REACH: f32 = 24.;
 
 impl Workspace {
     /// The window under its overlays: the sidebar's column and what the active tab shows (a
@@ -448,13 +442,34 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// The window's bottom-right cards, in one stack so they never overlap each other, and with
+    /// their height recorded so the panes' toasts sit above them (see [`crate::motion::corner_stack`]).
+    fn render_corners(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let cards: Vec<AnyElement> = [
+            self.render_welcome_tip(cx),
+            update_page::update_notice(cx),
+            self.render_updated_notice(cx),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if cards.is_empty() {
+            if crate::motion::corner_height(window) > px(0.) {
+                crate::motion::set_corner_height(window, px(0.));
+                window.on_next_frame(|window, _| window.refresh());
+            }
+            return None;
+        }
+        Some(crate::motion::corner_stack(cards))
+    }
+
     /// The window's status bar for screen readers (#795): the active pane's status row, as one
-    /// status bar along the window's bottom edge. NVDA's "read status bar" (NVDA+End) takes the
+    /// status bar at the window's bottom edge. NVDA's "read status bar" (NVDA+End) takes the
     /// element at the window's bottom-left corner and looks for a status bar among it and its
-    /// parents; the panes' own rows start right of the sidebar, so it never found one. It reaches
-    /// past the edges (the corner NVDA uses may be the window's outer one) and is 2 px tall
-    /// inside, takes no pointer and draws nothing. Only while a screen reader is attached, and
-    /// none while a page (Home, Settings, the Recycle Bin) is shown.
+    /// parents; the panes' own rows start right of the sidebar, so it never found one. It stays
+    /// inside the window (a status node reported outside it was a duplicate at the desktop edge),
+    /// is 2 px tall, takes no pointer and draws nothing. Only while a screen reader is attached,
+    /// and none while a page (Home, Settings, the Recycle Bin) is shown.
     fn render_status_line(&self, cx: &App) -> Option<AnyElement> {
         if !crate::a11y::active() || self.page_focus(cx).is_some() {
             return None;
@@ -466,10 +481,10 @@ impl Workspace {
                 .debug_selector(|| "window-status".to_owned())
                 .a11y(gpui::Role::Status, text)
                 .absolute()
-                .left(px(-STATUS_REACH))
-                .right(px(-STATUS_REACH))
-                .bottom(px(-STATUS_REACH))
-                .h(px(STATUS_REACH + 2.))
+                .left(px(0.))
+                .right(px(0.))
+                .bottom(px(0.))
+                .h(px(2.))
                 .into_any_element(),
         )
     }

@@ -317,7 +317,7 @@ impl Explorer {
         clippy::too_many_lines,
         reason = "each toast and its actions, in order"
     )]
-    fn render_toasts(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_toasts(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut toasts: Vec<AnyElement> = Vec::new();
         let view = cx.entity_id();
         // Progress toasts wait: short jobs are only in the operation center.
@@ -478,7 +478,7 @@ impl Explorer {
             div()
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(Self::toasts_bottom(window))
                 .w(crate::theme::scaled_px(360.))
                 .flex()
                 .flex_col()
@@ -486,6 +486,17 @@ impl Explorer {
                 .children(toasts)
                 .into_any_element(),
         )
+    }
+
+    /// How far above the paper's bottom edge the toasts start: the usual inset, or above the
+    /// window's corner cards (the first-run note, an update notice) when any are up.
+    fn toasts_bottom(window: &Window) -> gpui::Pixels {
+        let corner = crate::motion::corner_height(window);
+        if corner > gpui::px(0.) {
+            theme::s_16() + corner + theme::s_8()
+        } else {
+            theme::s_16()
+        }
     }
 
     /// The notice toast as drawn now: its text and whether it offers Undo. Only shown while no
@@ -620,15 +631,19 @@ impl Explorer {
     }
 
     /// The toasts up now, or else a notice that is fading out.
-    pub(crate) fn render_toast_stack(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.render_toasts(cx)
-            .or_else(|| self.render_leaving_notice())
+    pub(crate) fn render_toast_stack(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.render_toasts(window, cx)
+            .or_else(|| self.render_leaving_notice(window))
     }
 
     /// The faded-out notice, where it was. Drawn only when no other toast is up, so it never
     /// overlaps one. Its buttons are drawn (inert) so the text wraps, and the buttons sit beside
     /// or below it, as they did.
-    fn render_leaving_notice(&self) -> Option<AnyElement> {
+    fn render_leaving_notice(&self, window: &Window) -> Option<AnyElement> {
         let ghost = self.notice.toast.closing.as_ref()?;
         let (text, undo) = &ghost.value;
         let noop = || -> Listener { Box::new(|_, _, _| {}) };
@@ -650,7 +665,7 @@ impl Explorer {
             div()
                 .absolute()
                 .right(theme::s_16())
-                .bottom(theme::s_16())
+                .bottom(Self::toasts_bottom(window))
                 .w(crate::theme::scaled_px(360.))
                 .flex()
                 .flex_col()
@@ -920,7 +935,7 @@ fn toast_body(
     };
     // Messages are read out when they appear; progress text changes too often for that, so a
     // reader finds it by moving there (the bar below reports the percentage).
-    let toast = div().id(id);
+    let toast = div().id(id).debug_selector(move || id.to_owned());
     let toast = if matches!(progress, Progress::None) {
         toast.a11y_live(a11y_role, text.clone())
     } else {
