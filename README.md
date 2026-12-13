@@ -51,22 +51,57 @@ names so existing installs and settings continue to work; the displayed product 
 
 **Arke+ is an independent modified fork of Arke by Koimsurai**, first updated on 2026-12-12.
 It is not affiliated with or endorsed by the upstream project. It remains under AGPL-3.0; the
-upstream license and notices are preserved. The rest of this README describes upstream Arke; the
-detailed, honest status is in
+upstream license and notices are preserved. The rest of this README describes the shared file
+manager; the detailed, honest status of this fork is in
 **[docs/fork-status.md](docs/fork-status.md)**.
 
-- **Added here:** duplicate-file search (SHA-256), Size-column bars and a drill-down treemap window,
-  seven color tags with automatic tag-based smart folders, saved searches with a folder scope and
-  custom names, Lua/Wasm plugins with read-only panels, and Dropbox / Google Drive detection
-  (including a mounted Google Drive) with provider badges and **Copy cloud link**.
-- **Already upstream, unchanged:** optional USN-journal index service, out-of-process shell
+## Key features added in Arke+
+
+### Search and organization
+
+- **Duplicate File Finder:** fast three-stage duplicate detection (file size → first 64 KiB → full
+  SHA-256) with a safe, read-only results window.
+- **Color tags and smart folders:** mark files with seven colors and browse them across folders
+  through tag-based smart folders.
+- **Saved searches with scope and names:** save a query for **This PC** or for a folder and its
+  subfolders. It reopens in that scope, and `F2` or Rename gives it a name of its own.
+
+### Visual disk analysis
+
+- **Size bars in Details:** an inline visual size indicator for each file and folder.
+- **Interactive Treemap:** **Treemap…** in a folder's or the background's context menu shows the
+  largest folders and files directly inside the current folder as proportional tiles; the smallest
+  are summed into **Other**. Click a folder to drill in and use **Up** to go back.
+
+### Extensibility and cloud integration
+
+- **Lua 5.4 and WebAssembly (`.wasm`) plugins:** add context-menu commands and declare read-only
+  text panels. Wasm runs in an **embedded `wasmi` interpreter**, so no external `wasmtime`
+  installation is needed. **Settings › Plugins** lists loaded plugins and load errors.
+- **Cloud drive detection:** finds mounted **Google Drive** (`My Drive` / `Shared drives`) and
+  **Dropbox** (`info.json`), lists them in the sidebar, and offers **Copy cloud link**.
+
+### Performance and upstream changes
+
+- **Measured row-build improvement:** skipping path normalization when no tags are set and caching
+  cloud-root normalization cut 100,000-item row construction from `0.15 ms` to `0.14 ms`; frame
+  pacing was unchanged in the same scroll test.
+- **Latest upstream `main` included:** Linux RC preview (X11/Wayland, deb/rpm/Arch/Nix), faster
+  photo thumbnails and HDD indexing, extensionless-file preview, and improved Recycle Bin deletion.
+- **Upstream features kept unchanged:** the optional USN-journal index service, out-of-process shell
   extensions with pinning, dual-pane folder compare, and Windows Cloud Files state for registered
-  roots (including supported modern Dropbox roots).
-- **In progress:** Authenticode signing / SmartScreen (the release workflow can sign when a trusted
-  certificate is configured; none is configured yet).
-- **Not done yet:** Dropbox / Google Drive API integration and account features, and arbitrary
-  plugin-drawn controls or sidebar sections. Google Drive is detected by local path; native sync
-  state appears only where its client registers a Windows Cloud Files root.
+  roots.
+
+## Known limitations
+
+- **Treemap scope:** the window shows the current folder's immediate children with drill-down
+  navigation; it does not draw the whole directory tree at once.
+- **Plugin UI:** plugin panels are read-only text. Plugins cannot add arbitrary controls, settings
+  pages or sidebar sections.
+- **Cloud integration:** this is local mount/path detection, not cloud APIs. Google Drive's native
+  sync state appears only when its client registers a Windows Cloud Files root.
+- **Code signing:** the Authenticode infrastructure is integrated, but no trusted certificate is
+  configured yet, so current Windows binaries are unsigned and SmartScreen may warn on first launch.
 
 ## Why Arke+
 
