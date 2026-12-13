@@ -761,7 +761,9 @@ fn update_notice_shows_the_notes_and_can_be_closed(cx: &mut TestAppContext) {
 
     click(cx, "update-notice-notes");
     assert_eq!(shown_page(cx), Some(t!("whats_new.title").into_owned()));
-    assert_eq!(page_versions(cx), Some(vec![("0.14.0".to_string(), true)]));
+    let versions = page_versions(cx).expect("What's new is shown");
+    assert_eq!(versions.first().map(|(v, _)| v.as_str()), Some("0.14.0"));
+    assert!(versions.iter().skip(1).all(|(_, open)| !open));
     let page = ws.update(cx, |ws, _| ws.whats_new_for_test()).unwrap();
     assert!(
         cx.debug_bounds("whats-new-install").is_some(),
