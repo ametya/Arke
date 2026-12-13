@@ -1050,6 +1050,15 @@ fn package_linux(version: &str, arch: Arch, program: &Path, dist: &Path) -> Resu
         "{} was not made",
         tarball.display()
     );
+    made.push(install_script(dist)?);
+    Ok(made)
+}
+
+/// `install.sh` in `dist`, with a `.sha256` beside it. Every release publishes it, including a
+/// Windows-only stable one where the Linux jobs were skipped: `latest/download/install.sh` then
+/// installs the newest Linux RC.
+fn install_script(dist: &Path) -> Result<PathBuf> {
+    std::fs::create_dir_all(dist).with_context(|| format!("creating {}", dist.display()))?;
     let script = dist.join(INSTALL_SCRIPT);
     std::fs::copy(
         root().join("packaging").join("linux").join(INSTALL_SCRIPT),
@@ -1057,8 +1066,7 @@ fn package_linux(version: &str, arch: Arch, program: &Path, dist: &Path) -> Resu
     )
     .with_context(|| format!("copying install.sh to {}", script.display()))?;
     write_sha256(&script)?;
-    made.push(script);
-    Ok(made)
+    Ok(script)
 }
 
 /// Release asset name of the exe for `arch`.
@@ -1509,13 +1517,7 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
     }
     // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
     // the stable releases are for Windows alone (it then installs the newest RC).
-    let script = if found.is_empty() {
-        root().join("packaging").join("linux").join(INSTALL_SCRIPT)
-    } else {
-        dist.join(INSTALL_SCRIPT)
-    };
-    ensure!(script.is_file(), "{} not found", script.display());
-    found.push(script);
+    found.push(install_script(dist)?);
     Ok(found)
 }
 
@@ -1588,6 +1590,9 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         "tag_name": format!("v{version}"),
         "name": format!("Arke+ {version}"),
         "body": release_page(&repo, &version, &packaged, &notes),
+        // A draft until every asset is up: a failure halfway never leaves a public release with
+        // a download table whose files are missing.
+        "draft": true,
         "prerelease": channel != "stable",
     });
     let created = curl(&[
@@ -1624,6 +1629,22 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         .with_context(|| format!("uploading {}", file.display()))?;
         println!("uploaded {name}");
     }
+    // Every asset is there: make the release public (or a pre-release).
+    let published = curl(&[
+        "-sS",
+        "-X",
+        "PATCH",
+        "-H",
+        &format!("Authorization: Bearer {token}"),
+        "-H",
+        "Accept: application/vnd.github+json",
+        &format!("https://api.github.com/repos/{repo}/releases/{id}"),
+        "-d",
+        "{\"draft\":false}",
+    ])
+    .with_context(|| format!("publishing release v{version} on {repo}"))?;
+    let release: serde_json::Value = serde_json::from_str(&published)
+        .with_context(|| format!("parsing the GitHub response: {published}"))?;
     println!(
         "published: {}",
         release["html_url"].as_str().unwrap_or_default()
@@ -1801,10 +1822,16 @@ mod tests {
     #[test]
     fn prebuilt_linux_files_are_published_with_install_sh() {
         let dir = tempfile::tempdir().unwrap();
-        // A release for Windows alone still has install.sh, the repo's.
+        // A release for Windows alone still has install.sh, copied into dist with its hash.
         assert_eq!(
             prebuilt_linux(dir.path(), "0.13.0").unwrap(),
-            [root().join("packaging").join("linux").join(INSTALL_SCRIPT)]
+            [dir.path().join(INSTALL_SCRIPT)]
+        );
+        assert!(
+            dir.path()
+                .join(format!("{INSTALL_SCRIPT}.sha256"))
+                .is_file(),
+            "the hash publish uploads beside every file"
         );
         for name in linux_names("0.13.0", LINUX_ARCHES[0])
             .into_iter()
