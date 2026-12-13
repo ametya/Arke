@@ -52,6 +52,10 @@ never records what you type. When File Explorer opens at Home or This PC anyway,
 saying how long ago a key and a Windows key reached the hook, and whether Shift, Ctrl or Alt was held
 with a Win+E.
 
+While Arke runs with the setting on, it checks the registration again every five minutes and writes
+it back if a Windows update or a policy changed it. Turning the setting off stops the check; the
+saved backup is still restored exactly as before.
+
 **On Linux**, the setting makes Arke the app that opens folders (`inode/directory`) in your
 `mimeapps.list` under `~/.config` (the desktop's own, such as `kde-mimeapps.list`, where it has
 one), and lets Arke answer for the desktop's file manager on the session bus

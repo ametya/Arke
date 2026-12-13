@@ -232,7 +232,23 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
     crate::platform::spawn_thread("folder-handler", move || {
         // What the last sync made of the setting; `None` before the first, at startup.
         let mut last: Option<bool> = None;
-        while let Ok(mut wanted) = rx.recv() {
+        let mut last_wanted: Option<(bool, bool)> = None;
+        loop {
+            let mut wanted = match rx.recv_timeout(REPAIR_EVERY) {
+                Ok(wanted) => wanted,
+                // A running Arke checks again after an update or a policy may have changed the
+                // registration under it. Off: nothing to keep in place.
+                Err(flume::RecvTimeoutError::Timeout) => {
+                    let Some(wanted) = last_wanted else {
+                        continue;
+                    };
+                    if !wanted.0 {
+                        continue;
+                    }
+                    wanted
+                }
+                Err(flume::RecvTimeoutError::Disconnected) => break,
+            };
             while let Ok(newer) = rx.try_recv() {
                 wanted = newer;
             }
@@ -248,6 +264,7 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
                 let _ = jobs.send(job);
             }
             last = Some(wanted.0);
+            last_wanted = Some(wanted);
         }
     });
     let mut applied: Option<(bool, bool)> = None;
@@ -268,6 +285,11 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
     cx.observe(store, move |store, cx| follow(store.read(cx)))
         .detach();
 }
+
+/// How often a running Arke checks that Windows still sends folders to it. Windows updates or a
+/// policy can put the old associations back while Arke is running; the check only writes when
+/// something changed.
+const REPAIR_EVERY: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Keeps the registration in step with the setting ([`follow_setting`]) in every Arke that runs,
 /// resident or not (a standalone Arke started through the folder verb keeps it repaired too). Only
