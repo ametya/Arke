@@ -725,6 +725,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "id counter; never drawn",
     ),
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
+    (
+        "explorer/dnd/hold.rs DROPPED",
+        "where dropped files came from, for their transfer to wait for; never drawn",
+    ),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
     (
