@@ -1527,10 +1527,11 @@ impl Explorer {
             };
             let follow_view = match policy {
                 DefaultsPolicy::Follow | DefaultsPolicy::KeepSort => true,
-                // Icons picked at another size by hand are the tab's own.
+                // Icons or pictures picked at another size by hand are the tab's own.
                 DefaultsPolicy::FollowUnchanged => {
                     self.view_mode == old_view
-                        && (old_view != ViewMode::Icons || self.icons.size == old_icons)
+                        && (!matches!(old_view, ViewMode::Icons | ViewMode::Photos)
+                            || self.icons.size == old_icons)
                 }
                 DefaultsPolicy::Keep => false,
             };
