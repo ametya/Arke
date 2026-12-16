@@ -401,6 +401,8 @@ pub(crate) enum AppEvent {
     /// A copy or move found names taken in its destination and waits for the user to say what to
     /// do about them (`conflicts.rs`, `conflict_dialog.rs`).
     ConflictAsk(Box<conflicts::Ask>),
+    /// A command of Windows' own menu ended: it may have pinned a folder to Quick Access (#1735).
+    ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
     /// Open this folder in Arke (e.g. a shortcut to a folder).
