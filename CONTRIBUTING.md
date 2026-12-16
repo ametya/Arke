@@ -113,7 +113,7 @@ prereleases; it still has a dry-run option that builds both exes without publish
 Record user-visible changes as changesets:
 
 ```bash
-cargo xtask change minor "Tabs can be reordered by dragging" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序" --ja "タブをドラッグして並べ替えられます" --de "Registerkarten lassen sich per Ziehen umordnen" --es "Las pestañas se pueden reordenar arrastrándolas" --pt-BR "As abas podem ser reordenadas arrastando" --ru "Вкладки можно переставлять перетаскиванием" --fr "Les onglets peuvent être réordonnés par glisser-déposer" --ko "탭을 끌어서 순서를 바꿀 수 있습니다"
+cargo xtask change minor "Tabs can be reordered by dragging" --zh-TW "分頁可以拖曳排序" --zh-CN "标签页可以拖动排序" --ja "タブをドラッグして並べ替えられます" --de "Registerkarten lassen sich per Ziehen umordnen" --es "Las pestañas se pueden reordenar arrastrándolas" --pt-BR "Reordenar as abas arrastando" --ru "Вкладки можно переставлять перетаскиванием" --fr "Les onglets peuvent être réordonnés par glisser-déposer" --ko "탭을 끌어서 순서를 바꿀 수 있습니다"
 cargo xtask status
 ```
 

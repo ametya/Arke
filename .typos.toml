@@ -2,9 +2,12 @@
 # so the list doesn't grow into something that lets real typos through.
 
 [default]
-# Translations in the locale files are other languages, not English typos (the English lines are
-# still checked).
-extend-ignore-re = ["(?m)^  (ja|de|es|pt-BR|ru|fr|ko): .*$"]
+# Translations in the locale files and the generated German changelog header are other languages,
+# not English typos (the English lines are still checked).
+extend-ignore-re = [
+  "(?m)^  (ja|de|es|pt-BR|ru|fr|ko): .*$",
+  "(?m)^\\s*\"# Änderungsprotokoll.*$",
+]
 
 [default.extend-words]
 # Windows shell API: FOF_* flags of SHFILEOPSTRUCT, and the `fo` variable holding one
@@ -41,7 +44,7 @@ secur32 = "secur32"
 
 [files]
 # THIRD_PARTY_LICENSES.md is generated and quotes license texts and crate names verbatim
-# The README translations are prose in other languages.
+# The README and changelog translations are prose in other languages.
 extend-exclude = [
   "Cargo.lock",
   "THIRD_PARTY_LICENSES.md",
@@ -56,4 +59,5 @@ extend-exclude = [
   "README.ru.md",
   "README.fr.md",
   "README.ko.md",
+  "CHANGELOG.*.md",
 ]

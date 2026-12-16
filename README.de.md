@@ -166,7 +166,7 @@ jede Datei auf. Einstellungen › Info und Updates › **Arke von diesem PC entf
 
 Die exe-Dateien sind nicht codesigniert, und eine neue unsignierte exe hat bei SmartScreen keinen Ruf.
 Jede Version bringt SHA-256-Prüfsummen und einen VirusTotal-Scan mit, `gh attestation verify
-arke-<version>.exe -R Koimsurai/Arke` bestätigt, dass eine exe vom Release-Workflow dieses
+arke-<version>.exe -R ametya/Arke` bestätigt, dass eine exe vom Release-Workflow dieses
 Repositorys gebaut wurde, und Sie können sie auch selbst aus dem Quellcode bauen.
 
 Manche Virenscanner blockieren jede neue Version, bis Sie sie erlauben. Wenn einer die neue Version

@@ -162,7 +162,7 @@ Windows용 코드 서명이 없으므로 처음 실행할 때 SmartScreen이 확
 
 exe에 코드 서명이 없으며, 서명 없는 새 exe는 SmartScreen에서 평판이 없기 때문입니다. 각 릴리스에는
 SHA-256 체크섬과 VirusTotal 검사 결과가 함께 제공되고,
-`gh attestation verify arke-<version>.exe -R Koimsurai/Arke`로 exe가 이 저장소의 릴리스 워크플로로
+`gh attestation verify arke-<version>.exe -R ametya/Arke`로 exe가 이 저장소의 릴리스 워크플로로
 빌드되었는지 확인할 수 있으며, 소스에서 직접 빌드할 수도 있습니다.
 
 일부 바이러스 백신 소프트웨어는 허용할 때까지 새 버전마다 차단합니다. 업데이트 후 새 버전이

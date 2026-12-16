@@ -146,7 +146,7 @@ SmartScreen 可能會要你確認。
 <summary><b>為什麼 SmartScreen 或防毒軟體會警告？</b></summary>
 
 執行檔沒有程式碼簽章，新的未簽章執行檔在 SmartScreen 那裡沒有信譽。每個版本都附 SHA-256 校驗碼和 VirusTotal 掃描結果；
-`gh attestation verify arke-<版本>.exe -R Koimsurai/Arke` 可以確認執行檔是由這個 repo 的發行流程建置的，你也可以從原始碼自己建置。
+`gh attestation verify arke-<版本>.exe -R ametya/Arke` 可以確認執行檔是由這個 repo 的發行流程建置的，你也可以從原始碼自己建置。
 
 有些防毒軟體會擋下每個新版本，直到你允許為止。如果更新後新版本被擋下，Arke 會換回原本的版本並告訴你；允許 `arke.exe`
 後再更新一次即可。

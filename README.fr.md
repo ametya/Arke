@@ -168,7 +168,7 @@ fichier. Paramètres › À propos et mises à jour › **Supprimer Arke de ce P
 
 Les exe n'ont pas de signature de code, et un nouvel exe non signé n'a aucune réputation auprès de
 SmartScreen. Chaque version est accompagnée de sommes de contrôle SHA-256 et d'une analyse VirusTotal,
-`gh attestation verify arke-<version>.exe -R Koimsurai/Arke` confirme qu'un exe a été compilé par le
+`gh attestation verify arke-<version>.exe -R ametya/Arke` confirme qu'un exe a été compilé par le
 workflow de publication de ce dépôt, et vous pouvez aussi le compiler vous-même depuis les sources.
 
 Certains antivirus bloquent chaque nouvelle version jusqu'à ce que vous l'autorisiez. S'il bloque la

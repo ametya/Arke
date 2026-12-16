@@ -1586,12 +1586,25 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
+    let id = create_release(&repo, &token, &version, &channel, &packaged, &notes)?;
+    upload_release_assets(&repo, &token, id, uploads)?;
+    publish_release(&repo, &token, id, &version)
+}
+
+/// Creates the release as a draft: a failure while uploading leaves no public release with a
+/// download table whose files are missing.
+fn create_release(
+    repo: &str,
+    token: &str,
+    version: &str,
+    channel: &str,
+    packaged: &[PathBuf],
+    notes: &str,
+) -> Result<u64> {
     let body = serde_json::json!({
         "tag_name": format!("v{version}"),
         "name": format!("Arke+ {version}"),
-        "body": release_page(&repo, &version, &packaged, &notes),
-        // A draft until every asset is up: a failure halfway never leaves a public release with
-        // a download table whose files are missing.
+        "body": release_page(repo, version, packaged, notes),
         "draft": true,
         "prerelease": channel != "stable",
     });
@@ -1610,9 +1623,17 @@ fn cmd_publish(args: &[String]) -> Result<()> {
     .with_context(|| format!("creating release v{version} on {repo}"))?;
     let release: serde_json::Value = serde_json::from_str(&created)
         .with_context(|| format!("parsing the GitHub response: {created}"))?;
-    let id = release["id"]
+    release["id"]
         .as_u64()
-        .with_context(|| format!("creating the release failed: {created}"))?;
+        .with_context(|| format!("creating the release failed: {created}"))
+}
+
+fn upload_release_assets(
+    repo: &str,
+    token: &str,
+    id: u64,
+    uploads: Vec<(PathBuf, String)>,
+) -> Result<()> {
     for (file, name) in uploads {
         curl(&[
             "-sS",
@@ -1629,6 +1650,10 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         .with_context(|| format!("uploading {}", file.display()))?;
         println!("uploaded {name}");
     }
+    Ok(())
+}
+
+fn publish_release(repo: &str, token: &str, id: u64, version: &str) -> Result<()> {
     // Every asset is there: make the release public (or a pre-release).
     let published = curl(&[
         "-sS",

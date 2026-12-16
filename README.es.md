@@ -163,7 +163,7 @@ archivo. Configuración › Acerca de y actualizaciones › **Quitar Arke de est
 
 Los exe no tienen firma de código, y un exe nuevo sin firmar no tiene reputación en SmartScreen. Cada
 versión incluye sumas de comprobación SHA-256 y un análisis de VirusTotal,
-`gh attestation verify arke-<version>.exe -R Koimsurai/Arke` confirma que un exe fue compilado por el
+`gh attestation verify arke-<version>.exe -R ametya/Arke` confirma que un exe fue compilado por el
 flujo de trabajo de publicación de este repositorio, y también puede compilarlo usted mismo desde el
 código fuente.
 
