@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, Context};
 use rust_i18n::t;
 
-use super::rows::{card, choice, switch};
+use super::rows::{card, choice, sub_row, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{LastTabAction, NewTabAction, TabLayout};
@@ -35,6 +35,17 @@ pub(super) fn tab_layout(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
             |st, v| st.tab_layout = v,
             p.ui,
         ),
+    )
+}
+
+/// Under the Tabs card: a double click on a tab closes it, but for a pinned one (#471). Off at
+/// first, so a double click only shows the tab, as before.
+pub(super) fn tab_double_click(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.double_click_closes_tab"),
+        switch("double-click-closes-tab", p.s.double_click_closes_tab, |st| {
+            st.double_click_closes_tab = !st.double_click_closes_tab;
+        }),
     )
 }
 
