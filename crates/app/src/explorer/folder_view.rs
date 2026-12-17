@@ -168,7 +168,17 @@ impl Explorer {
         // Only the field: the listing about to be requested comes sorted this way, and the folder
         // being left shouldn't be re-sorted for the moment it stays on screen.
         self.sort = sort;
-        self.set_icon_size(remembered.map_or(self.folder_view.defaults.2, |v| v.icons));
+        // A size is the folder's own only when it was remembered showing icons or pictures.
+        // In Details or Columns it is whatever size the tab had, so icons or pictures picked
+        // there later start at the default in Settings (#1737).
+        let icons = remembered.map_or(self.folder_view.defaults.2, |v| {
+            if matches!(v.view, ViewMode::Icons | ViewMode::Photos) {
+                v.icons
+            } else {
+                self.folder_view.defaults.2
+            }
+        });
+        self.set_icon_size(icons);
         self.set_view_mode(view, cx);
     }
 
