@@ -299,7 +299,7 @@ mod tests {
             written_among_in(&proc, &paths)
         };
         assert_eq!(written(&[&other]), Some(other.clone()));
-        assert_eq!(written(&[&disk.join("sub")]), Some(log.clone()));
+        assert_eq!(written(&[&disk.join("sub")]), Some(log));
         assert_eq!(written(&[&disk.join("nothing")]), None);
     }
 
