@@ -2,6 +2,41 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.1 (2026-12-17)
+
+### Corrections
+
+- Avec le volet d’aperçu ouvert, les flèches haut et bas dans l’Aperçu rapide sur les icônes se déplacent selon les lignes visibles, et non selon la disposition plus large sans le volet (#1483)
+- Si le programme d’installation ARM64 est lancé sur un PC x64, il indique quel programme d’installation télécharger à la place, au lieu d’annoncer que Windows n’est pas pris en charge (#1507)
+- Quand des noms sont déjà pris, appuyer sur Tout remplacer, Conserver les deux ou Tout ignorer place le focus clavier sur Continuer, si bien qu’Entrée lance la copie au lieu de choisir de nouveau
+- Avec un menu contextuel ouvert, Suppr et Maj+Suppr ne suppriment plus les fichiers sélectionnés, comme dans l’Explorateur de fichiers ; Supprimer dans le menu lui-même (D ou son bouton) fonctionne toujours (#845)
+- Lancer Arke sur un lecteur depuis un script PowerShell (`Start-Process arke '"D:\"'`) ouvre le lecteur au lieu d’une page d’erreur
+- « Envoyer vers » copie désormais toujours, comme dans l’Explorateur de fichiers : les fichiers envoyés vers un raccourci de dossier sur le même lecteur ou partage réseau y étaient déplacés
+- Désactiver « Affichage » dans les paramètres du menu contextuel masque désormais aussi « Trier par » dans le menu contextuel du dossier (#1372)
+- Un disque USB branché pendant qu’Arke tourne affiche désormais ses vignettes sans redémarrer Arke (#1380)
+- Lors de la suppression de fichiers trop volumineux pour la Corbeille sur des lecteurs comme Google Drive, Arke demande désormais s’il faut les supprimer définitivement, comme l’Explorateur de fichiers, au lieu de s’arrêter sur « Une erreur inconnue s’est produite » (#1132)
+- Dans l’affichage Photos, les vignettes ne disparaissent plus et ne restent plus vides après un défilement (#1638)
+- Après la suppression de plusieurs éléments, celui juste après est sélectionné, et non un élément plus bas dans la liste (#1587)
+- Un gros fichier glissé depuis un programme d’archives arrive entier sur un autre lecteur : Arke attend que le programme ait fini de l’extraire au lieu de déplacer ce qui est déjà là (#1656)
+- Ouvrir une fenêtre au moment où Arke se met à jour en arrière-plan ne vous fait plus attendre quelques secondes
+- Un onglet épinglé de la barre d’onglets affiche désormais son nom entier tant qu’il y a de la place, avec l’épingle juste à côté, au lieu de couper les noms à une largeur fixe (#1513)
+- Ouvrir un dossier depuis l’accueil, comme le lecteur C:, ne sélectionne plus le dossier utilisateur qu’il contient (#1506)
+- Cliquer sur Annuler ou Fermer dans la notification en bas à droite ne clique plus aussi sur la barre de défilement ou la liste en dessous
+- Une très longue ligne dans l’aperçu texte d’un fichier UTF-16 n’est plus coupée au milieu d’un emoji, ce qui affichait un caractère de remplacement (#1573)
+- Une adresse web saisie ou collée dans la barre d’adresse s’ouvre dans votre navigateur par défaut, au lieu d’une erreur sur un élément de ce nom. Les adresses d’un serveur WebDAV enregistré s’ouvrent toujours dans Arke ; saisissez une nouvelle adresse avec davs:// (#1627)
+- Ctrl+Entrée avec plusieurs dossiers sélectionnés ouvre chacun dans un nouvel onglet, jusqu’à huit à la fois, au lieu d’un seul
+- Coller un dossier dans lui-même ou dans un dossier qu’il contient est refusé avant tout déplacement ou toute copie, et Arke en indique la raison
+- Après l’ouverture d’un espace de travail enregistré, un seul Ctrl+Maj+T restaure tous les onglets qu’il a remplacés, quel que soit leur nombre
+- Ctrl+Z et Ctrl+Y annulent et rétablissent aussi les opérations sur les fichiers depuis l’accueil, la page Corbeille et la barre latérale
+- Le menu contextuel ne se ferme plus tout seul lorsqu’une extension de menu d’un programme prend brièvement le focus (#1707)
+- Les dossiers cloud contenant des fichiers en ligne uniquement affichent désormais la marque du cloud, comme dans l’Explorateur de fichiers, au lieu de la coche d’un dossier entièrement sur ce PC
+- Alt+Entrée n’ouvre plus de fenêtre Propriétés pour les éléments d’un serveur SFTP ou WebDAV, qui parcourait les dossiers et téléchargeait les images sur place ; le menu ne le proposait jamais
+- Ctrl+N dans un dossier d’un serveur SFTP ou WebDAV ouvre une nouvelle fenêtre comme le fait le menu pour un dossier de serveur, sans essayer d’y ouvrir ce dossier
+- Avec deux volets sur le même dossier d’un serveur SFTP ou WebDAV, une modification faite dans un volet s’affiche désormais aussi dans l’autre
+- Sous Linux, l’icône d’Arke apparaît dans le dock juste après l’installation avec `install.sh` (#1704)
+- Sous Linux, un lien symbolique vers un dossier est affiché, trié et ouvert comme un dossier (#1703)
+- Le raccourci pour rechercher sur ce PC depuis n’importe quel programme peut désormais être enregistré avec Alt et Maj plus une touche de ponctuation, comme Alt+Maj+. (#1688)
+- Un nom qui commence par un tiret et est tronqué dans une colonne étroite garde son tiret, au lieu d’afficher seulement les points de suspension (#1345)
 
 ## 0.13.0 (2026-12-13)
 

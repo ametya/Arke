@@ -2,6 +2,41 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.1 (2026-12-17)
+
+### Korrekturen
+
+- Bei geöffnetem Vorschaubereich bewegen die Pfeiltasten in der Schnellansicht über Symbole nach den sichtbaren Zeilen, nicht nach dem breiteren Raster ohne den Bereich (#1483)
+- Wird das ARM64-Installationsprogramm auf einem x64-PC gestartet, nennt es das richtige Installationsprogramm zum Herunterladen, statt zu melden, dass Windows nicht unterstützt wird (#1507)
+- Sind Namen bereits vergeben, setzt ein Druck auf „Alle ersetzen“, „Alle behalten“ oder „Alle überspringen“ den Tastaturfokus auf „Fortfahren“, sodass die Eingabetaste das Kopieren startet, statt erneut auszuwählen
+- Bei geöffnetem Kontextmenü löschen die Tasten Delete und Umschalt+Delete die ausgewählten Dateien nicht mehr, wie im Datei-Explorer; „Löschen“ im Menü selbst (D oder die Schaltfläche) funktioniert weiterhin (#845)
+- Startet Arke aus einem PowerShell-Skript mit einem Laufwerk (`Start-Process arke '"D:\"'`), öffnet sich das Laufwerk statt einer Fehlerseite
+- „Senden an“ kopiert jetzt immer, wie im Datei-Explorer: Dateien, die an eine Ordnerverknüpfung auf demselben Laufwerk oder derselben Netzwerkfreigabe gesendet wurden, wurden dorthin verschoben
+- Wird „Ansicht“ in den Einstellungen für das Kontextmenü ausgeschaltet, wird jetzt auch „Sortieren nach“ im Rechtsklickmenü des Ordners ausgeblendet (#1372)
+- Ein USB-Datenträger, der bei laufendem Arke eingesteckt wird, erhält jetzt Miniaturansichten, ohne Arke neu zu starten (#1380)
+- Beim Löschen von Dateien, die auf Laufwerken wie Google Drive zu groß für den Papierkorb sind, fragt Arke jetzt wie der Datei-Explorer, ob sie endgültig gelöscht werden sollen, statt bei „Ein unbekannter Fehler ist aufgetreten“ stehenzubleiben (#1132)
+- Miniaturansichten in der Fotoansicht verschwinden nach dem Scrollen nicht mehr und bleiben nicht leer (#1638)
+- Nach dem Löschen mehrerer Elemente wird das Element direkt danach ausgewählt und nicht mehr eines weiter unten in der Liste (#1587)
+- Eine große Datei, die aus einem Archivprogramm auf ein anderes Laufwerk gezogen wird, kommt vollständig an: Arke wartet, bis das Programm sie fertig entpackt hat, statt das bis dahin Vorhandene zu verschieben (#1656)
+- Ein Fenster genau dann zu öffnen, wenn Arke sich im Hintergrund aktualisiert, lässt Sie nicht mehr ein paar Sekunden warten
+- Eine angeheftete Registerkarte in der Registerkartenleiste zeigt jetzt ihren ganzen Namen, solange Platz ist, mit der Nadel direkt daneben, statt Namen bei einer festen Breite abzuschneiden (#1513)
+- Beim Öffnen eines Ordners vom Start aus, etwa des Laufwerks C:, wird der Benutzerordner darin nicht mehr ausgewählt (#1506)
+- Ein Klick auf „Rückgängig“ oder „Schließen“ im Hinweis unten rechts klickt nicht mehr zusätzlich die Scrollleiste oder die Liste darunter
+- Eine sehr lange Zeile in der Textvorschau einer UTF-16-Datei wird nicht mehr mitten in einem Emoji abgeschnitten, was ein Ersatzzeichen anzeigte (#1573)
+- Eine in die Adressleiste eingegebene oder eingefügte Webadresse öffnet sich im Standardbrowser statt mit einer Fehlermeldung über ein Element dieses Namens. Adressen eines gespeicherten WebDAV-Servers öffnen sich weiterhin in Arke; neue gibt man mit davs:// ein (#1627)
+- Strg+Eingabe bei mehreren ausgewählten Ordnern öffnet jeden davon in einer neuen Registerkarte, bis zu acht auf einmal, statt nur einen
+- Einen Ordner in sich selbst oder in einen Ordner darin einzufügen wird abgelehnt, bevor etwas verschoben oder kopiert wird, und Arke nennt den Grund
+- Nach dem Öffnen eines gespeicherten Arbeitsbereichs bringt ein Strg+Umschalt+T alle ersetzten Registerkarten zurück, egal wie viele es waren
+- Strg+Z und Strg+Y machen Dateivorgänge auch auf der Startseite, auf der Papierkorb-Seite und in der Seitenleiste rückgängig und wiederholen sie
+- Das Kontextmenü schließt sich nicht mehr von selbst, wenn eine Menüerweiterung eines Programms kurz den Fokus übernimmt (#1707)
+- Cloudordner mit reinen Online-Dateien zeigen jetzt die Wolke wie im Datei-Explorer statt des Häkchens eines Ordners, der ganz auf diesem PC liegt
+- Alt+Eingabe öffnet für Elemente auf einem SFTP- oder WebDAV-Server nicht mehr das Eigenschaftenfenster, das dort Ordner durchlief und Bilder herunterlud; das Menü bot es nie an
+- Strg+N in einem Ordner auf einem SFTP- oder WebDAV-Server öffnet ein neues Fenster so wie das Menü für einen Serverordner, ohne zu versuchen, diesen Ordner darin zu öffnen
+- Sind zwei Bereiche auf demselben Ordner eines SFTP- oder WebDAV-Servers geöffnet, erscheint eine Änderung in einem Bereich jetzt auch im anderen
+- Unter Linux erscheint Arkes Symbol direkt nach der Installation mit `install.sh` im Dock (#1704)
+- Unter Linux wird ein symbolischer Link auf einen Ordner als Ordner angezeigt, sortiert und geöffnet (#1703)
+- Das Tastenkürzel für die Suche auf diesem PC aus jedem Programm lässt sich jetzt mit Alt und Umschalt plus einer Satzzeichentaste aufnehmen, etwa Alt+Umschalt+. (#1688)
+- Ein Name, der mit einem Bindestrich beginnt und in einer schmalen Spalte gekürzt wird, behält seinen Bindestrich, statt nur die Auslassungspunkte zu zeigen (#1345)
 
 ## 0.13.0 (2026-12-13)
 

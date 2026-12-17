@@ -2,6 +2,41 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.1 (2026-12-17)
+
+### Correções
+
+- Com o painel de visualização aberto, as setas Para cima e Para baixo na Visualização rápida sobre ícones movem pelas linhas visíveis, e não pela disposição mais larga sem o painel (#1483)
+- Se o instalador ARM64 for iniciado em um PC x64, ele diz qual instalador baixar em vez de afirmar que o Windows não é compatível (#1507)
+- Quando os nomes já estão em uso, pressionar Substituir todos, Manter ambos ou Ignorar todos move o foco do teclado para Continuar, para que Enter inicie a cópia em vez de escolher de novo
+- Com um menu de contexto aberto, Delete e Shift+Delete não excluem mais os arquivos selecionados, como no Explorador de Arquivos; Excluir no próprio menu (D ou o botão) continua funcionando (#845)
+- Iniciar o Arke em uma unidade a partir de um script do PowerShell (`Start-Process arke '"D:\"'`) abre a unidade em vez de uma página de erro
+- “Enviar para” sempre copia, como no Explorador de Arquivos: arquivos enviados para um atalho de pasta na mesma unidade ou compartilhamento de rede eram movidos para lá
+- Desativar “Exibir” nas configurações do menu de contexto agora também oculta “Ordenar por” no menu de contexto da pasta (#1372)
+- Um disco USB conectado enquanto o Arke está em execução agora recebe miniaturas sem reiniciar o Arke (#1380)
+- Ao excluir arquivos grandes demais para a Lixeira em unidades como o Google Drive, o Arke agora pergunta se devem ser excluídos permanentemente, como no Explorador de Arquivos, em vez de parar em “Ocorreu um erro desconhecido” (#1132)
+- As miniaturas na visualização de fotos não somem mais nem ficam em branco depois de rolar (#1638)
+- Depois de excluir vários itens, o item logo depois deles é selecionado, e não um mais abaixo na lista (#1587)
+- Um arquivo grande arrastado de um programa de arquivos compactados chega inteiro a outra unidade: o Arke espera o programa terminar de extrair em vez de mover o que já está lá (#1656)
+- Abrir uma janela no momento em que o Arke se atualiza em segundo plano não faz mais você esperar alguns segundos
+- Uma aba fixada na barra de abas agora mostra o nome inteiro enquanto houver espaço, com o alfinete logo ao lado, em vez de cortar nomes em uma largura fixa (#1513)
+- Abrir uma pasta a partir da Página Inicial, como a unidade C:, não seleciona mais a pasta do usuário dentro dela (#1506)
+- Clicar em Desfazer ou Fechar no aviso no canto inferior direito não clica mais também na barra de rolagem ou na lista embaixo
+- Uma linha muito longa na visualização de texto de um arquivo UTF-16 não é mais cortada no meio de um emoji, o que mostrava um caractere de substituição (#1573)
+- Um endereço web digitado ou colado na barra de endereço abre no navegador padrão, em vez de um erro sobre um item com esse nome. Endereços de um servidor WebDAV salvo ainda abrem no Arke; digite um novo com davs:// (#1627)
+- Ctrl+Enter com várias pastas selecionadas abre cada uma em uma nova aba, até oito de uma vez, em vez de apenas uma
+- Colar uma pasta dentro dela mesma ou em uma pasta dentro dela é recusado antes de mover ou copiar qualquer coisa, e o Arke explica o motivo
+- Depois de abrir um espaço de trabalho salvo, um Ctrl+Shift+T traz de volta todas as abas substituídas, por mais que fossem
+- Ctrl+Z e Ctrl+Y também desfazem e refazem operações de arquivo na Página Inicial, na página da Lixeira e na barra lateral
+- O menu de contexto não se fecha mais sozinho quando uma extensão de menu de um programa assume o foco por um instante (#1707)
+- Pastas na nuvem que contêm arquivos somente online agora mostram a marca de nuvem, como no Explorador de Arquivos, em vez da marca de verificação de uma pasta toda neste PC
+- Alt+Enter não abre mais uma janela de Propriedades para itens em um servidor SFTP ou WebDAV, que percorria pastas e baixava imagens por lá; o menu nunca ofereceu isso
+- Ctrl+N em uma pasta de um servidor SFTP ou WebDAV abre uma nova janela como o menu faz para uma pasta de servidor, sem tentar abrir essa pasta nela
+- Com dois painéis na mesma pasta de um servidor SFTP ou WebDAV, uma alteração feita em um painel agora aparece no outro também
+- No Linux, o ícone do Arke aparece no dock logo após instalá-lo com `install.sh` (#1704)
+- No Linux, um link simbólico para uma pasta é exibido, ordenado e aberto como uma pasta (#1703)
+- O atalho para buscar neste PC a partir de qualquer programa agora pode ser gravado com Alt e Shift mais uma tecla de pontuação, como Alt+Shift+. (#1688)
+- Um nome que começa com um hífen e é cortado em uma coluna estreita mantém o hífen, em vez de mostrar apenas as reticências (#1345)
 
 ## 0.13.0 (2026-12-13)
 

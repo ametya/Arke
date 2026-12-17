@@ -2,6 +2,41 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.1 (2026-12-17)
+
+### Correcciones
+
+- Con el panel de vista previa abierto, las flechas Arriba y Abajo en la Vista rápida sobre iconos se mueven por las filas visibles y no por la disposición más ancha sin el panel (#1483)
+- Si el instalador ARM64 se inicia en un PC x64, indica qué instalador descargar en su lugar en vez de decir que Windows no es compatible (#1507)
+- Cuando los nombres ya están ocupados, pulsar Reemplazar todos, Conservar ambos u Omitir todos mueve el foco del teclado a Continuar, para que Intro inicie la copia en vez de volver a elegir
+- Con un menú contextual abierto, Supr y Mayús+Supr ya no eliminan los archivos seleccionados, como en el Explorador de archivos; Eliminar del propio menú (D o su botón) sigue funcionando (#845)
+- Iniciar Arke en una unidad desde un script de PowerShell (`Start-Process arke '"D:\"'`) abre la unidad en lugar de una página de error
+- «Enviar a» siempre copia, como en el Explorador de archivos: los archivos enviados a un acceso directo a carpeta en la misma unidad o recurso compartido de red se movían allí
+- Desactivar «Ver» en los ajustes del menú contextual ahora también oculta «Ordenar por» en el menú contextual de la carpeta (#1372)
+- Un disco USB conectado mientras Arke está en ejecución recibe ahora miniaturas sin reiniciar Arke (#1380)
+- Al eliminar archivos demasiado grandes para la Papelera de reciclaje en unidades como Google Drive, ahora se pregunta si se deben eliminar permanentemente, como en el Explorador de archivos, en lugar de detenerse en «Se ha producido un error desconocido» (#1132)
+- Las miniaturas de la vista de fotos ya no desaparecen ni se quedan en blanco tras desplazarse (#1638)
+- Tras eliminar varios elementos, se selecciona el inmediatamente posterior a ellos y no uno más abajo en la lista (#1587)
+- Un archivo grande arrastrado desde un programa de archivos comprimidos llega completo a otra unidad: Arke espera a que el programa termine de extraerlo en lugar de mover lo que hay hasta ese momento (#1656)
+- Abrir una ventana justo mientras Arke se actualiza en segundo plano ya no le hace esperar unos segundos
+- Una pestaña anclada en la barra de pestañas ahora muestra su nombre completo mientras haya espacio, con el alfiler justo al lado, en lugar de cortar los nombres a un ancho fijo (#1513)
+- Al abrir una carpeta desde Inicio, como la unidad C:, ya no se selecciona la carpeta de usuario que contiene (#1506)
+- Hacer clic en Deshacer o Cerrar en el aviso de la esquina inferior derecha ya no hace clic también en la barra de desplazamiento ni en la lista que hay debajo
+- Una línea muy larga en la vista previa de texto de un archivo UTF-16 ya no se corta en medio de un emoji, lo que mostraba un carácter de reemplazo (#1573)
+- Una dirección web escrita o pegada en la barra de direcciones se abre en el navegador predeterminado, en lugar de un error sobre un elemento con ese nombre. Las direcciones de un servidor WebDAV guardado siguen abriéndose en Arke; escriba una nueva con davs:// (#1627)
+- Ctrl+Intro con varias carpetas seleccionadas abre cada una en una pestaña nueva, hasta ocho a la vez, en lugar de solo una
+- Pegar una carpeta dentro de sí misma o de una carpeta que contiene se rechaza antes de mover o copiar nada, y Arke explica por qué
+- Tras abrir un espacio de trabajo guardado, un Ctrl+Mayús+T recupera todas las pestañas que reemplazó, por muchas que fueran
+- Ctrl+Z y Ctrl+Y también deshacen y rehacen operaciones de archivos en Inicio, en la página de la Papelera de reciclaje y en la barra lateral
+- El menú contextual ya no se cierra solo cuando una extensión de menú de un programa toma el foco por un momento (#1707)
+- Las carpetas en la nube que contienen archivos solo en línea muestran ahora la marca de nube, como en el Explorador de archivos, en lugar de la marca de verificación de una carpeta que está toda en este PC
+- Alt+Intro ya no abre una ventana de Propiedades para elementos en un servidor SFTP o WebDAV, que recorría carpetas y descargaba imágenes allí; el menú nunca lo ofrecía
+- Ctrl+N en una carpeta de un servidor SFTP o WebDAV abre una ventana nueva como hace el menú para una carpeta de servidor, sin intentar abrir esa carpeta en ella
+- Con dos paneles en la misma carpeta de un servidor SFTP o WebDAV, un cambio hecho en un panel ahora se muestra también en el otro
+- En Linux, el icono de Arke aparece en el dock justo después de instalarlo con `install.sh` (#1704)
+- En Linux, un enlace simbólico a una carpeta se muestra, ordena y abre como una carpeta (#1703)
+- El atajo para buscar en este PC desde cualquier programa ahora se puede grabar con Alt y Mayús más una tecla de puntuación, como Alt+Mayús+. (#1688)
+- Un nombre que empieza por un guion y se acorta en una columna estrecha conserva el guion, en lugar de mostrar solo los puntos suspensivos (#1345)
 
 ## 0.13.0 (2026-12-13)
 
