@@ -119,6 +119,9 @@ pub(crate) struct Job {
     answers: crate::explorer::Answers,
     /// Was waiting in the queue at the last poll; the clock restarts when it starts for real.
     was_queued: bool,
+    /// Where the time left is counted from: when it started, or when its work started over
+    /// ([`OpProgress::restart`]). `started` keeps the time it took in all.
+    pace_from: Instant,
     /// Recent (time, items done, bytes done) samples for speed
     samples: VecDeque<(Instant, u64, u64)>,
 }
@@ -264,7 +267,7 @@ impl Job {
 
     /// Estimated time left.
     pub(crate) fn remaining(&self) -> Option<Duration> {
-        remaining(f64::from(self.fraction()?), self.started.elapsed())
+        remaining(f64::from(self.fraction()?), self.pace_from.elapsed())
     }
 
     /// Title: what is done to what, as one string (the list draws it from [`Self::title_parts`]).
@@ -566,6 +569,7 @@ impl OpCenter {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         });
         // Notify views watching this global that a job was added.
@@ -726,6 +730,7 @@ impl OpCenter {
             job.progress = Arc::clone(&progress);
             job.state = JobState::Running;
             job.started = Instant::now();
+            job.pace_from = job.started;
             job.samples.clear();
             job.was_queued = false;
             Some((op, progress, job.answers.clone()))
@@ -865,6 +870,13 @@ impl OpCenter {
             let was_queued = std::mem::replace(&mut job.was_queued, queued);
             if queued || was_queued {
                 job.started = now;
+                job.pace_from = now;
+                job.samples.clear();
+                continue;
+            }
+            // Its work starts over (#678): what came before counts for neither speed nor time left.
+            if job.progress.restart.swap(false, Ordering::Relaxed) {
+                job.pace_from = now;
                 job.samples.clear();
                 continue;
             }
@@ -1012,6 +1024,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         assert_eq!(job.detail(), t!("ops.state_preparing"));
@@ -1038,6 +1051,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         progress.work_in_bytes.store(true, Ordering::Relaxed);
@@ -1124,6 +1138,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         let mut center = OpCenter::default();
@@ -1158,6 +1173,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         });
         assert!(center.jobs[0].queued());
@@ -1173,6 +1189,54 @@ mod tests {
         );
         center.tick();
         assert_eq!(center.jobs[0].samples.len(), 1, "now measured");
+    }
+
+    /// #678: once the work starts over (a paste copying what a virtual machine brought over),
+    /// the time left counts from then, while the time it took in all still counts from the start.
+    #[test]
+    fn the_time_left_counts_from_where_the_work_started_over() {
+        let mut center = OpCenter::default();
+        let progress = Arc::new(OpProgress::default());
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        center.jobs.push(Job {
+            id: 1,
+            verb: "op.paste",
+            subject: None,
+            progress: Arc::clone(&progress),
+            started: long_ago,
+            state: JobState::Running,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            pace_from: long_ago,
+            samples: VecDeque::new(),
+        });
+        progress.work_total.store(100, Ordering::Relaxed);
+        progress.work_done.store(50, Ordering::Relaxed);
+        center.tick();
+        let before = center.jobs[0].remaining().unwrap();
+        assert!(
+            before >= Duration::from_secs(50),
+            "half in a minute: {before:?}"
+        );
+        progress.restart.store(true, Ordering::Relaxed);
+        center.tick();
+        assert!(!progress.restart.load(Ordering::Relaxed), "taken back");
+        // Counted from now: too soon to tell, as at any job's start.
+        assert_eq!(center.jobs[0].remaining(), None);
+        assert!(center.jobs[0].pace_from > long_ago);
+        assert_eq!(
+            center.jobs[0].started, long_ago,
+            "the time it took counts it all"
+        );
+        assert!(
+            center.jobs[0].samples.is_empty(),
+            "the speed starts over too"
+        );
     }
 
     /// A job waiting behind others says where it stands in the line.
@@ -1194,6 +1258,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         assert_eq!(job.detail(), t!("ops.state_queued"), "no count yet");
@@ -1228,6 +1293,7 @@ mod tests {
                 failures: None,
                 answers: Vec::new(),
                 was_queued: false,
+                pace_from: Instant::now(),
                 samples: VecDeque::new(),
             });
         }

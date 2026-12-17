@@ -542,7 +542,7 @@ impl Workspace {
     pub(super) fn render_tab_strip(
         &self,
         in_title: bool,
-        _window: &Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // The active tab's highlight travels to the new one when it changes (#605).

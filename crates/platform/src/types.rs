@@ -743,6 +743,73 @@ pub struct OpProgress {
     pub approved: std::sync::atomic::AtomicBool,
     /// Run as administrator: the user said no at the system's permission prompt, so nothing ran.
     pub refused: std::sync::atomic::AtomicBool,
+    /// The work starts over from here (a paste copying what a virtual machine's tools brought
+    /// over, #678): the time it took so far counts for neither the speed nor the time left. Taken
+    /// back by whoever shows the progress.
+    pub restart: std::sync::atomic::AtomicBool,
+    /// Paused from its card: the operation starts no new work until resumed (see [`Pause`]).
+    pub pause: Pause,
+}
+
+impl OpProgress {
+    /// Waits here while the operation is paused, until it is resumed or cancelled. Called where
+    /// the operation already looks at `cancel` (before each item, between the chunks of a big
+    /// file), and costs one atomic load when it isn't paused. Background thread.
+    pub fn wait_if_paused(&self) {
+        self.pause.wait(&self.cancel);
+    }
+
+    /// Cancels the operation: it stops before its next item, and a paused one wakes up to stop.
+    pub fn request_cancel(&self) {
+        use std::sync::atomic::Ordering;
+        self.cancel.store(true, Ordering::Relaxed);
+        self.pause.set(false);
+    }
+}
+
+/// Pause and resume of a running operation (from its card in the operation center or its toast).
+/// The operation's threads wait in [`Self::wait`] where they look at its cancel, so a paused one
+/// starts no new item and, inside a big file, no new chunk; what it has open stays open. No thread
+/// polls: they sleep until [`Self::set`] resumes them or the operation is cancelled
+/// ([`OpProgress::request_cancel`]).
+#[derive(Default)]
+pub struct Pause {
+    /// Paused, read without the lock on every look ([`Self::wait`] while running).
+    fast: std::sync::atomic::AtomicBool,
+    /// Paused, under the lock the waiting threads sleep on.
+    on: parking_lot::Mutex<bool>,
+    resumed: parking_lot::Condvar,
+}
+
+impl Pause {
+    /// Whether the operation is paused.
+    pub fn is_on(&self) -> bool {
+        self.fast.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Pauses (`true`) or resumes the operation; resuming wakes its waiting threads.
+    pub fn set(&self, paused: bool) {
+        let mut on = self.on.lock();
+        self.fast
+            .store(paused, std::sync::atomic::Ordering::Release);
+        *on = paused;
+        drop(on);
+        if !paused {
+            self.resumed.notify_all();
+        }
+    }
+
+    /// Blocks the calling thread while paused, until resumed or `cancel` is set (a cancel resumes
+    /// it too, see [`OpProgress::request_cancel`]). Returns at once when not paused.
+    pub fn wait(&self, cancel: &std::sync::atomic::AtomicBool) {
+        if !self.is_on() {
+            return;
+        }
+        let mut on = self.on.lock();
+        while *on && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            self.resumed.wait(&mut on);
+        }
+    }
 }
 
 /// Parameters for connecting to a share, collected by Arke's dialog.

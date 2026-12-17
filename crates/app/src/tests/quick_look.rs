@@ -383,6 +383,9 @@ fn up_and_down_in_quick_look_keep_the_columns_the_pane_leaves(cx: &mut TestAppCo
         v.display.preview_pane = true;
         cx.notify();
     });
+    // The grid's column count is read from the list laid out last: draw again after the pane
+    // takes its room, so `cols` is the count beside the pane (#1483).
+    cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let (shown, cols) = view.update(cx, |v, _| (v.preview_shown(), v.measured.grid_cols));
     assert!(shown, "the pane fits");

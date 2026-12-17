@@ -994,7 +994,7 @@ impl Explorer {
     /// The side preview (pane or the column view's last column) is on and fits at this width.
     /// One switch (the Preview button's setting) controls both: in column view the preview
     /// column is the pane, and off leaves just the parent and current folder columns.
-    pub(super) fn preview_shown(&self) -> bool {
+    pub(crate) fn preview_shown(&self) -> bool {
         self.display.preview_pane && self.measured.fit.preview
     }
 
