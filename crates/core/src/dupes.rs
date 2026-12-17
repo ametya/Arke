@@ -484,6 +484,7 @@ mod tests {
 
     /// Tiny files are real duplicates: only empty ones are noise.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn tiny_equal_files_are_reported_by_default() {
         let fs = fixture();
         fs.insert_dir(r"C:\a", vec![file("one.txt", 10), file("two.txt", 10)]);
