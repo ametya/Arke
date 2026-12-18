@@ -199,7 +199,7 @@ SHA-256 체크섬과 VirusTotal 검사 결과가 함께 제공되고,
 **설정 › 정보 및 업데이트 › 문제 보고**는 사용 중인 버전, 주요 설정, 최신 로그 줄을 채운 issue를
 만들며, 계정, 컴퓨터, 서버, 파일 이름은 제거됩니다. Arke가 시작되지 않으면 로그는
 `%LOCALAPPDATA%\Arke\arke.log`에 있습니다. 아이디어와 표현 수정도
-[issue](https://github.com/Koimsurai/Arke/issues)로 환영합니다.
+[issue](https://github.com/ametya/Arke/issues)로 환영합니다.
 
 ## 소스에서 빌드
 

@@ -208,7 +208,7 @@ place](docs/what-arke-wont-do.md) (en anglais).
 versions, les principaux paramètres et les dernières lignes du journal, sans vos noms de compte,
 d'ordinateur, de serveur et de fichiers. Si Arke ne démarre pas, le journal se trouve dans
 `%LOCALAPPDATA%\Arke\arke.log`. Les idées et les corrections de formulation sont aussi les bienvenues
-sous forme de [tickets](https://github.com/Koimsurai/Arke/issues).
+sous forme de [tickets](https://github.com/ametya/Arke/issues).
 
 ## Compiler depuis les sources
 

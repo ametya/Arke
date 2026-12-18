@@ -177,7 +177,7 @@ SmartScreen 可能會要你確認。
 ## 意見回饋
 
 **設定 › 關於與更新 › 回報問題** 會填好版本、主要設定和最近的記錄，帳戶、電腦、伺服器和檔案名稱都會先遮掉。如果 Arke 打不開，記錄檔在 `%LOCALAPPDATA%\Arke\arke.log`。想法和翻譯用詞的指正也歡迎開
-[issue](https://github.com/Koimsurai/Arke/issues)。
+[issue](https://github.com/ametya/Arke/issues)。
 
 ## 從原始碼建置
 

@@ -205,7 +205,7 @@ können](docs/what-arke-wont-do.md) (auf Englisch).
 wichtigsten Einstellungen und den letzten Protokollzeilen aus, wobei Ihr Konto sowie Computer-,
 Server- und Dateinamen entfernt werden. Wenn Arke nicht startet, liegt das Protokoll unter
 `%LOCALAPPDATA%\Arke\arke.log`. Ideen und Korrekturen am Wortlaut sind ebenfalls als
-[Issues](https://github.com/Koimsurai/Arke/issues) willkommen.
+[Issues](https://github.com/ametya/Arke/issues) willkommen.
 
 ## Aus dem Quellcode bauen
 

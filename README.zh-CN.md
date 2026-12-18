@@ -168,7 +168,7 @@ exe 没有代码签名，新的未签名 exe 在 SmartScreen 那里没有信誉�
 
 ## 反馈
 
-**设置 › 关于与更新 › 反馈问题** 会填好版本信息、主要设置和最近的日志，账户、计算机、服务器和文件名都会先去掉。如果 Arke 打不开，日志文件在 `%LOCALAPPDATA%\Arke\arke.log`。想法和翻译用词的指正也欢迎提交 [issue](https://github.com/Koimsurai/Arke/issues)。
+**设置 › 关于与更新 › 反馈问题** 会填好版本信息、主要设置和最近的日志，账户、计算机、服务器和文件名都会先去掉。如果 Arke 打不开，日志文件在 `%LOCALAPPDATA%\Arke\arke.log`。想法和翻译用词的指正也欢迎提交 [issue](https://github.com/ametya/Arke/issues)。
 
 ## 从源代码编译
 

@@ -12,7 +12,7 @@ One program, several wrappers. Each Linux release has, per architecture (`x86_64
 Every release, Linux or not, has `install.sh` itself, so Arke installs with
 
 ```sh
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ametya/Arke/releases/latest/download/install.sh | sh
 ```
 
 `install.sh` installs the newest stable release that has Linux files, or the newest RC while none
@@ -22,19 +22,11 @@ again updates or repairs the install; `sh install.sh --uninstall` removes it.
 `ARKE_VERSION=<version>` picks a release, `ARKE_BUNDLE_PATH=<tarball>` installs a file you already
 have.
 
-With `--package` it installs for the whole system through the package manager instead, which
-then keeps Arke up to date:
-
-```sh
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh -s -- --package
-```
-
-It finds apt, zypper, dnf or pacman, adds Arke's signed repository for it (see [Updates](#updates))
-with sudo, and installs the package `arke`. The repository's key is trusted only if its file's
-SHA-256 is the one `install.sh` names (no gpg needed; pacman's `--lsign-key` takes the
-fingerprint as well). The channel is stable once that has Arke for Linux, else rc;
-`ARKE_CHANNEL=stable|rc` picks one, and a channel with no Arke yet stops it before anything on
-the system changes.
+Arke+ doesn't run a package repository yet, so `install.sh --package` isn't available. The
+release page also has `.deb`, `.rpm` and `.pkg.tar.zst` files: install the one for your system
+with your package manager (`apt install ./arke-….deb`, `dnf install ./arke-….rpm`,
+`zypper install ./arke-….rpm`, `pacman -U ./arke-….pkg.tar.zst`). A package installed that way is
+updated by installing a newer release's file; `ARKE_CHANNEL` has no effect in this fork.
 
 ## Preview
 
@@ -64,9 +56,9 @@ it). To end the preview, set `LINUX_STABLE` to `true` before tagging the stable 
   (release.yml's `smoke-linux` job: Debian 12, Ubuntu 22.04 and 24.04, Fedora, AlmaLinux 9,
   Arch, openSUSE Tumbleweed).
 
-The AUR package's recipe and the Nix flake are in
-[Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages) with the repositories, as
-they are made from a release after it is out.
+Upstream Arke's AUR package recipe and Nix flake are in
+[Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages); this fork doesn't publish
+there.
 
 The menu entry comes from the program (`arke --desktop-entry`), in all of Arke's languages, so
 `bundle.sh` runs the program it packages: build each architecture on its own kind of machine.
@@ -113,29 +105,24 @@ time with `ARKE_PACKAGED_BY=deb|rpm|archlinux|apt|dnf|zypper|pacman|aur|nix`. A 
 store (`/nix/store/...`) is always left to Nix, which keeps it read-only: a Nix package needs
 neither.
 
-The package manager sees new versions through Arke's signed package repositories
-([Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages)): APT, RPM (dnf and
-zypper) and pacman, a `stable` and an `rc` channel each. Within three hours of a release that
-has Linux packages, that repository's workflow downloads them, checks their SHA-256, signs and
-indexes them, and publishes them on GitHub Pages; its README has what users add. The signing
-key lives only in that repository's secrets (and the maintainer's offline backup), never in
-Arke's. A package installed from a release with no repository set up gets a line in Settings ›
-Updates saying how to add one.
-
-The same workflow keeps the official Nix flake (`nix profile install
-github:Koimsurai/arke-packages`) on each channel's newest release, after building it. Once
-Arke has an AUR account it also publishes each stable release there as `arke-bin` (its
-`packaged-by` says `aur`); until then nothing on the AUR is Arke's.
+Upstream Arke's package manager repositories
+([Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages)) aren't used by this fork:
+no package repository publishes Arke+ packages, and the fork publishes no Nix flake or AUR
+recipe. The tarball install updates itself from the fork's GitHub releases; a package installed
+from a release's `.deb`, `.rpm` or `.pkg.tar.zst` is updated by installing the next release
+file.
 
 ## Official channels
 
-Arke is only published, by its maintainer, through: the GitHub releases and their `install.sh`;
-the package repositories and the flake from Koimsurai/arke-packages; Scoop's
-Koimsurai bucket and winget (`Koimsurai.Arke`). Anyone may package Arke elsewhere (it is
-AGPL-3.0); such packages are their packagers'. A report about one is checked against an official
-build first: Settings › About › Report a problem says where Arke was installed from.
+Arke+ is only published, by this fork, through the
+[ametya/Arke releases](https://github.com/ametya/Arke/releases) and their `install.sh`. Upstream
+Arke is published through its GitHub releases and `install.sh`, the package repositories and
+flake from Koimsurai/arke-packages, Scoop's Koimsurai bucket and winget (`Koimsurai.Arke`). Anyone
+may package Arke elsewhere (it is AGPL-3.0); such packages are their packagers'. A report about
+one is checked against an official build first: Settings › About › Report a problem says where
+Arke was installed from.
 
-## Still to do (maintainer)
+## Still to do (upstream maintainer)
 
 - **AUR**: an AUR account for `arke-bin` (new accounts are paused for now), then its SSH key as
   arke-packages' `AUR_SSH_KEY` secret; until then that job skips.

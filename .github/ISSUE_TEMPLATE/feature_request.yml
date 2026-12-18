@@ -7,7 +7,7 @@ body:
       value: |
         **One request per issue.** Got several ideas? Open an issue for each, so each one can be discussed, planned and closed on its own.
 
-        **Interface or design idea?** Please read [About UI and design suggestions](https://github.com/Koimsurai/Arke/discussions/620) first.
+        **Interface or design idea?** Describe what you'd use it for and how it should look beside the existing controls.
   - type: textarea
     id: problem
     attributes:
@@ -39,6 +39,6 @@ body:
       options:
         - label: I searched the existing issues and this one isn't there yet.
           required: true
-        - label: I read [What Arke won't do](https://github.com/Koimsurai/Arke#what-arke-wont-do).
+        - label: I read [What Arke won't do](https://github.com/ametya/Arke#what-arke-wont-do).
           required: true
         - label: If it was already suggested, I added my situation there instead of opening a new issue.

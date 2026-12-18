@@ -36,6 +36,9 @@ fork.
 
 ## Not done, or deliberately limited
 
+- **Linux package repository.** The fork publishes Linux tarballs and packages as release files,
+  but no APT/RPM/pacman repository, so `install.sh --package` is unavailable; packages installed
+  from release files are updated by installing the next release's file.
 - **Authenticode signing and SmartScreen.** The release workflow now signs and verifies Windows
   executables when the fork's trusted PFX and password secrets are configured. No trusted
   certificate is configured yet, so current executables remain unsigned. SmartScreen warnings can

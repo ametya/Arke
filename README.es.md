@@ -204,7 +204,7 @@ lugar](docs/what-arke-wont-do.md) (en inglés).
 sus versiones, los ajustes principales y las últimas líneas del registro, sin los nombres de su
 cuenta, equipo, servidor ni archivos. Si Arke no inicia, el registro está en
 `%LOCALAPPDATA%\Arke\arke.log`. Las ideas y las correcciones de redacción también son bienvenidas
-como [incidencias](https://github.com/Koimsurai/Arke/issues).
+como [incidencias](https://github.com/ametya/Arke/issues).
 
 ## Compilar desde el código fuente
 

@@ -203,7 +203,7 @@ lugar](docs/what-arke-wont-do.md) (em inglês).
 **Configurações › Sobre e atualizações › Relatar um problema** preenche uma issue com as suas
 versões, as principais configurações e as últimas linhas do log, sem os nomes de conta, computador,
 servidor e arquivos. Se o Arke não iniciar, o log está em `%LOCALAPPDATA%\Arke\arke.log`. Ideias e
-correções de texto também são bem-vindas como [issues](https://github.com/Koimsurai/Arke/issues).
+correções de texto também são bem-vindas como [issues](https://github.com/ametya/Arke/issues).
 
 ## Compilar a partir do código-fonte
 

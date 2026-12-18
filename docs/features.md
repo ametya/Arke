@@ -4,7 +4,7 @@ What Arke does, in more detail than the [README](../README.md). What changed whe
 [changelog](../CHANGELOG.md), every shortcut in the [keyboard guide](keyboard.md).
 
 *Experimental* features are covered by automated tests and local test servers but not yet widely
-used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
+used. Feedback in [issues](https://github.com/ametya/Arke/issues) is welcome.
 
 This fork adds color tags and tag smart folders, duplicate search, Size-column bars and a treemap
 window, saved searches with a folder scope and custom names, Lua/Wasm plugins with read-only panels,
@@ -152,5 +152,5 @@ who use a screen reader every day is very welcome, other screen readers included
 What works, from the keyboard and with a screen reader: the file list, the sidebar, tabs, the path
 bar, the toolbar, search, Settings, menus and the Properties window. F6 and Shift+F6 move between the
 areas. Some dialogs haven't been checked yet. If something can't be reached or isn't announced, please
-[open an issue](https://github.com/Koimsurai/Arke/issues) and mention your screen reader and its
+[open an issue](https://github.com/ametya/Arke/issues) and mention your screen reader and its
 version.

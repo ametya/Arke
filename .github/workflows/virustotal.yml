@@ -1,7 +1,8 @@
 # Uploads a release's exes to VirusTotal and adds the scan links to its notes. Runs once the
 # release workflow has published, or by hand for an existing tag. The API key lives in the
-# VirusTotal environment, so only jobs that ask for that environment can read it. (Not called
-# from release.yml with `uses:`: a called workflow got an empty key from the environment.)
+# VirusTotal environment, so only jobs that ask for that environment can read it; without the
+# key the scan is skipped and the job succeeds. (Not called from release.yml with `uses:`: a
+# called workflow got an empty key from the environment.)
 name: virustotal
 
 on:
@@ -32,7 +33,19 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
     steps:
+      - name: check for the VirusTotal key
+        id: key
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then
+            echo "::notice::VT_API_KEY is not set in the VirusTotal environment; skipping the scan."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: download the exes
+        if: steps.key.outputs.present == 'true'
         run: |
           gh release download "$TAG" --pattern '*.exe' --dir dist
           # A stable release also has these files under names without the version (the README's
@@ -42,6 +55,7 @@ jobs:
       # Files under 32 MB go to /files; larger ones (the x64 exe) need a one-time upload URL.
       # Links point at the file's SHA-256 page, which shows the result once the engines finish.
       - name: upload to VirusTotal
+        if: steps.key.outputs.present == 'true'
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
@@ -74,6 +88,7 @@ jobs:
       # Then which file to download. Both go after the changes: Arke shows the notes in its update
       # notice and stops reading at the VirusTotal line, so neither shows up in the app.
       - name: add the links and the download guide to the release notes
+        if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
           gh release view "$TAG" --json body --jq .body > notes.md

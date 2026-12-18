@@ -3,7 +3,7 @@
 Please don't report security problems in public issues.
 
 Report them privately through GitHub instead: on the
-[Security tab](https://github.com/Koimsurai/Arke/security) choose **Report a vulnerability**.
+[Security tab](https://github.com/ametya/Arke/security) choose **Report a vulnerability**.
 Include the Arke version (Settings › About), your Windows version and the steps to reproduce.
 You'll get an answer within a few days, and a fix in a release as soon as possible.
 
@@ -11,15 +11,16 @@ Only the latest release is supported.
 
 ## Official downloads
 
-Arke is published only on [GitHub Releases](https://github.com/Koimsurai/Arke/releases) and
-through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on
+Arke+ is published only on [ametya/Arke Releases](https://github.com/ametya/Arke/releases).
+Upstream Arke is published on [its GitHub Releases](https://github.com/Koimsurai/Arke/releases)
+and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on
 [SourceForge](https://sourceforge.net/projects/arke/). Other sites and repositories that offer
-Arke aren't run by the author, and their packages don't match the official releases. The ones at
-`arke-explorer.com` and `github.com/arke-file-explorer`
+Arke aren't run by either project, and their packages don't match the official releases. The ones
+at `arke-explorer.com` and `github.com/arke-file-explorer`
 [contain malware](https://github.com/Koimsurai/Arke/issues/1034). Check a download against the SHA-256 on its release page, and don't run a
 copy that asks for administrator rights the first time it starts: official Arke never does.
 If you find a site like this, please report it on the
-[Security tab](https://github.com/Koimsurai/Arke/security).
+[Security tab](https://github.com/ametya/Arke/security).
 
 ## What Arke does that matters for security
 
