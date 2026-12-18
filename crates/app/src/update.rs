@@ -993,8 +993,9 @@ pub(crate) fn package_manager() -> Option<PackageManager> {
     })
 }
 
-/// Arke's own package repositories (github.com/Koimsurai/arke-packages): how to add them.
-pub(crate) const REPOSITORY_URL: &str = "https://github.com/Koimsurai/arke-packages#readme";
+/// Arke+'s releases page: Arke+ has no package repository yet, so a package installed from a
+/// release file updates by installing a newer one.
+pub(crate) const REPOSITORY_URL: &str = "https://github.com/ametya/Arke/releases/latest";
 
 /// Whether this Arke is one of its releases' own packages, installed with no Arke package
 /// repository set up: its package manager then never sees a new version. A distribution's own

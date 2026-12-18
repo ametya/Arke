@@ -53,8 +53,8 @@ browser engine would add a lot of size, memory and attack surface to every Arke 
 ## A setting for every preference
 
 Settings are added when people's habits clearly split and there's no other way, not to turn every
-detail into an option. How I weigh interface and design suggestions is in
-[About UI and design suggestions](https://github.com/Koimsurai/Arke/discussions/620).
+detail into an option. Interface and design suggestions are welcome as
+[issues](https://github.com/ametya/Arke/issues).
 
 ## Anything that makes Arke slower
 

@@ -102,6 +102,9 @@ manager; the detailed, honest status of this fork is in
   sync state appears only when its client registers a Windows Cloud Files root.
 - **Code signing:** the Authenticode infrastructure is integrated, but no trusted certificate is
   configured yet, so current Windows binaries are unsigned and SmartScreen may warn on first launch.
+- **Linux packages:** releases include `.deb`, `.rpm` and `.pkg.tar.zst` files, but Arke+ has no
+  package repository yet, so `install.sh --package` isn't available and packages update by
+  installing a newer release file.
 
 ## Why Arke+
 

@@ -87,10 +87,10 @@ fn body(
 ) -> AnyElement {
     // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
     if let Some(manager) = update::package_manager() {
-        // Installed from a release's package with no repository to update it from: say how to
-        // add one, or the command above finds nothing new.
-        let repository = update::repository_missing().then(|| {
-            div()
+        // A package installed from a release file has no Arke+ repository to update it from:
+        // point at the releases page instead of the package manager, which finds nothing new.
+        if update::repository_missing() {
+            return div()
                 .flex()
                 .flex_col()
                 .items_start()
@@ -107,7 +107,8 @@ fn body(
                     false,
                     |_, _, cx| open_url(update::REPOSITORY_URL, cx),
                 ))
-        });
+                .into_any_element();
+        }
         return div()
             .flex()
             .flex_col()
@@ -123,7 +124,6 @@ fn body(
                 .into_owned(),
                 None,
             ))
-            .children(repository)
             .into_any_element();
     }
     let no_source = !source;
