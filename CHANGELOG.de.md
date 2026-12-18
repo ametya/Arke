@@ -2,6 +2,14 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.2 (2026-12-18)
+
+### Korrekturen
+
+- „Problem melden“ öffnet jetzt Arke+s eigene GitHub-Issues; auch Feedback-Links, Paket-Metadaten und die Administratorabfrage verweisen auf diesen Fork.
+- Linux: Das Installationsskript lädt jetzt Arke+-Releases herunter und erklärt, dass `--package` nicht verfügbar ist, weil Arke+ noch keine Paketquelle hat.
+- Linux: Unter Einstellungen › Updates erklärt ein aus einer Release-Datei installiertes Paket jetzt, dass Arke+ noch keine Paketquelle hat, und verlinkt auf die Release-Seite.
+
 ## 0.13.1 (2026-12-17)
 
 ### Korrekturen

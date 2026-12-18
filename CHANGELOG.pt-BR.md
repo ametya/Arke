@@ -2,6 +2,14 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.13.2 (2026-12-18)
+
+### Correções
+
+- “Relatar um problema” agora abre as issues do Arke+ no GitHub, e os links de feedback, os metadados dos pacotes e o aviso de administrador apontam para este fork.
+- Linux: o instalador baixa as versões do Arke+ e explica que `--package` não está disponível porque o Arke+ ainda não tem repositório de pacotes.
+- Linux: em Configurações › Atualizações, um pacote instalado de um arquivo de versão agora explica que o Arke+ ainda não tem repositório de pacotes e aponta para a página de versões.
+
 ## 0.13.1 (2026-12-17)
 
 ### Correções
