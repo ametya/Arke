@@ -1,6 +1,9 @@
 //! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons,
 //! the buttons of the Tabs heading, and a tab dropped past the last.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
@@ -8,7 +11,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::{Sidebar, here_layer, here_look};
+use super::{Sidebar, TabRow, here_layer, here_look};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
@@ -114,17 +117,61 @@ impl Sidebar {
             .tooltip_below(tip)
     }
 
+    /// The folder's own icon of each side of `tab` (#1176), as its favorite has it (#274): asked
+    /// of the same cache each frame the tab is drawn, which reads it in the background. `None`
+    /// under a page, off the local disks, or until it is in.
+    pub(in crate::workspace) fn tab_icons(
+        &self,
+        tab: &TabRow,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let asked: Vec<Option<&Path>> = tab.folders.iter().map(Option::as_deref).collect();
+        if asked.iter().all(Option::is_none) {
+            return vec![None; asked.len()];
+        }
+        let owner = cx.entity_id();
+        let paths = asked.iter().flatten().copied();
+        let mut found = self
+            .folder_icons(owner, paths, theme::icon(), cx)
+            .into_iter();
+        asked
+            .iter()
+            .map(|folder| folder.and_then(|_| found.next().flatten()))
+            .collect()
+    }
+
+    /// What side `pane` of `tab` is drawn with: its folder's own icon (`custom`), else the icon
+    /// of a folder.
+    pub(in crate::workspace) fn tab_icon(
+        _tab: &TabRow,
+        _pane: usize,
+        custom: Option<Arc<gpui::RenderImage>>,
+    ) -> AnyElement {
+        match custom {
+            Some(image) => gpui::img(image)
+                .size(theme::icon())
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None => kind_icon(FileKind::Folder, theme::icon()),
+        }
+    }
+
     /// Dual-pane tab: one row split in half, the active half tinted; clicking a half focuses that pane.
     fn tab_halves(
         &self,
         ix: usize,
         active_pane: Option<usize>,
-        titles: Vec<SharedString>,
+        tab: &TabRow,
+        cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        titles
-            .into_iter()
+        let mut icons = self.tab_icons(tab, cx).into_iter();
+        tab.titles
+            .iter()
+            .cloned()
             .enumerate()
             .map(|(pane, title)| {
+                let icon = Self::tab_icon(tab, pane, icons.next().flatten());
                 div()
                     .id(("tab-half", ix * 2 + pane))
                     .flex_1()
@@ -136,7 +183,7 @@ impl Sidebar {
                     .gap(theme::s_6())
                     .rounded(theme::r_4())
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
-                    .child(kind_icon(FileKind::Folder, theme::icon()))
+                    .child(icon)
                     .child(div().min_w_0().truncate().child(title))
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
@@ -332,7 +379,7 @@ impl Sidebar {
             },
         );
         let row = if split {
-            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), titles))
+            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab, cx))
         } else {
             let title = titles.into_iter().next().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon.
@@ -343,7 +390,10 @@ impl Sidebar {
                     .flex_none()
                     .text_color(theme::text_muted())
                     .into_any_element(),
-                None => kind_icon(FileKind::Folder, theme::icon()),
+                None => {
+                    let custom = self.tab_icons(tab, cx).into_iter().next().flatten();
+                    Self::tab_icon(tab, 0, custom)
+                }
             };
             // A pinned tab being renamed: the title is the box it is typed in.
             let title = match self.tab_rename_input(tab.id) {

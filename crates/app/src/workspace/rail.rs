@@ -604,7 +604,7 @@ impl Sidebar {
             Vec::new()
         } else {
             (0..self.props.tabs.rows.len())
-                .map(|ix| self.rail_tab(ix))
+                .map(|ix| self.rail_tab(ix, cx))
                 .collect()
         };
         let menu = vec![(
@@ -1144,7 +1144,7 @@ impl Sidebar {
     }
 
     /// One vertical tab in the rail: its folder or page icon, its name on hover.
-    fn rail_tab(&self, ix: usize) -> AnyElement {
+    fn rail_tab(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let tabs = &self.props.tabs;
         let Some(tab) = tabs.rows.get(ix) else {
             return div().into_any_element();
@@ -1153,7 +1153,11 @@ impl Sidebar {
         let title = tab.titles.get(tab.active_pane).cloned().unwrap_or_default();
         let icon_el = match tab.page {
             Some(page_icon) => icon(page_icon, active),
-            None => kind_icon(FileKind::Folder, theme::icon()),
+            None => {
+                // The folder's own icon, as on the tab (#1176).
+                let custom = self.tab_icons(tab, cx).get(tab.active_pane).cloned().flatten();
+                Self::tab_icon(tab, tab.active_pane, custom)
+            }
         };
         rail_button(("rail-tab", ix), icon_el, &title, active)
             .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {

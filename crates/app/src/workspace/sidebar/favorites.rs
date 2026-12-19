@@ -619,24 +619,41 @@ impl Sidebar {
         size: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        self.folder_icons(
+            self.workspace.entity_id(),
+            favorites.iter().map(|(path, ..)| path.as_path()),
+            size,
+            cx,
+        )
+    }
+
+    /// [`Self::favorite_icons`] asked for by `owner`: what it asks for in a frame replaces only
+    /// what it asked for before, so the tabs (#1176) and the favorites keep each other's icons.
+    pub(in crate::workspace) fn folder_icons<'a>(
+        &self,
+        owner: gpui::EntityId,
+        paths: impl IntoIterator<Item = &'a Path>,
+        size: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let paths: Vec<&Path> = paths.into_iter().collect();
         let Some(view) = self.props.view.clone() else {
-            return vec![None; favorites.len()];
+            return vec![None; paths.len()];
         };
         let media = view.read(cx).media.clone();
         let px = self.favorite_icon_px(size);
         let keys: Vec<Option<crate::media::MediaKey>> = media.update(cx, |m, _| {
-            favorites
+            paths
                 .iter()
-                .map(|(path, ..)| {
+                .map(|path| {
                     // Drive roots have no desktop.ini of their own to show.
                     (path.parent().is_some() && m.media_allowed(path))
-                        .then(|| crate::media::MediaKey::favorite_icon(path.clone(), px))
+                        .then(|| crate::media::MediaKey::favorite_icon(path.to_path_buf(), px))
                 })
                 .collect()
         });
-        let workspace = self.workspace.entity_id();
         let wanted: Vec<crate::media::MediaKey> = keys.iter().flatten().cloned().collect();
-        media.update(cx, |m, cx| m.want(workspace, wanted, cx));
+        media.update(cx, |m, cx| m.want(owner, wanted, cx));
         let store = media.read(cx);
         keys.iter()
             .map(|key| key.as_ref().and_then(|key| store.get(key)))

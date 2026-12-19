@@ -269,6 +269,8 @@ pub(super) struct TabRow {
     pub(super) id: u64,
     /// Each pane's title: the page's name over it (Home, Settings...) or its folder's.
     pub(super) titles: Vec<SharedString>,
+    /// Each pane's folder, whose own icon the tab shows (#1176); `None` under a page.
+    pub(super) folders: Vec<Option<PathBuf>>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
@@ -924,6 +926,15 @@ impl Workspace {
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
                 titles,
+                folders: tab
+                    .panes
+                    .iter()
+                    .zip(&pages)
+                    .map(|(p, page)| {
+                        let folder = p.view.read(cx).display_path();
+                        folder.filter(|_| page.is_none()).map(Path::to_path_buf)
+                    })
+                    .collect(),
                 pinned: tab.pinned,
                 active_pane: tab.active_pane,
                 flash: self.tab_flash(ix),
@@ -1123,6 +1134,7 @@ mod tab_row_tests {
                 .iter()
                 .map(|t| SharedString::from((*t).to_owned()))
                 .collect(),
+            folders: Vec::new(),
             page: None,
             pinned,
             active_pane: 0,
