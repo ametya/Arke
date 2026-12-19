@@ -112,6 +112,9 @@ done.
   `\\server` lists its shares. SFTP and WebDAV locations (experimental; plain http only after you
   allow it for that location). Mapped drives and network places can get names of their own, kept in
   Arke only.
+- A shared folder can be added as a network location without a drive letter (choose None in "Add
+  network location"): it is kept as one of Windows' own network locations, listed under Network as
+  "share on server", signed in with Windows' stored credentials, and still there after a restart.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
   Dropbox and Google Drive folders are found by path too (including a mounted Google Drive's
   `My Drive` and `Shared drives`), listed in the sidebar, and mark their files with the provider's
