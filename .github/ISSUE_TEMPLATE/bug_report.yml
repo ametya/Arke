@@ -65,7 +65,8 @@ body:
     id: log
     attributes:
       label: Log
-      description: Filled in when you report from Arke (Settings › About › Report a problem), with names taken out. Otherwise the last lines of `%LOCALAPPDATA%\Arke\arke.log` (Windows) or `~/.local/state/arke/arke.log` (Linux); check them for names you'd rather not share.
+      description: >-
+        Filled in when you report from Arke (Settings › About › Report a problem), with names taken out. Otherwise the last lines of `%LOCALAPPDATA%\Arke\arke.log` (Windows) or `~/.local/state/arke/arke.log` (Linux); check them for names you'd rather not share.
       render: text
   - type: checkboxes
     id: searched
