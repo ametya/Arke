@@ -1379,3 +1379,84 @@ fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppCo
     let after = Entry::new("poster.png", EntryKind::File, 5, Some(saved), 0);
     assert_ne!(key(&before), key(&after));
 }
+
+/// A symbolic link to a file shows its target's icon, whatever the link is called, with the
+/// shortcut arrow (#1854). A target that is gone or on a share is known by its name, and the share
+/// is never asked.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_link_to_a_file_shows_its_targets_icon(cx: &mut TestAppContext) {
+    let dir = r"C:\links1854";
+    let fs = FakeFs::new();
+    let links = [
+        ("chain", r"C:\links1854\program"),
+        ("gone", r"C:\real1854\gone.mp4"),
+        ("loop", r"C:\links1854\loop"),
+        ("notes", r"C:\real1854\notes.txt"),
+        ("program", r"C:\real1854\app.exe"),
+        ("share", r"\nas\share\song.mp3"),
+        ("wrong.txt", r"C:\real1854\app.exe"),
+    ];
+    let link = |name: &str| Entry::new(name, EntryKind::Link { is_dir: false }, 0, None, 0x400);
+    fs.insert_dir(dir, links.iter().map(|(name, _)| link(name)).collect());
+    for (name, target) in links {
+        fs.insert_link(Path::new(dir).join(name), target);
+    }
+    fs.insert_dir(
+        r"C:\real1854",
+        vec![file("app.exe", 100), file("notes.txt", 100)],
+    );
+    fs.insert_dir(r"\nas\share", vec![file("song.mp3", 100)]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    let expected = [
+        ("chain", "app.exe"),
+        ("gone", "gone.mp4"),
+        ("loop", "loop"),
+        ("notes", "notes.txt"),
+        ("program", "app.exe"),
+        ("share", "song.mp3"),
+        ("wrong.txt", "app.exe"),
+    ];
+    let target_name = |cx: &mut VisualTestContext, name: &str| -> Option<String> {
+        let path = Path::new(dir).join(name);
+        let entry = link(name);
+        view.update(cx, |v, cx| {
+            v.media
+                .read(cx)
+                .link_target(&path, &entry)
+                .map(|target| target.name.to_string())
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let got: Vec<Option<String>> = expected
+            .iter()
+            .map(|(name, _)| target_name(cx, name))
+            .collect();
+        let want: Vec<Option<String>> = expected
+            .iter()
+            .map(|(_, target)| Some((*target).to_owned()))
+            .collect();
+        if got == want {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{got:?}");
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let app = (PathBuf::from(r"C:\real1854\app.exe"), MediaKind::SystemIcon);
+    let loaded = loaded_media(&view, cx);
+    assert!(
+        loaded.contains(&app),
+        "the target's icon is asked for: {loaded:?}"
+    );
+    let touched = fs.statted();
+    assert!(
+        touched
+            .iter()
+            .all(|path| !path.to_string_lossy().starts_with(r"\\")),
+        "the share was asked: {touched:?}"
+    );
+}

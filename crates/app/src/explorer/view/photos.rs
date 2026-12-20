@@ -341,6 +341,13 @@ impl Explorer {
             .filter(|image| is_picture(image, icon, scale));
         let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
         let pictured = picture.is_some() || file_kind(entry) == FileKind::Image;
+        // A symbolic link to a file shows its target's icon when it has no picture (#1854).
+        let target = self.current_path().and_then(|dir| {
+            self.media
+                .read(cx)
+                .link_target(&dir.join(&*entry.name), entry)
+                .cloned()
+        });
         let body: AnyElement = match (picture, &image) {
             (Some(picture), _) => tile_picture(Arc::clone(picture), state.size)
                 .debug_selector(move || format!("photo-{ix}-picture"))
@@ -353,7 +360,10 @@ impl Explorer {
                 .into_any_element(),
             (None, Some(image)) => icon_body(img(Arc::clone(image)).size(icon).into_any_element()),
             (None, None) if pictured => div().into_any_element(),
-            (None, None) => icon_body(kind_icon(file_kind(entry), icon)),
+            (None, None) => icon_body(kind_icon(
+                file_kind(target.as_ref().unwrap_or(entry)),
+                icon,
+            )),
         };
         // A link's or shortcut's picture gets Explorer's arrow over it (#1660).
         let arrow = picture.and_then(|_| {
@@ -457,15 +467,12 @@ impl Explorer {
             thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
         };
         // A shortcut to a picture shows the picture's thumbnail (#1660).
-        let shortcuts = self.shortcut_keys(
-            &dir,
-            entries,
-            shown
-                .iter()
-                .chain(ahead)
-                .map(|&ix| (ix, px_of(ix).filter(|_| allowed))),
-            cx,
-        );
+        let shortcuts = if allowed {
+            let wanted = shown.iter().chain(ahead).map(|&ix| (ix, px_of(ix)));
+            self.shortcut_keys(&dir, entries, wanted, cx)
+        } else {
+            std::collections::HashMap::new()
+        };
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
@@ -477,10 +484,11 @@ impl Explorer {
             key.map(|k| k.with_icon_px(icon_px))
         };
         let key = |ix: usize| {
-            shortcuts
-                .get(&ix)
-                .cloned()
-                .or_else(|| key_of(entries.get(ix)?, ix))
+            let key = match shortcuts.get(&ix) {
+                Some(leads_to) => leads_to.clone(),
+                None => return key_of(entries.get(ix)?, ix),
+            };
+            key.map(|key| key.with_icon_px(icon_px))
         };
         let keys: Vec<Option<MediaKey>> = shown.iter().map(|&ix| key(ix)).collect();
         // A picture renamed in place shows its old name's thumbnail until its own is loaded.

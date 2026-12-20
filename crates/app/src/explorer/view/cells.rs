@@ -242,6 +242,7 @@ fn rename_balloon(problem: NameError) -> impl IntoElement {
 /// layered kind icon (`icon_size`).
 pub(crate) fn entry_visual(
     entry: &Entry,
+    target: Option<&Entry>,
     image: Option<Arc<RenderImage>>,
     image_size: Pixels,
     icon_size: Pixels,
@@ -253,7 +254,7 @@ pub(crate) fn entry_visual(
         && image.as_ref().is_some_and(|image| {
             !is_system_icon_image(image.size(0).width.0, icon_size, scale)
         });
-    let visual = plain_visual(entry, image, image_size, icon_size, scale);
+    let visual = plain_visual(entry, target, image, image_size, icon_size, scale);
     if entry.is_link() || shortcut_target {
         // Symlinks and junctions, and shortcuts showing their target's picture, get Explorer's
         // shortcut arrow.
@@ -265,11 +266,13 @@ pub(crate) fn entry_visual(
 /// [`entry_visual`], except that a server's shares (`share`: the folder listed is `\\nas`) get the
 /// network share icon instead of a folder, and a known folder (`known`, see [`KnownHere`] and
 /// [`crate::media::MediaStore::known_folder`]) its own icon (#915), unless it has an icon of its
-/// own (`image`: one the user picked in its `desktop.ini`).
+/// own (`image`: one the user picked in its `desktop.ini`). A symbolic link to a file shows the
+/// icon of what it leads to (`target`, #1854) when it has no picture of its own.
 pub(crate) fn listed_visual(
     share: bool,
     entry: &Entry,
     known: Option<KnownFolder>,
+    target: Option<&Entry>,
     image: Option<Arc<RenderImage>>,
     image_size: Pixels,
     icon_size: Pixels,
@@ -291,7 +294,7 @@ pub(crate) fn listed_visual(
         }
         return visual;
     }
-    entry_visual(entry, image, image_size, icon_size, scale)
+    entry_visual(entry, target, image, image_size, icon_size, scale)
 }
 
 /// The current user's known folders (Desktop, Downloads, ...) in or under a folder being listed,
@@ -462,6 +465,7 @@ pub(super) fn is_system_icon_image(width: i32, icon_size: Pixels, scale: f32) ->
 
 fn plain_visual(
     entry: &Entry,
+    target: Option<&Entry>,
     image: Option<Arc<RenderImage>>,
     image_size: Pixels,
     icon_size: Pixels,
@@ -485,7 +489,8 @@ fn plain_visual(
             .object_fit(ObjectFit::Contain)
             .into_any_element();
     }
-    kind_icon(file_kind(entry), icon_size)
+    // A symbolic link to a file shows its target's icon (#1854).
+    kind_icon(file_kind(target.unwrap_or(entry)), icon_size)
 }
 
 /// A folder holding pictures in the icons view (#324): the large folder icon with its pictures,

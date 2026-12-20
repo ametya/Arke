@@ -381,10 +381,12 @@ impl Explorer {
             let keys: Vec<Option<MediaKey>> = range
                 .clone()
                 .map(|ix| {
-                    entries
-                        .get(ix)
-                        .and_then(|e| MediaKey::for_entry(&dir, e, false))
-                        .map(|k| k.with_icon_px(icon_px))
+                    let entry = entries.get(ix)?;
+                    let path = dir.join(&*entry.name);
+                    let key = self
+                        .media
+                        .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
+                    Some(key.with_icon_px(icon_px))
                 })
                 .collect();
             self.side_images(&keys, cx)
@@ -392,6 +394,7 @@ impl Explorer {
             Vec::new()
         };
         let known = self.known_folders(Some(&dir), &entries, range.clone(), cx);
+        let targets = self.link_targets(Some(&dir), &entries, range.clone(), cx);
         let show_ext = self.display.show_extensions;
         let width = self.parent_column_drawn();
         let parent_row_h = self.parent_row_h();
@@ -447,6 +450,7 @@ impl Explorer {
                         shares,
                         entry,
                         known.get(ix - start).copied().flatten(),
+                        targets.get(ix - start).and_then(|t| t.as_ref()),
                         images.get(ix - start).cloned().flatten(),
                         theme::icon(),
                         theme::icon(),

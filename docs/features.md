@@ -19,6 +19,8 @@ done.
 - In the icons view a shortcut to a picture or video shows the target's thumbnail with the
   shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
   server, a removable drive or online-only keeps the shortcut's icon.
+- A symbolic link to a file shows the icon or thumbnail of what it leads to, with the shortcut
+  arrow. A target that is gone or on another drive or server is told by its name and never read.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - Find duplicates… in a folder's or the folder background's menu compares files by size, their

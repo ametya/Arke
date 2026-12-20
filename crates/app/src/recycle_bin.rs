@@ -2080,6 +2080,7 @@ impl RecycleBin {
                     .children(self.cursor_probe(ix))
                     .child(entry_visual(
                         &row_entry(item),
+                        None,
                         image,
                         theme::icon(),
                         theme::icon(),
