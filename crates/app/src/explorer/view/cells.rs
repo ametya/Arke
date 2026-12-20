@@ -247,9 +247,16 @@ pub(crate) fn entry_visual(
     icon_size: Pixels,
     scale: f32,
 ) -> AnyElement {
+    // A `.lnk` shows its target's thumbnail (#1660): the shortcut's own icon has the arrow in
+    // it, the thumbnail gets it drawn over it.
+    let shortcut_target = entry.extension() == "lnk"
+        && image.as_ref().is_some_and(|image| {
+            !is_system_icon_image(image.size(0).width.0, icon_size, scale)
+        });
     let visual = plain_visual(entry, image, image_size, icon_size, scale);
-    if entry.is_link() {
-        // Symlinks and junctions get Explorer's shortcut arrow.
+    if entry.is_link() || shortcut_target {
+        // Symlinks and junctions, and shortcuts showing their target's picture, get Explorer's
+        // shortcut arrow.
         return super::super::details::with_link_badge(visual, icon_size);
     }
     visual

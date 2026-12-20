@@ -355,6 +355,11 @@ impl Explorer {
             (None, None) if pictured => div().into_any_element(),
             (None, None) => icon_body(kind_icon(file_kind(entry), icon)),
         };
+        // A link's or shortcut's picture gets Explorer's arrow over it (#1660).
+        let arrow = picture.and_then(|_| {
+            (entry.is_link() || entry.extension() == "lnk")
+                .then(|| super::super::details::link_arrow(icon))
+        });
         let name = self.shown_name_of(entry);
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
@@ -404,6 +409,7 @@ impl Explorer {
             .bg(theme::wash())
             .when(state.cut, |d| d.opacity(0.5))
             .child(body)
+            .children(arrow)
             .child(selection_layer(state, radius, &group))
             .children(caption)
             .children(play)
@@ -446,6 +452,20 @@ impl Explorer {
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon_px = crate::media::icon_source_px(f32::from(tile_icon(laid.wall.col_w)), scale);
+        let px_of = |ix: usize| -> Option<u32> {
+            let cell = laid.wall.cells.get(ix)?;
+            thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
+        };
+        // A shortcut to a picture shows the picture's thumbnail (#1660).
+        let shortcuts = self.shortcut_keys(
+            &dir,
+            entries,
+            shown
+                .iter()
+                .chain(ahead)
+                .map(|&ix| (ix, px_of(ix).filter(|_| allowed))),
+            cx,
+        );
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
@@ -456,7 +476,12 @@ impl Explorer {
             };
             key.map(|k| k.with_icon_px(icon_px))
         };
-        let key = |ix: usize| key_of(entries.get(ix)?, ix);
+        let key = |ix: usize| {
+            shortcuts
+                .get(&ix)
+                .cloned()
+                .or_else(|| key_of(entries.get(ix)?, ix))
+        };
         let keys: Vec<Option<MediaKey>> = shown.iter().map(|&ix| key(ix)).collect();
         // A picture renamed in place shows its old name's thumbnail until its own is loaded.
         let was: Vec<Option<MediaKey>> = {

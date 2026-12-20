@@ -16,6 +16,9 @@ done.
 - Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
   folders can expand in place, and you can sort by several columns, reorder columns and show link
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
+- In the icons view a shortcut to a picture or video shows the target's thumbnail with the
+  shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
+  server, a removable drive or online-only keeps the shortcut's icon.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - Find duplicates… in a folder's or the folder background's menu compares files by size, their

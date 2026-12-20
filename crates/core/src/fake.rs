@@ -25,6 +25,8 @@ struct State {
     crashing: HashSet<PathBuf>,
     contents: HashMap<PathBuf, Vec<u8>>,
     links: HashMap<PathBuf, PathBuf>,
+    /// Every path asked for with [`Fs::stat`], in order ([`FakeFs::statted`]).
+    statted: Vec<PathBuf>,
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
     /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
     /// finds items whatever their case, the way Windows does.
@@ -173,6 +175,12 @@ impl FakeFs {
         self.read_dir_calls.load(Ordering::SeqCst)
     }
 
+    /// The paths asked for with [`Fs::stat`] so far, in order: what a test says was never touched
+    /// (a file on a server that is asleep).
+    pub fn statted(&self) -> Vec<PathBuf> {
+        self.state.lock().statted.clone()
+    }
+
     /// Sends a change event to watchers of `dir`.
     pub fn emit_changed(&self, dir: &Path, names: &[&str]) {
         let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
@@ -291,9 +299,10 @@ impl Fs for FakeFs {
             return Err(io::ErrorKind::NotFound.into());
         };
         let name = name.to_string_lossy();
+        let mut state = self.state.lock();
+        state.statted.push(path.to_path_buf());
         // As on NTFS: found in any case, under the name asked for.
-        self.state
-            .lock()
+        state
             .dirs
             .get(dir)
             .and_then(|list| {
