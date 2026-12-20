@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
     SharedString, Stateful, Window, div, prelude::*, px, svg,
@@ -15,7 +14,7 @@ use super::{Sidebar, TabRow, here_layer, here_look};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
-use crate::explorer::{TakesDrops as _, kind_icon};
+use crate::explorer::TakesDrops as _;
 use crate::settings::SettingsStore;
 use crate::theme;
 use crate::workspace::{DraggedTab, TooltipBelowExt as _, Workspace};
@@ -141,10 +140,10 @@ impl Sidebar {
     }
 
     /// What side `pane` of `tab` is drawn with: its folder's own icon (`custom`), else the icon
-    /// of a folder.
+    /// of a folder, or of the drive or server it is on (#1660's follow-up).
     pub(in crate::workspace) fn tab_icon(
-        _tab: &TabRow,
-        _pane: usize,
+        tab: &TabRow,
+        pane: usize,
         custom: Option<Arc<gpui::RenderImage>>,
     ) -> AnyElement {
         match custom {
@@ -153,7 +152,7 @@ impl Sidebar {
                 .flex_none()
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            None => kind_icon(FileKind::Folder, theme::icon()),
+            None => super::folder_or_root(tab.root(pane)),
         }
     }
 
@@ -365,6 +364,7 @@ impl Sidebar {
             DraggedTab {
                 ix,
                 title: drag_title,
+                root: tab.root(tab.active_pane),
             },
             move |dragged, grab, _, cx| {
                 let _ = workspace.update(cx, |ws, cx| {
