@@ -24,11 +24,11 @@ use windows::Win32::System::Com::StructuredStorage::{
     IStorage, STGFMT_STORAGE, StgCreateStorageEx,
 };
 use windows::Win32::System::Com::{
-    FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA,
-    ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE, STATFLAG, STATSTG, STGC, STGC_DEFAULT,
-    STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE, STGMEDIUM, STGMEDIUM_0, STREAM_SEEK,
-    STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET, TYMED_HGLOBAL, TYMED_ISTORAGE,
-    TYMED_ISTREAM,
+    DVASPECT_CONTENT, FORMATETC, IAdviseSink, IBindCtx, IDataObject, IDataObject_Impl,
+    IEnumFORMATETC, IEnumSTATDATA, ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE,
+    STATFLAG, STATSTG, STGC, STGC_DEFAULT, STGM_CREATE, STGM_READWRITE, STGM_SHARE_EXCLUSIVE,
+    STGMEDIUM, STGMEDIUM_0, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
+    TYMED_HGLOBAL, TYMED_ISTORAGE, TYMED_ISTREAM,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_HDROP;
@@ -37,7 +37,7 @@ use windows::Win32::System::Ole::DROPEFFECT_COPY;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::{
     DROPFILES, FD_ATTRIBUTES, FD_FILESIZE, FD_WRITESTIME, FILEDESCRIPTORA, FILEDESCRIPTORW,
-    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl,
+    IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl, SHCreateStdEnumFmtEtc,
 };
 use windows::core::{BOOL, HRESULT, Interface as _, PCWSTR, Ref, implement};
 
@@ -243,6 +243,8 @@ pub struct FakeSource {
     started: AtomicBool,
     /// How its streams answer reads.
     pace: Pace,
+    /// Says no when asked whether it has the file it lists ([`FakeSource::denying`]).
+    denies: bool,
 }
 
 impl FakeSource {
@@ -256,7 +258,17 @@ impl FakeSource {
             seen: Arc::default(),
             started: AtomicBool::new(false),
             pace: Pace::Instant,
+            denies: false,
         }
+    }
+
+    /// Like a file transfer program: `file` is in its list of formats (`CF_HDROP`) and handed
+    /// over when asked for, but `QueryGetData` says there is none.
+    pub fn denying(file: PathBuf) -> Self {
+        let mut source = Self::new(Vec::new());
+        source.on_disk = Some(file);
+        source.denies = true;
+        source
     }
 
     #[cfg_attr(
@@ -487,7 +499,7 @@ impl IDataObject_Impl for FakeSource_Impl {
         let format = unsafe { &*format };
         let offered = format.cfFormat == self.descriptor_format()
             || format.cfFormat == registered(windows::core::w!("FileContents"))
-            || (format.cfFormat == CF_HDROP.0 && self.on_disk.is_some());
+            || (format.cfFormat == CF_HDROP.0 && !self.denies && self.on_disk.is_some());
         if offered { S_OK } else { DV_E_FORMATETC }
     }
 
@@ -504,8 +516,26 @@ impl IDataObject_Impl for FakeSource_Impl {
         Err(E_NOTIMPL.into())
     }
 
+    /// A source that denies having its file lists its formats, that file first; the others don't
+    /// list theirs.
     fn EnumFormatEtc(&self, _: u32) -> windows::core::Result<IEnumFORMATETC> {
-        Err(E_NOTIMPL.into())
+        if !self.denies {
+            return Err(E_NOTIMPL.into());
+        }
+        let format = |cf_format: u16| FORMATETC {
+            cfFormat: cf_format,
+            ptd: std::ptr::null_mut(),
+            dwAspect: DVASPECT_CONTENT.0,
+            lindex: -1,
+            tymed: TYMED_HGLOBAL.0 as u32,
+        };
+        let mut formats = vec![format(CF_HDROP.0)];
+        if !self.items.is_empty() {
+            formats.push(format(self.descriptor_format()));
+            formats.push(format(registered(windows::core::w!("FileContents"))));
+        }
+        // SAFETY: the list outlives the call; the enumerator copies it.
+        unsafe { SHCreateStdEnumFmtEtc(&formats) }
     }
 
     fn DAdvise(

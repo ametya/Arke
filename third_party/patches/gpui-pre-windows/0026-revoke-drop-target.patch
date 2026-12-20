@@ -20,7 +20,7 @@ index 2b658162f660742ec66f89478b2ddb805a8c829e..79bc9caf13fdc87ce8cd446d45441c8b
          // Re-enable parent window if this was a modal dialog
          if let Some(parent_hwnd) = self.parent_hwnd {
 diff --git a/src/window.rs b/src/window.rs
-index 9075251422410756d1b5e73207af5a585f4fffe6..56d52aaf2d7129ae5eee92616374ba366d4e93d4 100644
+index 4c59709b0c6c6929a037dde2d9b8afcc0d81296a..d1e76ec7b0f9cba8854df99a48ca96c9677bd9cd 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -781,13 +781,8 @@ impl Drop for WindowsWindow {

@@ -298,6 +298,10 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   object is taken the same way, for Arke to hand to the folder's drop target in the shell (#553;
   Arke's `platform/windows/shell_drop.rs`). Upstream entered such a drag with no paths, so the
   drop did nothing.
+- `src/virtual_drop.rs` `lists_files`, `listed_formats` and `src/window.rs` `listed_paths`: a
+  source that lists `CF_HDROP` among its formats and hands it over, while answering
+  `QueryGetData` that it has none (a file transfer program such as WinSCP), is taken by its list
+  of formats (#699). Upstream gave up on it, so the drop did nothing.
 - `src/drop_effect.rs` (new) and `src/window.rs` `WindowsDragDropHandler` (`report_keys`,
   `DragEnter`, `DragOver`, `DragLeave`, `Drop`): drags from other programs follow the keys held
   and say what a drop would do. Upstream ignored the key state OLE passes and always answered

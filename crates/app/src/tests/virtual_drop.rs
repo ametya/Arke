@@ -206,6 +206,16 @@ fn one_virtual_file_dropped_is_one_item_done(cx: &mut TestAppContext) {
     assert_eq!(done, 1);
 }
 
+/// A drag whose source lists files on disk and hands them over, but says it has none when only
+/// asked (a file transfer program), drops those files (#699).
+#[test]
+fn files_a_source_denies_having_are_dropped() {
+    let _com = crate::platform::windows::virtual_drop::ComThread::init();
+    let held = PathBuf::from(r"C:\Temp\transfer-1");
+    let source = FakeSource::denying(held.clone());
+    assert_eq!(gpui_windows::drop_paths(&source.data()), Some(vec![held]));
+}
+
 /// A source that describes nothing it can hand over: said so, and nothing runs.
 #[gpui::test]
 fn a_virtual_drop_with_nothing_in_it_says_so(cx: &mut TestAppContext) {
