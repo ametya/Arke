@@ -2,6 +2,49 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.0 (2026-12-21)
+
+### Novidades
+
+- Na visualização de ícones, um atalho para uma imagem ou vídeo mostra a miniatura do destino com a seta de atalho, como no Explorador de Arquivos (#1660)
+- Uma pasta compartilhada pode ser adicionada como local de rede sem letra de unidade: escolha “Nenhuma” como letra, e ela aparece em Rede pelo nome e continua após reiniciar (#1291)
+- Configurações › Navegação › Exibição padrão tem um controle deslizante para o tamanho com que os ícones abrem e, em Fotos, para o tamanho das imagens, em pastas que não têm tamanho próprio (#1287, #1737)
+- Um clique duplo em uma aba pode fechá-la: ative em Configurações › Guias e janelas › Guias. Abas fixadas nunca fecham assim (#471)
+
+### Correções
+
+- Abrir \\tsclient em uma sessão da Área de Trabalho Remota lista as unidades redirecionadas do seu próprio computador em vez de falhar com “O endereço de rede é inválido” (#1804)
+- Uma aba em uma unidade ou compartilhamento de rede mostra o ícone da unidade em vez de uma pasta, assim como os locais recentes da barra de endereço e os menus Voltar e Avançar
+- Ao compactar arquivos com o mesmo nome e extensões diferentes, como `trip.docx` e `trip.pdf`, o zip recebe o nome deles em vez do nome da pasta
+- Enquanto uma caixa de diálogo está aberta sobre um painel (nomes já usados, uma confirmação), as teclas do painel como Ctrl+L, F5 ou Ctrl+V não chegam mais ao painel atrás dela
+- Um link simbólico para um arquivo mostra o ícone ou a miniatura do destino com a seta de atalho, em vez de uma página em branco (#1854)
+- No Windows 11, “Alterar…” em Propriedades volta a listar os aplicativos em vez de apenas indicar Configurações (#1865)
+- No Windows 10, ao escolher um aplicativo para abrir um arquivo é oferecido “Usar sempre este aplicativo” (#1004), e “Alterar…” em Propriedades lista os aplicativos em vez de indicar Configurações (#1019)
+- Uma atualização não traz de volta um atalho da área de trabalho ou do menu Iniciar que você excluiu ou moveu (#1712)
+- As abas mostram o ícone personalizado de uma pasta, assim como os favoritos na barra lateral (#1176)
+- Copiar um arquivo de 256 MB ou mais para uma unidade redirecionada pela Área de Trabalho Remota funciona em vez de falhar com “O parâmetro está incorreto” (#1804)
+- A seta de atalho tem a mesma aparência em todos os itens: na miniatura de uma imagem e em links simbólicos agora também é a seta azul do Windows, como nos atalhos ao lado
+- Em um Windows sem o componente de PDF, a pré-visualização de PDF informa isso em vez de dizer que o arquivo pode estar protegido ou danificado, e as miniaturas de PDF param de solicitá-lo (#1729)
+- Uma pasta fixada em Acesso rápido em “Mostrar mais opções” aparece na barra lateral na hora, sem precisar ativar a janela novamente (#1735)
+- A lista de histórico da barra de endereço agora mostra as últimas pastas de um caminho longo e omite o meio, para distinguir locais que começam igual; o caminho completo fica na dica (#1724)
+- Os itens selecionados se destacam mais no tema escuro (#1308)
+- Ao mudar uma pasta para Fotos ou Ícones, é usado o tamanho padrão em Configurações › Navegação, a menos que a pasta tenha um tamanho próprio (#1737)
+- O relatório de problemas também oculta os nomes em um segundo caminho na mesma linha do log (#1646)
+- Abrir a Página Inicial em um lado de uma aba dividida ocupa apenas esse lado, e a pasta do outro lado continua visível (#1031)
+- Em uma aba dividida, a Página Inicial na barra lateral abre no lado em que você está mesmo quando o outro lado já mostra a Página Inicial (#1031)
+- Fechar uma divisão criada arrastando uma aba sobre outra devolve as duas abas, cada uma com sua fixação e seu nome; uma divisão feita com o botão continua mantendo apenas o lado em uso (#1300)
+- Abrir a Página Inicial a partir de uma aba fixada abre uma aba própria, como acontece com uma pasta, e a aba fixada continua mostrando sua pasta (#1558)
+- A dica da barra de status para “Mostrar itens ocultos” informa a tecla que você atribuiu a “Mostrar itens ocultos” e a omite quando você a removeu (#1778)
+- Com “Expandir para a pasta aberta” ativado, a árvore em Este Computador agora se abre até a pasta atual mesmo quando ela também é um favorito, e o favorito continua sendo a linha marcada (#1486)
+- Excluir ou mover uma pasta grande é mais rápido: o tamanho dela não é mais recalculado repetidamente enquanto ela se esvazia
+- Uma pasta aberta pelo menu Iniciar vem para a frente; o menu Iniciar não fica mais aberto sobre o Arke (#1824)
+- Manter a barra de espaço pressionada não abre e fecha mais a Visualização rápida repetidamente: só o pressionar em si faz isso (#1801)
+- Na visualização dividida, Ctrl+roda e o gesto de pinça sobre a parte da Visualização rápida que fica sobre o outro lado agora dão zoom na pré-visualização, não na lista de arquivos do outro lado atrás dela (#1802)
+- Pastas com dezenas de milhares de itens abrem mais rápido
+- Arquivos arrastados de um programa que os lista como arquivos mas nega tê-los, como o WinSCP, agora são soltos na pasta em vez de o arraste ser recusado (#699)
+- Em Configurações, uma lista suspensa curta mostra todas as opções de uma vez em vez de esconder a última atrás de uma rolagem
+- Pressionar Enter em uma linha acinzentada do menu de contexto mantém o menu aberto em vez de fechá-lo, como faz um clique (#1431)
+
 ## 0.13.2 (2026-12-18)
 
 ### Correções

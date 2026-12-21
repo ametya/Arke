@@ -2,6 +2,49 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.0 (2026-12-21)
+
+### Nouveautés
+
+- Dans l’affichage Icônes, un raccourci vers une image ou une vidéo affiche la vignette de sa cible avec la flèche de raccourci, comme dans l’Explorateur de fichiers (#1660)
+- Un dossier partagé peut être ajouté comme emplacement réseau sans lettre de lecteur : choisissez « Aucune » pour la lettre ; il apparaît sous Réseau avec son nom et reste après un redémarrage (#1291)
+- Paramètres › Navigation › Affichage par défaut comporte un curseur pour la taille d’ouverture des icônes et, avec Photos, pour la taille des images, dans les dossiers sans taille propre (#1287, #1737)
+- Un double-clic sur un onglet peut le fermer : activez-le dans Paramètres › Onglets et fenêtres › Onglets. Les onglets épinglés ne se ferment jamais ainsi (#471)
+
+### Corrections
+
+- Ouvrir \\tsclient dans une session Bureau à distance affiche les lecteurs redirigés depuis votre propre ordinateur au lieu d’échouer avec « L’adresse réseau n’est pas valide » (#1804)
+- Un onglet sur un lecteur ou un partage réseau affiche l’icône du lecteur au lieu d’un dossier, tout comme les emplacements récents de la barre d’adresse et les menus Précédent et Suivant
+- Lorsqu’on compresse des fichiers de même nom avec des extensions différentes, comme `trip.docx` et `trip.pdf`, le zip porte leur nom plutôt que celui de leur dossier
+- Lorsqu’une boîte de dialogue est ouverte sur un volet (noms déjà utilisés, confirmation), les touches du volet comme Ctrl+L, F5 ou Ctrl+V n’atteignent plus le volet derrière elle
+- Un lien symbolique vers un fichier affiche l’icône ou la vignette de sa cible avec la flèche de raccourci, au lieu d’une page blanche (#1854)
+- Sous Windows 11, « Modifier… » dans Propriétés liste à nouveau les applications au lieu de renvoyer seulement vers Paramètres (#1865)
+- Sous Windows 10, le choix d’une application pour ouvrir un fichier propose « Toujours utiliser cette application » (#1004), et « Modifier… » dans Propriétés liste les applications au lieu de renvoyer vers Paramètres (#1019)
+- Une mise à jour ne recrée plus un raccourci du bureau ou du menu Démarrer que vous avez supprimé ou déplacé (#1712)
+- Les onglets affichent l’icône personnalisée d’un dossier, comme les favoris de la barre latérale (#1176)
+- Copier un fichier de 256 Mo ou plus vers un lecteur redirigé par Bureau à distance fonctionne au lieu d’échouer avec « Le paramètre est incorrect » (#1804)
+- La flèche de raccourci est la même sur chaque élément : sur la vignette d’une image et sur les liens symboliques, c’est désormais aussi la flèche bleue de Windows, comme sur les raccourcis voisins
+- Sur un Windows sans son composant PDF, l’aperçu PDF le dit au lieu d’affirmer que le fichier est peut-être protégé ou endommagé, et les vignettes PDF cessent de le demander (#1729)
+- Un dossier épinglé à Accès rapide depuis « Plus d’options » apparaît aussitôt dans la barre latérale, sans réactiver la fenêtre (#1735)
+- Dans la liste d’historique de la barre d’adresse, un long chemin montre désormais les derniers dossiers et omet le milieu, pour distinguer les emplacements qui commencent pareil ; le chemin complet est dans l’infobulle (#1724)
+- Les éléments sélectionnés ressortent davantage dans le thème sombre (#1308)
+- Passer un dossier en Photos ou Icônes utilise la taille par défaut de Paramètres › Navigation, sauf si le dossier a sa propre taille (#1737)
+- Le rapport de problème masque aussi les noms dans un second chemin sur la même ligne du journal (#1646)
+- Ouvrir Accueil dans un côté d’un onglet divisé n’occupe que ce côté, et le dossier de l’autre côté reste visible (#1031)
+- Dans un onglet divisé, Accueil dans la barre latérale s’ouvre du côté où vous êtes, même si l’autre côté affiche déjà Accueil (#1031)
+- Fermer une division créée en glissant un onglet sur un autre rend les deux onglets, chacun avec son épinglage et son nom ; une division créée avec le bouton ne garde toujours que le côté utilisé (#1300)
+- Ouvrir Accueil depuis un onglet épinglé lui donne son propre onglet, comme pour un dossier, et l’onglet épinglé continue d’afficher son dossier (#1558)
+- L’indication de la barre d’état pour « Afficher les éléments masqués » nomme la touche que vous avez attribuée à « Afficher les éléments masqués » et l’omet lorsque vous l’avez effacée (#1778)
+- Avec « Développer jusqu'au dossier ouvert » activé, l’arborescence sous Ce PC s’ouvre désormais jusqu’au dossier actuel même s’il est aussi un favori, et le favori reste la ligne marquée (#1486)
+- Supprimer ou déplacer un gros dossier est plus rapide : sa taille n’est plus recalculée sans cesse pendant qu’il se vide
+- Un dossier ouvert depuis le menu Démarrer passe au premier plan ; le menu Démarrer ne reste plus ouvert par-dessus Arke (#1824)
+- Maintenir la barre d’espace n’ouvre et ne ferme plus l’Aperçu rapide sans cesse : seul l’appui lui-même le déclenche (#1801)
+- En vue divisée, Ctrl+molette et le pincement au-dessus de la partie de l’Aperçu rapide qui recouvre l’autre côté zooment désormais l’aperçu, et non la liste de fichiers de l’autre côté derrière (#1802)
+- Les dossiers contenant des dizaines de milliers d’éléments s’ouvrent plus vite
+- Les fichiers glissés depuis un programme qui les liste comme fichiers mais nie les avoir, comme WinSCP, sont désormais déposés dans le dossier au lieu que le glisser soit refusé (#699)
+- Dans Paramètres, une liste déroulante courte affiche tous ses choix d’un coup au lieu de cacher le dernier derrière un défilement
+- Appuyer sur Entrée sur une ligne grisée du menu contextuel garde le menu ouvert au lieu de le fermer, comme le fait un clic (#1431)
+
 ## 0.13.2 (2026-12-18)
 
 ### Corrections

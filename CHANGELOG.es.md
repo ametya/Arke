@@ -2,6 +2,49 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.0 (2026-12-21)
+
+### Novedades
+
+- En la vista de iconos, un acceso directo a una imagen o un vídeo muestra la miniatura de su destino con la flecha de acceso directo, como en el Explorador de archivos (#1660)
+- Una carpeta compartida se puede añadir como ubicación de red sin letra de unidad: elija «Ninguna» como letra, y aparecerá en Red con su nombre y seguirá tras reiniciar (#1291)
+- Configuración › Exploración › Vista predeterminada tiene un deslizador para el tamaño con que se abren los iconos y, con Fotos, para el tamaño de las imágenes, en carpetas que no tienen un tamaño propio (#1287, #1737)
+- Un doble clic en una pestaña puede cerrarla: actívelo en Configuración › Pestañas y ventanas › Pestañas. Las pestañas fijadas nunca se cierran así (#471)
+
+### Correcciones
+
+- Abrir \\tsclient en una sesión de Escritorio remoto muestra las unidades redirigidas desde su propio equipo en lugar de fallar con «La dirección de red no es válida» (#1804)
+- Una pestaña en una unidad o un recurso compartido de red muestra el icono de la unidad en lugar de una carpeta, y también lo hacen las ubicaciones recientes de la barra de ruta y los menús Atrás y Adelante
+- Al comprimir archivos con el mismo nombre y distintas extensiones, como `trip.docx` y `trip.pdf`, el zip recibe su nombre en lugar del de la carpeta
+- Mientras hay un diálogo abierto sobre un panel (nombres ya en uso, una confirmación), las teclas del panel como Ctrl+L, F5 o Ctrl+V ya no llegan al panel que queda detrás
+- Un vínculo simbólico a un archivo muestra el icono o la miniatura de su destino con la flecha de acceso directo, en lugar de una página en blanco (#1854)
+- En Windows 11, «Cambiar…» en Propiedades vuelve a mostrar las aplicaciones en lugar de limitarse a remitir a Configuración (#1865)
+- En Windows 10, al elegir una aplicación para abrir un archivo se ofrece «Usar siempre esta aplicación» (#1004), y «Cambiar…» en Propiedades lista las aplicaciones en lugar de remitir a Configuración (#1019)
+- Una actualización ya no vuelve a crear un acceso directo de escritorio o del menú Inicio que haya eliminado o movido (#1712)
+- Las pestañas muestran el icono personalizado de una carpeta, igual que los favoritos de la barra lateral (#1176)
+- Copiar un archivo de 256 MB o más a una unidad redirigida mediante Escritorio remoto funciona en lugar de fallar con «El parámetro no es correcto» (#1804)
+- La flecha de acceso directo se ve igual en todos los elementos: en la miniatura de una imagen y en los vínculos simbólicos ahora también es la flecha azul de Windows, como en los accesos directos de al lado
+- En un Windows sin su componente PDF, la vista previa de PDF lo indica en lugar de afirmar que el archivo puede estar protegido o dañado, y las miniaturas de PDF dejan de pedirlo (#1729)
+- Una carpeta fijada a Acceso rápido desde «Más opciones» aparece de inmediato en la barra lateral, sin necesidad de activar la ventana de nuevo (#1735)
+- La lista del historial de la barra de ruta ahora muestra las últimas carpetas de una ruta larga y omite la parte central, para distinguir ubicaciones que empiezan igual; la ruta completa está en la información sobre herramientas (#1724)
+- Los elementos seleccionados destacan más en el tema oscuro (#1308)
+- Al cambiar una carpeta a Fotos o Iconos se usa el tamaño predeterminado de Configuración › Exploración, salvo que la carpeta tenga un tamaño propio (#1737)
+- El informe de problemas también oculta los nombres en una segunda ruta de la misma línea del registro (#1646)
+- Abrir Inicio en un lado de una pestaña dividida ocupa solo ese lado, y la carpeta del otro lado sigue a la vista (#1031)
+- En una pestaña dividida, Inicio en la barra lateral se abre en el lado en el que está, aunque el otro lado ya muestre Inicio (#1031)
+- Cerrar una división creada al arrastrar una pestaña sobre otra devuelve ambas pestañas, cada una con su fijación y su nombre; una división hecha con el botón sigue conservando solo el lado en uso (#1300)
+- Abrir Inicio desde una pestaña fijada crea una pestaña propia, como ocurre con una carpeta, y la pestaña fijada sigue mostrando su carpeta (#1558)
+- La indicación de la barra de estado para «Mostrar elementos ocultos» indica la tecla que haya asignado a «Mostrar elementos ocultos» y la omite si la ha borrado (#1778)
+- Con «Expandir a la carpeta abierta» activado, el árbol en Este equipo ahora se abre hasta la carpeta actual aunque también sea un favorito, y el favorito sigue siendo la fila marcada (#1486)
+- Eliminar o mover una carpeta grande es más rápido: su tamaño ya no se calcula una y otra vez mientras se vacía
+- Una carpeta abierta desde el menú Inicio pasa al frente; el menú Inicio ya no se queda abierto sobre Arke (#1824)
+- Mantener pulsada la barra espaciadora ya no abre y cierra la Vista rápida una y otra vez: solo el pulsado en sí lo hace (#1801)
+- En la vista dividida, Ctrl+rueda y el gesto de pellizcar sobre la parte de la Vista rápida que cubre el otro lado ahora amplían la vista previa, no la lista de archivos del otro lado detrás de ella (#1802)
+- Las carpetas con decenas de miles de elementos se abren más rápido
+- Los archivos arrastrados desde un programa que los enumera como archivos pero niega tenerlos, como WinSCP, ahora se sueltan en la carpeta en lugar de rechazarse el arrastre (#699)
+- En Configuración, una lista desplegable corta muestra todas sus opciones de una vez en lugar de ocultar la última tras un desplazamiento
+- Pulsar Intro en una fila atenuada del menú contextual mantiene el menú abierto en lugar de cerrarlo, como hace un clic (#1431)
+
 ## 0.13.2 (2026-12-18)
 
 ### Correcciones
