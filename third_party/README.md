@@ -586,6 +586,27 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   marks the thread idle, since a thread pumping messages is answering; Windows' modal drag loop
   marks it idle as it starts. Arke logs work that kept the thread over half a second
   (`crates/app/src/ui_stall.rs`).
+- Closing a window (`src/close_steps.rs`, new; `src/events.rs` `handle_destroy_msg`;
+  `src/window.rs` `WindowsWindowInner::release_window_resources` and the task in
+  `WindowsWindow::drop`; `src/direct_manipulation.rs` `release`, `update`,
+  `on_pointer_hit_test` and the drop; `src/directx_renderer.rs` `release_window_resources`,
+  `drop_surface` (shared with a lost device's `handle_device_lost_impl`), `released`, `draw`,
+  `resize`; `src/ui_activity.rs` the `CLOSE_` names). Upstream let go of a window's
+  accessibility adapter, Direct Manipulation and renderer (composition target and visuals, swap
+  chains) only as its state was dropped, in the task that destroys the window, when a window
+  closed from its title bar was already gone; Direct Manipulation's viewport handler, whose
+  callbacks go through that window, was never removed. `WM_DESTROY` now lets them go while the
+  window still exists, after the app's close handlers: the adapter dropped, the viewport stopped,
+  its handler removed, abandoned and the manager deactivated (the order Direct Manipulation
+  expects), the renderer's composition, swap chains and shared textures dropped and its back
+  buffer unbound from the shared context. A released renderer neither draws, resizes nor
+  recovers from a lost device. Each step of `WM_DESTROY`, `DestroyWindow` and the final drop is
+  marked as its own work for the stall log (`window close: renderer`), and `WM_DESTROY` logs the
+  steps' times in one line. Closing Arke's last window froze it, in that task, with nothing in
+  the log to say where (#1409). Tests: `close_steps.rs`,
+  `a_released_renderer_neither_resizes_nor_draws`. The test modules in `directx_renderer.rs` and
+  `util.rs` import the standard `test` attribute, which `gpui::test` hid, so the crate's tests
+  build.
 
 ## accesskit_windows 0.34.0
 
