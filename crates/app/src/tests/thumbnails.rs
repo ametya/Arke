@@ -1338,7 +1338,10 @@ fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppCo
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), desk);
     wait_until(cx, &view, "load", loaded(desk));
     cx.simulate_keystrokes("ctrl-shift-2");
-    let poster = (PathBuf::from(r"C:\art1660\poster.png"), MediaKind::Thumbnail);
+    let poster = (
+        PathBuf::from(r"C:\art1660\poster.png"),
+        MediaKind::Thumbnail,
+    );
     let deadline = Instant::now() + Duration::from_secs(20);
     while !loaded_media(&view, cx).contains(&poster) {
         assert!(

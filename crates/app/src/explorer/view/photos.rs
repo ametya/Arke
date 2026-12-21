@@ -360,10 +360,7 @@ impl Explorer {
                 .into_any_element(),
             (None, Some(image)) => icon_body(img(Arc::clone(image)).size(icon).into_any_element()),
             (None, None) if pictured => div().into_any_element(),
-            (None, None) => icon_body(kind_icon(
-                file_kind(target.as_ref().unwrap_or(entry)),
-                icon,
-            )),
+            (None, None) => icon_body(kind_icon(file_kind(target.as_ref().unwrap_or(entry)), icon)),
         };
         // A link's or shortcut's picture gets Explorer's arrow over it (#1660).
         let arrow = picture.and_then(|_| {

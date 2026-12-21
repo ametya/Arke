@@ -3531,9 +3531,8 @@ fn fill_network_location(
     for (path, bits) in [(ini.as_path(), HIDDEN_SYSTEM), (folder, READ_ONLY)] {
         let name = wide(path.as_os_str());
         // SAFETY: name is NUL-terminated and outlives the call.
-        let _ = unsafe {
-            SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(bits))
-        };
+        let _ =
+            unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(bits)) };
     }
     Ok(())
 }
@@ -3547,10 +3546,11 @@ fn write_share_link(lnk: &Path, share: &Path) -> Result<(), ShellError> {
     let share_w = wide(share.as_os_str());
     let lnk_w = wide(lnk.as_os_str());
     // SAFETY: COM is initialized on this thread. ShellLink is a built-in Windows component.
-    let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
+    let shortcut: IShellLinkW =
+        unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
     // SAFETY: a plain call on a valid link; share_w is NUL-terminated and outlives the call.
-    unsafe { link.SetPath(PCWSTR(share_w.as_ptr())) }?;
-    let file: IPersistFile = link.cast()?;
+    unsafe { shortcut.SetPath(PCWSTR(share_w.as_ptr())) }?;
+    let file: IPersistFile = shortcut.cast()?;
     // SAFETY: a plain call on a valid object; lnk_w is NUL-terminated and outlives the call.
     Ok(unsafe { file.Save(PCWSTR(lnk_w.as_ptr()), true) }?)
 }

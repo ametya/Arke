@@ -342,11 +342,7 @@ fn read_link_target(
         match entry.kind {
             EntryKind::File => {
                 let read = !entry.is_cloud_placeholder();
-                return Some(ShortcutTarget {
-                    path,
-                    entry,
-                    read,
-                });
+                return Some(ShortcutTarget { path, entry, read });
             }
             EntryKind::Link { is_dir: false } => match fs.read_link(&path) {
                 Ok(next) => path = next,

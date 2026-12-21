@@ -1190,7 +1190,14 @@ impl Plan {
             size: file.size,
             sent: Cell::new(0),
         };
-        let copied = copy_one(&src, &dst, file.size, self.compress, &chunks, &state.refused);
+        let copied = copy_one(
+            &src,
+            &dst,
+            file.size,
+            self.compress,
+            &chunks,
+            &state.refused,
+        );
         let left = file.size.saturating_sub(chunks.sent.get());
         match copied {
             Ok(()) => {
