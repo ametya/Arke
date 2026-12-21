@@ -152,7 +152,8 @@ done.
   version you have in place, also when a security program takes the new version away.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Arke frees its caches.
+  tray icon left Arke frees its caches. Clipboard formats left promised are completed when the last
+  window closes, so other programs never wait on a background Arke.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 

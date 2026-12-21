@@ -12,6 +12,14 @@
 //! [`render_all_now`] renders what was not asked for yet, so the formats outlive the process.
 //! Paths on a network share are rendered at once, as before: parsing them can block, and that
 //! must not happen inside another program's paste.
+//!
+//! Other programs wait on this thread (#1888): one that takes the clipboard can't go on until the
+//! old owner was told (`WM_DESTROYCLIPBOARD`, sent and waited for), and one that pastes waits for
+//! its render. So the thread stays out of EcoQoS, which the process is in while it waits in the
+//! background; it answers such messages between the paths while it makes an ID list
+//! ([`answer_sent_messages`]); and it never holds the clipboard open while it makes one. Once
+//! Arke's last window closes, what was promised is made and put there ([`render_all_soon`]), so
+//! the clipboard no longer depends on a process in the background.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -27,9 +35,10 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-    PostMessageW, RegisterClassW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
-    WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS, WM_RENDERFORMAT, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG, PM_NOREMOVE,
+    PM_QS_SENDMESSAGE, PeekMessageW, PostMessageW, RegisterClassW, TranslateMessage,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS,
+    WM_RENDERFORMAT, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -51,8 +60,9 @@ pub(super) enum Format {
     FileNameW,
 }
 
-/// Builds the bytes of a Shell IDList Array for these paths; `None` if a path can't be parsed.
-type IdListBuilder = Box<dyn Fn(&[PathBuf]) -> Option<Vec<u8>>>;
+/// Builds the bytes of a Shell IDList Array for these paths, asking before each one whether to go
+/// on; `None` if it was told to stop or a path can't be parsed.
+type IdListBuilder = Rc<dyn Fn(&[PathBuf], &dyn Fn() -> bool) -> Option<Vec<u8>>>;
 
 /// What goes on the clipboard for one copy or cut, and when each part is made.
 pub(super) struct Payload {
@@ -62,6 +72,8 @@ pub(super) struct Payload {
     eager_ids: bool,
     build_ids: IdListBuilder,
     ids: Ids,
+    /// The ID list is on the clipboard, not only promised.
+    ids_given: bool,
 }
 
 /// Whether the ID list was made yet.
@@ -84,6 +96,7 @@ impl Payload {
             eager_ids,
             build_ids,
             ids: Ids::NotMade,
+            ids_given: false,
         }
     }
 
@@ -119,8 +132,13 @@ impl Payload {
         self.lazy_formats()
             .iter()
             .copied()
-            .filter(|f| *f != Format::IdList || matches!(self.ids, Ids::NotMade))
+            .filter(|f| *f != Format::IdList || !self.ids_given)
             .collect()
+    }
+
+    /// `format` is on the clipboard now.
+    pub(super) fn given(&mut self, format: Format) {
+        self.ids_given |= format == Format::IdList;
     }
 
     /// The bytes of a lazy format, made on the first call and kept.
@@ -131,7 +149,10 @@ impl Payload {
             Format::FileNameW => self.paths.first().map(|p| file_name_bytes(p)),
             Format::IdList => {
                 if matches!(self.ids, Ids::NotMade) {
-                    self.ids = Ids::Made((self.build_ids)(&self.paths));
+                    self.ids = Ids::Made((self.build_ids)(&self.paths, &|| {
+                        answer_sent_messages();
+                        true
+                    }));
                 }
                 match &self.ids {
                     Ids::Made(ids) => ids.clone(),
@@ -194,7 +215,7 @@ fn format_id(format: Format) -> u32 {
 /// Shell IDs for the paths as a CIDA, the way Explorer's folder hands out its items: the folder
 /// plus one-level child IDs when all items share a folder, else the desktop plus full IDs. The
 /// same shape as [`super::drag::drag_data_object`] gives a drag.
-fn ids_for_paths(paths: &[PathBuf]) -> Option<Vec<u8>> {
+fn ids_for_paths(paths: &[PathBuf], go_on: &dyn Fn() -> bool) -> Option<Vec<u8>> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
@@ -222,11 +243,17 @@ fn ids_for_paths(paths: &[PathBuf]) -> Option<Vec<u8>> {
     }
     let mut pidls = Pidls(Vec::with_capacity(paths.len() + 1));
     for path in paths {
+        if !go_on() {
+            return None;
+        }
         let name = arke_core::wide(path.as_os_str());
         let mut pidl = std::ptr::null_mut();
         // SAFETY: name is NUL-terminated; pidl is an out variable, owned by Pidls on success.
         unsafe { SHParseDisplayName(PCWSTR(name.as_ptr()), None, &raw mut pidl, 0, None) }.ok()?;
         pidls.0.push(pidl);
+    }
+    if !go_on() {
+        return None;
     }
     let folder = super::drag::common_parent(paths).and_then(|_| {
         // SAFETY: the first item's PIDL is valid (Pidls owns it).
@@ -322,6 +349,9 @@ fn current() -> Option<Rc<RefCell<Payload>>> {
 
 /// The owner thread: COM, the window, and messages until the process ends.
 fn owner_main(ready: &flume::Sender<Option<Owner>>) {
+    // Other programs wait for its answers, also while Arke waits in the background (#1888). It
+    // sleeps until they ask, so this costs nothing meanwhile.
+    crate::windows::opt_out_of_ecoqos("clipboard owner");
     let Ok(_com) = Com::init() else {
         let _ = ready.send(None);
         return;
@@ -424,6 +454,51 @@ fn drain(hwnd: HWND) {
     }
 }
 
+/// Answers the messages other threads and programs sent this thread and wait for, without taking
+/// any message that was posted. Called between the paths while an ID list is made, which takes
+/// seconds for many files: meanwhile a program that takes the clipboard waits for
+/// `WM_DESTROYCLIPBOARD`, and one that pastes for `WM_RENDERFORMAT` (#1888).
+fn answer_sent_messages() {
+    let mut msg = MSG::default();
+    // Its result says whether a posted message is waiting, which is left for the message loop.
+    // SAFETY: msg is a valid out buffer; with PM_NOREMOVE nothing is taken from the queue, and
+    // PM_QS_SENDMESSAGE handles only the messages sent to this thread's windows.
+    let _ = unsafe { PeekMessageW(&raw mut msg, None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE) };
+}
+
+/// Whether `payload` is still what the clipboard holds and its ID list isn't made yet: a message
+/// answered while it was being made may have replaced it (another program took the clipboard) or
+/// made the list itself (a paste asked for it).
+fn still_to_make(payload: &Rc<RefCell<Payload>>) -> bool {
+    current().is_some_and(|now| Rc::ptr_eq(&now, payload))
+        && payload
+            .try_borrow()
+            .is_ok_and(|p| matches!(p.ids, Ids::NotMade))
+}
+
+/// Makes the ID list of the files on the clipboard while it is still the one held and `go_on` says
+/// so. Sent messages are answered between the paths. `false` when there was nothing to make.
+fn make_ids(go_on: &dyn Fn() -> bool) -> bool {
+    let Some(payload) = current() else {
+        return false;
+    };
+    let Some((build, paths)) = payload.try_borrow().ok().and_then(|p| {
+        matches!(p.ids, Ids::NotMade).then(|| (Rc::clone(&p.build_ids), p.paths.clone()))
+    }) else {
+        return false;
+    };
+    let wanted = || {
+        answer_sent_messages();
+        go_on() && still_to_make(&payload)
+    };
+    // The payload isn't borrowed meanwhile: a program may ask for the list from in here.
+    let ids = build(&paths, &wanted);
+    if still_to_make(&payload) && (ids.is_some() || go_on()) {
+        payload.borrow_mut().ids = Ids::Made(ids);
+    }
+    true
+}
+
 /// Whether a `SetClipboardData` promise (a null handle) worked: it returns NULL by design, so
 /// only a NULL together with a nonzero last error is a failure.
 const fn promise_failed(returned_null: bool, last_error: u32) -> Option<u32> {
@@ -474,7 +549,7 @@ fn set_on_owner(hwnd: HWND, paths: Vec<PathBuf>, cut: bool) -> Result<u32, Platf
         return Err(PlatformError::ClipboardEmpty);
     }
     let eager = paths.iter().any(|p| crate::windows::is_network_path(p));
-    let mut payload = Payload::new(paths, cut, eager, Box::new(ids_for_paths));
+    let mut payload = Payload::new(paths, cut, eager, Rc::new(ids_for_paths));
     // Made before the clipboard is opened, so a slow one doesn't hold it.
     let immediate = payload.immediate();
     let lazy = payload.lazy_formats();
@@ -487,6 +562,7 @@ fn set_on_owner(hwnd: HWND, paths: Vec<PathBuf>, cut: bool) -> Result<u32, Platf
         STATE.with(|s| *s.borrow_mut() = Some(Rc::clone(&shared)));
         for (format, bytes) in &immediate {
             put(*format, bytes)?;
+            shared.borrow_mut().given(*format);
         }
         for format in lazy {
             promise(format_id(*format))?;
@@ -515,24 +591,37 @@ fn on_render_format(cf: u32) {
             && let Some(bytes) = payload.render(*format)
         {
             // The program that asked gets nothing; there is no one to report to inside its paste.
-            if let Err(err) = put(*format, &bytes) {
-                log::warn!("clipboard: rendering {format:?} on request failed: {err}");
+            match put(*format, &bytes) {
+                Ok(()) => payload.given(*format),
+                Err(err) => {
+                    log::warn!("clipboard: rendering {format:?} on request failed: {err}");
+                }
             }
         }
     }
 }
 
-/// Renders the promised formats nobody asked for, while this window still owns the clipboard
-/// (`WM_RENDERALLFORMATS`, or before exit).
+/// Renders the promised formats nobody asked for and puts them on the clipboard, while this window
+/// still owns it (`WM_RENDERALLFORMATS`, before exit, or once Arke waits in the background).
+///
+/// They are made first, with the clipboard closed: the ID list of thousands of files takes
+/// seconds, and every other program that opens the clipboard meanwhile would fail or wait (#1888).
+/// It is opened only to put what was made.
 fn render_pending(hwnd: HWND) {
+    make_ids(&|| true);
     let Some(payload) = current() else {
         return;
     };
     let Ok(mut payload) = payload.try_borrow_mut() else {
         return;
     };
-    let pending = payload.pending();
-    if pending.is_empty() {
+    // Made above, so this is quick.
+    let rendered: Vec<(Format, Vec<u8>)> = payload
+        .pending()
+        .into_iter()
+        .filter_map(|format| payload.render(format).map(|bytes| (format, bytes)))
+        .collect();
+    if rendered.is_empty() {
         return;
     }
     let Ok(_clipboard) = OpenedClipboard::open(Some(hwnd)) else {
@@ -542,11 +631,12 @@ fn render_pending(hwnd: HWND) {
     if unsafe { GetClipboardOwner() }.ok() != Some(hwnd) {
         return;
     }
-    for format in pending {
-        if let Some(bytes) = payload.render(format) {
-            // Rendering before the owner goes away has no caller to report to; the format is
-            // just missing from the clipboard afterwards.
-            if let Err(err) = put(format, &bytes) {
+    for (format, bytes) in rendered {
+        // Rendering before the owner goes away has no caller to report to; the format is just
+        // missing from the clipboard afterwards.
+        match put(format, &bytes) {
+            Ok(()) => payload.given(format),
+            Err(err) => {
                 log::warn!("clipboard: rendering {format:?} ahead of time failed: {err}");
             }
         }
@@ -605,6 +695,19 @@ pub(super) fn render_all_now() {
     }
 }
 
+/// Once Arke's last window closed: renders what no program asked for yet, on the owner thread,
+/// without waiting for it. Then a program reading the clipboard while Arke waits in the background
+/// gets every format from the clipboard itself (#1888). Does nothing if Arke never put files on
+/// the clipboard; any thread.
+pub(super) fn render_all_soon() {
+    let Some(Some(owner)) = OWNER.get() else {
+        return;
+    };
+    // Nobody waits for the answer.
+    let (reply, _) = flume::bounded(1);
+    let _ = owner.send(Request::RenderAll { reply });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,7 +724,7 @@ mod tests {
     fn counted(eager: bool, ok: bool) -> (Payload, Rc<Cell<usize>>) {
         let calls = Rc::new(Cell::new(0));
         let seen = Rc::clone(&calls);
-        let build: IdListBuilder = Box::new(move |_| {
+        let build: IdListBuilder = Rc::new(move |_, _| {
             seen.set(seen.get() + 1);
             ok.then(|| vec![1, 2, 3])
         });
@@ -647,6 +750,12 @@ mod tests {
         assert_eq!(calls.get(), 1);
         assert_eq!(payload.render(Format::IdList), Some(vec![1, 2, 3]));
         assert_eq!(calls.get(), 1, "a second paste reuses them");
+        assert_eq!(
+            payload.pending(),
+            [Format::IdList],
+            "made, but not on the clipboard yet"
+        );
+        payload.given(Format::IdList);
         assert!(
             payload.pending().is_empty(),
             "nothing is left to render at exit"
@@ -682,7 +791,7 @@ mod tests {
 
     #[test]
     fn a_single_path_also_offers_its_file_name_at_once() {
-        let build: IdListBuilder = Box::new(|_| None);
+        let build: IdListBuilder = Rc::new(|_, _| None);
         let one = PathBuf::from("x.txt");
         let mut payload = Payload::new(vec![one.clone()], false, false, build);
         let immediate = payload.immediate();
@@ -710,7 +819,7 @@ mod tests {
             drop_effect_bytes(false),
             (DROPEFFECT_COPY | DROPEFFECT_LINK).to_le_bytes()
         );
-        let mut payload = Payload::new(paths(), true, false, Box::new(|_| None));
+        let mut payload = Payload::new(paths(), true, false, Rc::new(|_, _| None));
         assert_eq!(payload.immediate()[1].1, drop_effect_bytes(true));
     }
 
@@ -744,12 +853,82 @@ mod tests {
         std::fs::write(&a, "a").unwrap();
         std::fs::write(&b, "b").unwrap();
         let _com = Com::init().unwrap();
-        let bytes = ids_for_paths(&[a, b]).unwrap();
+        let bytes = ids_for_paths(&[a, b], &|| true).unwrap();
         let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
         assert_eq!(word(0), 2);
         assert!(word(4) < word(8) && word(8) < word(12));
         assert!((word(12) as usize) < bytes.len());
-        assert_eq!(ids_for_paths(&[]), None);
+        assert_eq!(ids_for_paths(&[], &|| true), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1888: while the ID list is made, a program that takes the clipboard (it sends the owner
+    /// `WM_DESTROYCLIPBOARD` and waits) is answered at once, and the list for the files it
+    /// replaced is given up.
+    #[test]
+    fn making_ids_answers_a_program_that_takes_the_clipboard() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Instant;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            DestroyWindow, SMTO_NORMAL, SendMessageTimeoutW,
+        };
+
+        let hwnd = create_window().unwrap();
+        let started = Arc::new(AtomicBool::new(false));
+        // Parses "forever", asking whether to go on as the real builder does before each path.
+        let first_asked = Arc::clone(&started);
+        let build: IdListBuilder = Rc::new(move |_, go_on| {
+            first_asked.store(true, Ordering::Release);
+            let until = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < until {
+                if !go_on() {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Some(vec![1])
+        });
+        let payload = Rc::new(RefCell::new(Payload::new(paths(), false, false, build)));
+        STATE.with(|s| *s.borrow_mut() = Some(Rc::clone(&payload)));
+
+        let window = hwnd.0.expose_provenance();
+        let taker = std::thread::spawn(move || {
+            while !started.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let sent = Instant::now();
+            // With a time limit, so a thread that doesn't answer fails the test instead of
+            // hanging it (the test thread joins this one).
+            // SAFETY: the window lives until this thread is joined below; no result is asked.
+            let answered = unsafe {
+                SendMessageTimeoutW(
+                    HWND(std::ptr::with_exposed_provenance_mut(window)),
+                    WM_DESTROYCLIPBOARD,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_NORMAL,
+                    3000,
+                    None,
+                )
+            };
+            (answered.0 != 0, sent.elapsed())
+        });
+        let began = Instant::now();
+        assert!(make_ids(&|| true));
+        let (answered, waited) = taker.join().unwrap();
+        assert!(answered, "the message was answered");
+        assert!(
+            waited < Duration::from_secs(2),
+            "answered at once: {waited:?}"
+        );
+        assert!(began.elapsed() < Duration::from_secs(8), "given up");
+        assert!(
+            current().is_none(),
+            "the files are no longer on the clipboard"
+        );
+        assert!(matches!(payload.borrow().ids, Ids::NotMade));
+        // SAFETY: the window was created on this thread above.
+        unsafe { DestroyWindow(hwnd) }.unwrap();
     }
 }
