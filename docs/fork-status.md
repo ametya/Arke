@@ -1,8 +1,8 @@
 # This fork: implementation status
 
 **Arke+** is an independent modified fork of [Koimsurai/Arke](https://github.com/Koimsurai/Arke), based on
-upstream 0.12.3 (`3f40e8d7`), with selected fixes from upstream 0.13.1 and 0.13.2, and released as
-Arke+ 0.13.2. The rest of the README and
+upstream 0.12.3 (`3f40e8d7`), with selected fixes and features from upstream 0.13.1, 0.13.2 and
+0.14.0, and released as Arke+ 0.14.0. The rest of the README and
 [features](features.md) describe upstream Arke; this page says what this fork added, what it only
 made partial, and what is still missing.
 
