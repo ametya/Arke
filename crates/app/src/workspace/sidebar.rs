@@ -2,7 +2,7 @@
 //!
 //! Tree children are listed on a background thread (`Fs::read_dir`); the UI thread only renders results.
 //! The tree under This PC follows the active pane's folder (#241): the folders down to it expand
-//! by themselves and close again once it moves elsewhere.
+//! by themselves and stay open until the user closes them (#2192).
 //! Favorites, This PC, Network and Tabs each collapse to their heading (remembered); Home doesn't.
 //! Home, Favorites, the Shelf, This PC and Network can be hidden from their heading's menu (Home's
 //! and the Shelf's from their rows') and
@@ -14,7 +14,6 @@
 //! Undo on a toast.
 //! The context menu is the sidebar's own small menu (open in new tab, pin, favorites, ...).
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -427,9 +426,6 @@ pub(crate) struct Sidebar {
     pub(super) saved_search_rename: Option<SavedSearchRename>,
     /// The pinned tab being renamed in place.
     pub(super) tab_rename: Option<super::tab_rename::TabRename>,
-    /// Folders the tree expanded by itself to show the current folder (#241). They collapse again
-    /// once the current folder moves elsewhere; folders the user expands are never in here.
-    pub(super) tree_auto: std::collections::HashSet<PathBuf>,
     /// The folder the tree last followed, and how many places This PC had then.
     pub(super) followed: Option<(PathBuf, usize)>,
     /// A follow is already scheduled for after this frame (the sidebar draws from `&self`).
@@ -515,7 +511,6 @@ impl Sidebar {
             favorite_rename: None,
             saved_search_rename: None,
             tab_rename: None,
-            tree_auto: HashSet::new(),
             followed: None,
             follow_pending: std::cell::Cell::new(false),
             follow_cancel: None,

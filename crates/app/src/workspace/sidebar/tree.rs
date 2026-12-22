@@ -120,14 +120,10 @@ impl Tree {
         true
     }
 
-    /// Opens `dir` under This PC for following the current folder; whether it was closed.
-    fn follow_open(&mut self, dir: &Path) -> bool {
-        self.open.insert(dir.to_path_buf())
-    }
-
-    /// Closes `dir` under This PC again once following no longer needs it open.
-    fn follow_close(&mut self, dir: &Path) {
-        self.open.remove(dir);
+    /// Opens `dir` under This PC for following the current folder. Following only opens: what it
+    /// opened stays open until the user closes it, whatever folder is current next.
+    fn follow_open(&mut self, dir: &Path) {
+        self.open.insert(dir.to_path_buf());
     }
 
     /// Whether `dir` must be listed to show `next` under it; if so it is marked as being listed.
@@ -202,12 +198,8 @@ impl Tree {
 
 impl Sidebar {
     /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
-    /// PC; either way the folder is the user's now, which following the current folder no longer
-    /// closes. Returns whether it opened without its subfolders listed yet.
+    /// PC. Returns whether it opened without its subfolders listed yet.
     pub(super) fn toggle_folder(&mut self, path: &Path, favorite: bool) -> bool {
-        if !favorite {
-            self.tree_auto.remove(path);
-        }
         self.tree.toggle(path, favorite)
     }
 
@@ -220,7 +212,6 @@ impl Sidebar {
         for path in gone {
             if self.tree.forget(path) {
                 changed = true;
-                self.tree_auto.retain(|p| !p.starts_with(path));
             }
             self.cursor_leaves(path);
         }
@@ -249,12 +240,12 @@ impl Sidebar {
             .map(|(depth, parent)| tree_key(favorite, depth, parent));
     }
 
-    /// Opens the tree under This PC down to `here` and closes what an earlier folder opened that
-    /// this one doesn't need. `mapped` says mapped drives are listed under This PC (Network is
-    /// hidden); `off` that following is off, or This PC is collapsed or hidden. Returns the
-    /// folders on the way still to be listed, in order, or `None` when nothing changed: following
-    /// is off, or `here` was followed already with as many places. A favorite that is the current
-    /// folder is followed too (#1486); it is the one marked, not its row under This PC.
+    /// Opens the tree under This PC down to `here`; nothing is closed, so what an earlier folder
+    /// opened stays open until the user closes it. `mapped` says mapped drives are listed under
+    /// This PC (Network is hidden); `off` that following is off, or This PC is collapsed or hidden.
+    /// Returns the folders on the way still to be listed, in order, or `None` when nothing changed:
+    /// following is off, or `here` was followed already with as many places. A favorite that is the
+    /// current folder is followed too (#1486); it is the one marked, not its row under This PC.
     pub(super) fn follow(
         &mut self,
         here: PathBuf,
@@ -273,21 +264,9 @@ impl Sidebar {
             cancel.store(true, Ordering::Relaxed);
         }
         let chain = follow_chain(places, &here, mapped);
-        let stale: Vec<PathBuf> = self
-            .tree_auto
-            .iter()
-            .filter(|dir| !chain.contains(*dir))
-            .cloned()
-            .collect();
-        for dir in &stale {
-            self.tree_auto.remove(dir);
-            self.tree.follow_close(dir);
-        }
         let mut to_list = Vec::new();
         for (ix, dir) in chain.iter().enumerate() {
-            if self.tree.follow_open(dir) {
-                self.tree_auto.insert(dir.clone());
-            }
+            self.tree.follow_open(dir);
             let next = chain.get(ix + 1).unwrap_or(&here);
             if self.tree.wants_listing(dir, next) {
                 to_list.push(dir.clone());
@@ -1006,9 +985,8 @@ impl Workspace {
     }
 
     /// Expands or collapses a folder of the tree under the favorites (`favorite`) or under This
-    /// PC. Expanding lists subfolders on a background thread. Either way the folder is the user's
-    /// now: following the current folder (#241) no longer closes it. The two trees open and
-    /// close on their own, also for the same folder (#424).
+    /// PC. Expanding lists subfolders on a background thread. The two trees open and close on
+    /// their own, also for the same folder (#424).
     pub(super) fn toggle_expand(&mut self, path: PathBuf, favorite: bool, cx: &mut Context<Self>) {
         if !self
             .sidebar
@@ -1115,9 +1093,9 @@ impl Workspace {
     }
 
     /// Opens the tree under This PC down to `here`, the active pane's folder, and marks it there
-    /// (#241). Folders opened for an earlier folder close again unless the new one needs them;
-    /// folders the user opened stay. Only the folders on the way are listed, one after another on
-    /// a background thread, and a newer folder stops an older listing.
+    /// (#241). Folders it opens stay open, as do folders the user opened (#2192). Only the
+    /// folders on the way are listed, one after another on a background thread, and a newer
+    /// folder stops an older listing.
     fn follow_tree(&mut self, here: Option<PathBuf>, cx: &mut Context<Self>) {
         let Some(here) = here else {
             // A page covers the folder: the tree stays as it is.
