@@ -105,7 +105,11 @@ done.
   milliseconds each, still two to six times faster than Windows.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
-- Pasting a picture or text makes a new file of it.
+- Pasting a picture or text makes a new file of it. Files pasted or dropped as virtual files
+  (Outlook attachments, browser images, files in zip folders, clipboard sharing between computers)
+  are written out and moved into place like copies; the source program is told once they arrived,
+  as File Explorer tells it, so tools that wait for that finish sending, and Cancel stops a paste
+  still waiting on a slow source (#1705).
 - A Properties window of its own (Alt+Enter): sizes, where a folder's space goes, attributes, the app
   a file opens with, SHA-256 and unblocking downloaded files. Windows' own is one click away. A whole
   drive is counted in seconds, from the search index or, with the search service, from the drive's
