@@ -813,8 +813,7 @@ fn program_lost(exe: &Path) {
     if std::env::current_exe().ok().as_deref() != Some(exe) {
         return;
     }
-    #[cfg(windows)]
-    crate::platform::windows::folder_handler::give_back_for_missing(exe);
+    crate::platform::takeover::give_back_for_missing(exe);
 }
 
 /// Puts the tarball's video host beside the program `exe` just put in place, so the two speak
