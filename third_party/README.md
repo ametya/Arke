@@ -607,6 +607,23 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   `a_released_renderer_neither_resizes_nor_draws`. The test modules in `directx_renderer.rs` and
   `util.rs` import the standard `test` attribute, which `gpui::test` hid, so the crate's tests
   build.
+- Input method placement (`src/events.rs` `handle_ime_request`, `ime_caret_bounds`,
+  `ime_caret_point`, `ime_physical_rect`, `client_rect_to_screen`, `ime_composition_form`,
+  `ime_candidate_form`, `update_ime_position`, `update_ime_enabled`; `src/window.rs`
+  `update_ime_position`, `WindowsWindowState::ime_field`). Upstream tells an input method where
+  the text is only when a composition starts (`WM_IME_STARTCOMPOSITION`), and tells it nothing
+  when the field can't answer then. The bridge Windows runs between IMM32 windows and the
+  input methods built on Text Services (Microsoft Pinyin, WeChat's) asks first with
+  `WM_IME_REQUEST`, which upstream left to `DefWindowProc`: `IMR_QUERYCHARPOSITION` is now
+  answered with the character's place on the screen, its line height and the field's rectangle
+  (screen coordinates), and `IMR_COMPOSITIONWINDOW` and `IMR_CANDIDATEWINDOW` with the forms set
+  at the start of a composition. A field that can't place its caret gives its own bounds instead
+  of nothing. Without an answer the candidate window went to a corner of the screen, or with
+  WeChat's input method didn't show (#2140). A text field taking the keyboard also gets the
+  window's input context back when the window has none (`ImmGetContext`, asked only when the
+  field changes), whatever the state kept here says (D#2075). The caret's point math is one
+  function for both places that set it. Test: `ime_positions_are_physical_pixels`. Worth
+  offering upstream.
 
 ## accesskit_windows 0.34.0
 
@@ -817,6 +834,12 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   over or dropping on the window sets the last input to the mouse. Such a drag sends no mouse
   moves of the window's own, so after a key press the keyboard stayed the last input, under which
   no hitbox counts as hovered, and a drop right after typing landed nowhere.
+- `src/window.rs` `Window::draw` and `take_unpainted_focused_input_handler`: a text field that
+  still has the focus but registered no input handler on a frame (it wasn't painted on it)
+  keeps the handler it had. Upstream left the platform with none for that frame, and Windows
+  turned the input method off, committing what it was composing as plain letters, then on again
+  with the next frame (D#2075). Focus anywhere else drops the handler as before. Test:
+  `src/input.rs` `a_focused_field_not_painted_keeps_its_input_handler`. Worth offering upstream.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

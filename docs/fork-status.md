@@ -2,7 +2,8 @@
 
 **Arke+** is an independent modified fork of [Koimsurai/Arke](https://github.com/Koimsurai/Arke), based on
 upstream 0.12.3 (`3f40e8d7`), with selected fixes and features from upstream 0.13.1, 0.13.2 and
-0.14.0, and released as Arke+ 0.14.0. The rest of the README and
+0.14.0. Arke+ 0.14.0 is released; the next release adds the selected stability fixes from
+upstream 0.14.1/0.14.2 development listed below. The rest of the README and
 [features](features.md) describe upstream Arke; this page says what this fork added, what it only
 made partial, and what is still missing.
 
@@ -19,6 +20,24 @@ made partial, and what is still missing.
 | Wasm plugins | `.wasm` commands run in a built-in [wasmi](https://wasmi-labs.github.io/wasmi/) interpreter with WASI; no `wasmtime` install is needed. Selected paths become arguments and `ARKE_FOLDER` names the folder. A sidecar JSON names the menu row and may declare a panel. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
 | Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), including a mounted Google Drive's `My Drive` and `Shared drives`, listed in the Windows sidebar, and marked with a provider badge. **Copy cloud link** runs the provider's own Windows context-menu command. Registered Windows Cloud Files roots also expose native state and Keep/Free actions; supported current Dropbox clients use this path. Provider APIs and account features are not implemented. | `crates/app/src/cloud_places.rs`, `crates/platform/src/windows/cloud.rs` |
 | Update signing for the fork | Releases are signed with a fork-specific minisign key; both upstream's public key and this fork's are built into `update_sig.rs`, so updates from either repository verify. The secret lives in this fork's Actions. | `crates/app/src/update_sig.rs`, `.github/workflows/release.yml` |
+
+## Upstream stability fixes prepared after 0.14.0
+
+These fixes from upstream 0.14.1 and the 0.14.2 development branch have been selected for the next
+Arke+ release:
+
+- Updates never leave `arke.exe` missing after a failed install, such as when a security program
+  removes the new version (#2169).
+- Clipboard formats left promised by Arke no longer keep other programs waiting after Arke goes to
+  the background or its windows close (#1888).
+- Closing a window releases its graphics, gesture and screen-reader resources while the window
+  still exists, in the order Windows expects, with timing logged if it still stalls (#1409).
+- Files pasted from clipboard-sharing tools are acknowledged when handled, and a waiting paste can
+  be cancelled (#1705).
+- Branches opened by the sidebar tree while following the current folder stay open until closed,
+  including mapped network drives (#2192, #2193).
+- Input method candidate windows stay next to the text in every text box, and the input method
+  stays on while a text box has the keyboard (#2140, D#2075).
 
 ## Upstream features used here, not changed by this fork
 

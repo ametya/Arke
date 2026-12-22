@@ -91,6 +91,9 @@ done.
 
 - As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
   for type, size and date ([search syntax](search.md)).
+- Typing with a Chinese, Japanese or Korean input method shows its candidate window next to the
+  text in every text box, the rename box in the file list included, and keeps the input method on
+  while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - Files and folders you open often come first in whole-computer results.
 
