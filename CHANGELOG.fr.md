@@ -2,6 +2,19 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.1 (2026-12-22)
+
+### Corrections
+
+- Les dossiers que l'arborescence de la barre latérale ouvre pour suivre le dossier actuel restent désormais ouverts lorsque vous passez à un autre dossier, jusqu'à ce que vous les fermiez vous-même (#2192)
+- La branche d'un lecteur réseau dans l'arborescence de la barre latérale reste ouverte après avoir quitté le lecteur (#2193)
+- Les fichiers collés ou déposés depuis un autre ordinateur via un outil de partage du presse-papiers signalent désormais à l'outil leur arrivée, comme le fait l'Explorateur de fichiers, pour qu'il finisse de les envoyer ; Annuler arrête un collage qui attend encore l'outil (#1705)
+- La fenêtre de candidats de la méthode de saisie s'affiche à côté du texte saisi dans chaque zone de texte, y compris la zone de renommage de la liste des fichiers, au lieu d'apparaître au mauvais endroit ou de ne pas s'afficher (#2140)
+- Saisir du chinois avec une méthode de saisie dans une zone de texte, y compris la zone de recherche, ne se transforme plus en simples lettres : la méthode de saisie reste active tant que la zone a le focus clavier (D#2075)
+- À la fermeture d'une fenêtre, ses graphismes, les gestes du pavé tactile et la prise en charge des lecteurs d'écran sont libérés tant que la fenêtre existe encore, dans l'ordre attendu par Windows ; c'est probablement ce qui laissait parfois Arke ne plus répondre après la fermeture de sa dernière fenêtre, et si cela se reproduit, le journal indique à quelle étape il s'est arrêté (#1409)
+- Si une mise à jour échoue en cours de route, par exemple lorsqu'un logiciel de sécurité supprime la nouvelle version, le fichier programme d'Arke ne disparaît plus, ce qui faisait répondre à l'Explorateur « Classe non enregistrée » pour chaque dossier (#2169)
+- Après la fermeture des fenêtres d'Arke, les fichiers copiés dans Arke ne bloquent plus les autres programmes sur le presse-papiers, ce qui pouvait empêcher de copier des fichiers depuis une session Bureau à distance (#1888)
+
 ## 0.14.0 (2026-12-21)
 
 ### Nouveautés

@@ -2,6 +2,19 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.1 (2026-12-22)
+
+### Correcciones
+
+- Las carpetas que el árbol de la barra lateral abre para seguir la carpeta actual ahora permanecen abiertas cuando vas a otra carpeta, hasta que las cierres tú mismo (#2192)
+- La rama de una unidad de red en el árbol de la barra lateral permanece abierta después de salir de la unidad (#2193)
+- Los archivos pegados o arrastrados desde otro equipo mediante una herramienta para compartir el portapapeles ahora avisan a la herramienta de que llegaron, igual que el Explorador de archivos, para que termine de enviarlos; Cancelar detiene un pegado que aún espera a la herramienta (#1705)
+- La ventana de candidatos del método de entrada se muestra junto al texto que se escribe en todos los cuadros de texto, incluido el cuadro de cambio de nombre de la lista de archivos, en lugar de en el lugar equivocado o no mostrarse (#2140)
+- Escribir chino con un método de entrada en un cuadro de texto, incluido el cuadro de búsqueda, ya no se convierte en letras simples: el método de entrada permanece activo mientras el cuadro tiene el foco del teclado (D#2075)
+- Al cerrar una ventana se liberan sus gráficos, los gestos del panel táctil y la compatibilidad con lectores de pantalla mientras la ventana aún existe, en el orden que espera Windows; esto es probablemente lo que a veces dejaba a Arke sin responder tras cerrar su última ventana, y si vuelve a ocurrir, el registro indica en qué paso se detuvo (#1409)
+- Si una actualización falla a medias, por ejemplo porque un programa de seguridad elimina la nueva versión, ya no falta el archivo del programa de Arke, que hacía que el Explorador respondiera a cada carpeta con «Clase no registrada» (#2169)
+- Tras cerrar las ventanas de Arke, los archivos copiados en Arke ya no dejan esperando a otros programas en el portapapeles, lo que podía impedir copiar archivos desde una sesión de Escritorio remoto (#1888)
+
 ## 0.14.0 (2026-12-21)
 
 ### Novedades

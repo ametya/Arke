@@ -2,10 +2,9 @@
 
 **Arke+** is an independent modified fork of [Koimsurai/Arke](https://github.com/Koimsurai/Arke), based on
 upstream 0.12.3 (`3f40e8d7`), with selected fixes and features from upstream 0.13.1, 0.13.2 and
-0.14.0. Arke+ 0.14.0 is released; the next release adds the selected stability fixes from
-upstream 0.14.1/0.14.2 development listed below. The rest of the README and
-[features](features.md) describe upstream Arke; this page says what this fork added, what it only
-made partial, and what is still missing.
+0.14.0, and selected stability fixes from upstream 0.14.1/0.14.2 development. Released as Arke+
+0.14.1. The rest of the README and [features](features.md) describe upstream Arke; this page says
+what this fork added, what it only made partial, and what is still missing.
 
 ## Added in this fork
 
@@ -21,10 +20,9 @@ made partial, and what is still missing.
 | Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), including a mounted Google Drive's `My Drive` and `Shared drives`, listed in the Windows sidebar, and marked with a provider badge. **Copy cloud link** runs the provider's own Windows context-menu command. Registered Windows Cloud Files roots also expose native state and Keep/Free actions; supported current Dropbox clients use this path. Provider APIs and account features are not implemented. | `crates/app/src/cloud_places.rs`, `crates/platform/src/windows/cloud.rs` |
 | Update signing for the fork | Releases are signed with a fork-specific minisign key; both upstream's public key and this fork's are built into `update_sig.rs`, so updates from either repository verify. The secret lives in this fork's Actions. | `crates/app/src/update_sig.rs`, `.github/workflows/release.yml` |
 
-## Upstream stability fixes prepared after 0.14.0
+## Upstream stability fixes in 0.14.1
 
-These fixes from upstream 0.14.1 and the 0.14.2 development branch have been selected for the next
-Arke+ release:
+These fixes from upstream 0.14.1 and the 0.14.2 development branch are included in Arke+ 0.14.1:
 
 - Updates never leave `arke.exe` missing after a failed install, such as when a security program
   removes the new version (#2169).

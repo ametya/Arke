@@ -2,6 +2,19 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.1 (2026-12-22)
+
+### Korrekturen
+
+- Die Ordner, die der Seitenleistenbaum öffnet, um dem aktuellen Ordner zu folgen, bleiben jetzt offen, wenn du zu einem anderen Ordner wechselst – bis du sie selbst schließt (#2192)
+- Der Zweig eines Netzlaufwerks im Seitenleistenbaum bleibt offen, nachdem du das Laufwerk verlassen hast (#2193)
+- Aus einem anderen Computer über ein Tool zum Teilen der Zwischenablage eingefügte oder abgelegte Dateien melden dem Tool jetzt wie im Datei-Explorer ihre Ankunft, sodass es den Rest sendet; Abbrechen beendet ein Einfügen, das noch auf das Tool wartet (#1705)
+- Das Kandidatenfenster der Eingabemethode erscheint in jedem Textfeld neben dem eingegebenen Text, auch im Umbenennungsfeld der Dateiliste, statt an der falschen Stelle oder gar nicht (#2140)
+- Chinesisch mit einer Eingabemethode in einem Textfeld, auch im Suchfeld, einzugeben, wird nicht mehr zu einfachen Buchstaben: Die Eingabemethode bleibt eingeschaltet, solange das Feld den Tastaturfokus hat (D#2075)
+- Beim Schließen eines Fensters werden Grafik, Touchpad-Gesten und Bildschirmleser-Unterstützung freigegeben, solange das Fenster noch existiert, und zwar in der Reihenfolge, die Windows erwartet. Das war wahrscheinlich der Grund, warum Arke nach dem Schließen des letzten Fensters manchmal nicht mehr reagierte; tritt es weiterhin auf, zeigt das Protokoll, bei welchem Schritt es hängen blieb (#1409)
+- Schlägt ein Update mittendrin fehl, etwa weil ein Sicherheitsprogramm die neue Version entfernt, fehlt danach nicht mehr Arkes Programmdatei – zuvor meldete der Explorer für jeden Ordner „Klasse nicht registriert“ (#2169)
+- Nach dem Schließen von Arkes Fenstern halten in Arke kopierte Dateien andere Programme nicht mehr an der Zwischenablage auf, was das Kopieren von Dateien aus einer Remotedesktop-Sitzung verhindern konnte (#1888)
+
 ## 0.14.0 (2026-12-21)
 
 ### Funktionen

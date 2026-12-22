@@ -2,6 +2,19 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.14.1 (2026-12-22)
+
+### Correções
+
+- As pastas que a árvore da barra lateral abre para acompanhar a pasta atual agora permanecem abertas quando você vai para outra pasta, até você fechá-las (#2192)
+- O ramo de uma unidade de rede na árvore da barra lateral permanece aberto depois que você sai da unidade (#2193)
+- Arquivos colados ou arrastados de outro computador por meio de uma ferramenta de compartilhamento da área de transferência agora avisam a ferramenta que chegaram, como o Explorador de Arquivos faz, para que ela termine de enviá-los; Cancelar interrompe uma colagem que ainda aguarda a ferramenta (#1705)
+- A janela de candidatos do método de entrada aparece ao lado do texto digitado em todas as caixas de texto, inclusive na caixa de renomear da lista de arquivos, em vez de no lugar errado ou não aparecer (#2140)
+- Digitar chinês com um método de entrada em uma caixa de texto, inclusive a caixa de pesquisa, não vira mais letras simples: o método de entrada permanece ativo enquanto a caixa tem o foco do teclado (D#2075)
+- Ao fechar uma janela, seus gráficos, gestos do touchpad e suporte a leitores de tela são liberados enquanto a janela ainda existe, na ordem que o Windows espera — provavelmente o que às vezes deixava o Arke sem responder depois de fechar a última janela; se ainda acontecer, o log mostra em qual etapa parou (#1409)
+- Quando uma atualização falha no meio, por exemplo porque um programa de segurança remove a nova versão, o arquivo do programa do Arke não fica mais ausente, o que fazia o Explorador responder a cada pasta com "Classe não registrada" (#2169)
+- Depois de fechar as janelas do Arke, os arquivos copiados nele não deixam mais outros programas esperando na área de transferência, o que podia impedir copiar arquivos de uma sessão de Área de Trabalho Remota (#1888)
+
 ## 0.14.0 (2026-12-21)
 
 ### Novidades
