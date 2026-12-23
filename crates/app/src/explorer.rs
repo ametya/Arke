@@ -88,7 +88,8 @@ pub(crate) use dnd::{
     Added, DragPreview, DraggedFiles, DraggingOutside, DropPlace, Edges, FileDrag, Look,
     PendingDragOut, PendingDrop, RecycledDrag, RightDrag, ScrollAxis, ShelfDrag, TakesDrops,
     clear_drop_hover, decide_other, edge_scroller, end_list_drag, favorite_leaves_at, hovered_at,
-    list_drag_ended, new_drop_folder, report_nothing, stop_drag, told_highlight,
+    keys_changed_mid_drag, list_drag_ended, new_drop_folder, report_nothing, stop_drag,
+    told_highlight,
 };
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
@@ -408,8 +409,9 @@ pub(crate) enum AppEvent {
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
-    /// looked up.
+    /// looked up. `from` is the folder shortcut itself.
     ShortcutTarget {
+        from: PathBuf,
         target: PathBuf,
         token: u64,
     },
@@ -645,6 +647,9 @@ pub(crate) enum ExplorerEvent {
     PageHidden {
         kind: NavKind,
     },
+    /// Refresh was asked (the button, F5, the menu) while the pane is on `page`: the workspace
+    /// refreshes what the tab shows, the page, as well as the folder under it.
+    RefreshPage(NavPage),
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
     /// Up from a drive's root (#878): the workspace shows Home in this tab with the keyboard on
@@ -1014,6 +1019,9 @@ pub(crate) struct Explorer {
     /// The sidebar's places, shared: the sidebar, the rail and Home take them on every frame,
     /// before drawing needs `cx` to itself, and a copy of the list would be made each time.
     pub(crate) places: Arc<[Place]>,
+    /// Where the known folders (Desktop, Downloads...) are, made from `places` whenever they
+    /// are set ([`Self::set_places`]): the one map their names and icons come from (#1820).
+    pub(crate) known: Arc<crate::known_places::KnownMap>,
     pub(crate) pane: PaneInfo,
     /// Dual pane folder compare: how this pane's items differ from the other side's, by name.
     /// Dropped on navigation.
@@ -1096,6 +1104,9 @@ pub(crate) struct Explorer {
     /// they look like a folder shortcut themselves: a share whose root holds a `desktop.ini` and
     /// `target.lnk` pointing back at it was opened over and over (#1007).
     shortcut_targets: Vec<PathBuf>,
+    /// The folder shortcuts this pane went through and where they led (shortcut, target), so a
+    /// folder asked for by the shortcut again finds the tab showing its target.
+    shortcut_origins: Vec<(PathBuf, PathBuf)>,
     last_timing: Option<ListTiming>,
     started_at: Instant,
     pub(crate) metrics: Metrics,
@@ -1374,6 +1385,7 @@ impl Explorer {
             ops_list: op_view::OpsList::default(),
             notice: view::toasts::Notice::new(),
             places: Arc::default(),
+            known: Arc::default(),
             pane: PaneInfo::default(),
             compare: None,
             press: Press::default(),
@@ -1409,6 +1421,7 @@ impl Explorer {
             showing_cached: false,
             retry_token: 0,
             shortcut_targets: Vec::new(),
+            shortcut_origins: Vec::new(),
             last_timing: None,
             started_at,
             metrics: Metrics::default(),

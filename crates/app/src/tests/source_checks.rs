@@ -713,6 +713,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the crash log writer's queue; never drawn",
     ),
     (
+        "crashlog.rs WHO",
+        "the user and machine names the log leaves out; read once, never drawn",
+    ),
+    (
         "explorer.rs CLAIMED",
         "cold-start timing logged once; never drawn",
     ),

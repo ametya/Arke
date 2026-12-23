@@ -26,7 +26,7 @@ impl Explorer {
             AppEvent::Places(places) => {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
-                self.places = places.into();
+                self.set_places(places.into());
                 self.folder_view_on_places(cx);
                 cx.notify();
             }
@@ -69,12 +69,18 @@ impl Explorer {
                 cx.notify();
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
-            AppEvent::ShortcutTarget { target, token } => {
+            AppEvent::ShortcutTarget {
+                from,
+                target,
+                token,
+            } => {
                 // Not when another folder was opened while a slow server answered.
                 if self.retry_token == token {
                     if !self.shortcut_targets.contains(&target) {
                         self.shortcut_targets.push(target.clone());
                     }
+                    self.shortcut_origins.retain(|(f, _)| *f != from);
+                    self.shortcut_origins.push((from, target.clone()));
                     self.navigate(target, NavKind::New, cx);
                 }
             }
@@ -556,7 +562,11 @@ impl Explorer {
         let token = self.retry_token;
         spawn_thread("folder-shortcut", move || {
             if let Some((target, _)) = shell.shortcut_target(&lnk) {
-                let _ = tx.send(AppEvent::ShortcutTarget { target, token });
+                let _ = tx.send(AppEvent::ShortcutTarget {
+                    from: path,
+                    target,
+                    token,
+                });
             } else if let Err(error) = shell.open(&lnk, None) {
                 let _ = tx.send(AppEvent::OpenFailed { path: lnk, error });
             }

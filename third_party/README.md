@@ -404,6 +404,46 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   not dispatched to GPUI, as in zed-industries/zed#67410. Upstream dispatched it first: a
   listener that stopped it kept the window from resizing, and since the system's resize loop
   takes the release, the others were left with a press that never ended. (#658)
+- `src/events.rs` `handle_hit_test_msg`, `resize_border_at`, `resize_band_width`,
+  `frame_resizes_side`, `frame_answer` (replacing upstream's inline top-band test and
+  `get_frame_thicknessy`), `src/util.rs` `frame_needs_redirection_bitmap`, and `src/window.rs`
+  `WindowsWindow::new`: all eight resize borders of a window without the system title bar are
+  worked out in one place from the window rectangle, the frame the system keeps on each side and
+  a band of the sizing frame plus padded border, never thinner than 8 px at 96 DPI. A side whose
+  frame is at least half the band is resized by that frame and keeps the system's answer there; a
+  thinner one (the top, or any side where the client area reaches the window's edge) gets the band
+  inside the client area, as the top had; where the frame gets no resize border from the system,
+  the window's own answer is used. Each corner takes up to twice the band of its two edges. On
+  Windows 10 1809 (LTSC 2019) only the top resized, and the top corners only by their outermost
+  pixels; there a resizable window that isn't a popup is also made without
+  `WS_EX_NOREDIRECTIONBITMAP`, so its frame gets mouse input while it still draws through
+  DirectComposition. Tests: `the_resize_band_has_a_sane_width`,
+  `the_resize_borders_follow_the_systems_frame`,
+  `a_window_without_a_frame_is_resized_from_inside_its_edges`,
+  `the_corners_take_the_ends_of_their_edges`,
+  `windows_10_1809_at_150_percent_resizes_by_every_edge`,
+  `a_side_is_resized_by_a_frame_half_the_band_or_wider`,
+  `the_frame_keeps_the_systems_resize_borders_and_replaces_the_rest`,
+  `only_1809_needs_a_redirection_bitmap_for_its_frame`. (#1868)
+- `src/events.rs` `handle_nc_mouse_down_msg`, `handle_mouse_down_msg`,
+  `caption_double_in_client`, `window_control_at`, `release_taken_press`, `taken_release`,
+  `lost_release`, `button_vk`, `log_caption_press`, and `src/window.rs` `CaptionClicks`,
+  `CaptionPress`, `DoubleClickRule`, `ClickState::system_rule` and
+  `WindowsWindowState::caption_clicks`: a double click on the title bar sent by a program
+  (`SendInput` with down, up, down, up in one batch, no time and no move between: AutoHotkey's
+  `Click 2`) didn't maximize the window; the same presses 90 ms apart did. Each left press on the
+  title bar is now counted by the system's own double-click rule (its time and rectangle, by
+  message time and screen point), and a release the system's move loop kept is told to the app as
+  a lost one so the second press isn't held by the press guard. A second press the system
+  reported as a single `WM_NCLBUTTONDOWN` goes to `DefWindowProc` as the `WM_NCLBUTTONDBLCLK` it
+  is, as does one that arrived as a client press where the app has the title bar. A double click
+  the system reported as one is left to it, as before, and the press after a double click starts
+  over. Each title bar press logs one line. Tests:
+  `a_release_the_system_kept_is_told_as_a_lost_one`, `each_button_is_read_from_its_own_key`,
+  `a_sent_double_click_with_no_time_between_counts`,
+  `a_sent_double_click_on_the_title_bar_is_one`,
+  `the_systems_double_click_on_the_title_bar_stays_its_own`,
+  `presses_too_late_or_too_far_apart_are_single`, `a_pair_ends_anywhere_else`. (#1754)
 - `src/events.rs` `WM_PASTE`, `handle_paste_msg`, `paste_keystroke`: the message is delivered
   to the app as a Ctrl+V key press (carrying its own Ctrl, not the thread's key state), so the
   focused element pastes through its Ctrl+V binding: text in a text box, files in the file list.

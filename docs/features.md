@@ -37,6 +37,8 @@ done.
   Saved searches in Favorites, reopens in that scope, and can be renamed from its row (F2 or
   Rename).
 - Each folder remembers its view and sort.
+- User folders you moved to another drive (Desktop, Downloads, Documents and so on) keep their names
+  and icons in the list, the path bar and tab titles.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.
@@ -63,6 +65,10 @@ done.
 
 ## Arrange the window
 
+- Right-click menus and drop-down lists open on the monitor you clicked, also after the window moved
+  to a monitor with another display scale.
+- Double-clicking the title bar maximizes and restores the window, also when a macro or mouse tool
+  sends the double-click rather than a hand.
 - The layout editor, the pen beside Refresh: drag the pane bar's buttons and the sidebar's sections
   where you want them and hide what you don't use. It works from the keyboard too, and Reset all puts
   everything back.
@@ -103,10 +109,14 @@ done.
   queue up and can be paused, with optional verify after copy or hand-off to another copy program
   such as TeraCopy (experimental). Many small files between local SSDs are copied several at a time,
   much faster than one by one.
+- While dragging, Shift moves, Ctrl copies and Ctrl+Shift makes shortcuts, on any drive, as in File
+  Explorer; the drag card says so as soon as a key goes down or up.
 - Big folders go to the Recycle Bin at once on local drives, since Windows doesn't check every file
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
+- An open Recycle Bin follows deletes and restores made anywhere (Arke, File Explorer, other
+  programs) on every drive, and Refresh lists the bin again.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Pasting a picture or text makes a new file of it. Files pasted or dropped as virtual files
@@ -146,7 +156,8 @@ done.
 - Optionally (experimental) open folders in Arke instead of File Explorer (folders opened from other
   apps included), also "Show in folder" from browsers and "Open file location" from other apps. File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
-  "Win+E and the File Explorer icon open Arke too". See
+  "Win+E and the File Explorer icon open Arke too". Opening a folder shortcut from outside Arke
+  again brings forward the tab already showing where it leads instead of opening another tab. See
   [what it changes](system-changes.md#open-folders-in-arke).
 - Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface

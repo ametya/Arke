@@ -86,6 +86,20 @@ pub(crate) fn shown_name(names: &Names, path: &Path) -> Option<String> {
     })
 }
 
+/// What a folder is called where no custom names are at hand: its last component, the share name
+/// of a UNC root (`\\server\share` -> `share`), or the whole path for drive roots.
+pub(crate) fn folder_name(path: &Path) -> String {
+    if let Some(name) = path.file_name() {
+        return name.to_string_lossy().into_owned();
+    }
+    if let Some(Component::Prefix(prefix)) = path.components().next()
+        && let Prefix::UNC(_, share) | Prefix::VerbatimUNC(_, share) = prefix.kind()
+    {
+        return share.to_string_lossy().into_owned();
+    }
+    path.display().to_string()
+}
+
 /// A share's default name: `\\nas\docs` -> "docs (nas)".
 pub(crate) fn share_label(share: &Path) -> String {
     let s = share.to_string_lossy();

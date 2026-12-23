@@ -136,13 +136,13 @@ impl WindowsWindowInner {
             // If you don't interact with any elements, this will fall through to the windows default
             // behavior of toggling whether the window is maximized.
             WM_NCLBUTTONDBLCLK | WM_NCLBUTTONDOWN => {
-                self.handle_nc_mouse_down_msg(handle, MouseButton::Left, wparam, lparam)
+                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Left, wparam, lparam)
             }
             WM_NCRBUTTONDOWN => {
-                self.handle_nc_mouse_down_msg(handle, MouseButton::Right, wparam, lparam)
+                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Right, wparam, lparam)
             }
             WM_NCMBUTTONDOWN => {
-                self.handle_nc_mouse_down_msg(handle, MouseButton::Middle, wparam, lparam)
+                self.handle_nc_mouse_down_msg(handle, msg, MouseButton::Middle, wparam, lparam)
             }
             WM_NCLBUTTONUP => {
                 self.handle_nc_mouse_up_msg(handle, MouseButton::Left, wparam, lparam)
@@ -627,6 +627,11 @@ impl WindowsWindowInner {
         button: MouseButton,
         lparam: LPARAM,
     ) -> Option<isize> {
+        if button == MouseButton::Left
+            && let Some(answer) = self.caption_double_in_client(handle, lparam)
+        {
+            return Some(answer);
+        }
         unsafe { SetCapture(handle) };
         let pressed = &self.state.pressed_buttons;
         pressed.set(pressed.get() | button_bit(button));
@@ -793,12 +798,7 @@ impl WindowsWindowInner {
             MouseButton::Navigate(NavigationDirection::Forward),
         ] {
             if pressed & button_bit(button) != 0 {
-                func(PlatformInput::MouseUp(MouseUpEvent {
-                    button,
-                    position: point(px(-100_000.), px(-100_000.)),
-                    modifiers: current_modifiers(),
-                    click_count: 0,
-                }));
+                func(lost_release(button));
             }
         }
         self.state.callbacks.input.set(Some(func));
@@ -1458,38 +1458,61 @@ impl WindowsWindowInner {
             return None;
         }
 
-        let mut cursor_point = POINT {
+        let screen_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
         };
+        let mut cursor_point = screen_point;
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
 
-        if self.hide_title_bar {
-            let dpi = unsafe { GetDpiForWindow(handle) };
-            // We do not use the OS title bar, so the default `DefWindowProcW` will only register a 1px edge for resizes
-            // We need to calculate the frame thickness ourselves and do the hit test manually.
-            let frame_y = get_frame_thicknessx(dpi);
-            let frame_x = get_frame_thicknessy(dpi);
-            if self.is_resizable
-                && !self.state.is_maximized()
-                && 0 <= cursor_point.y
-                && cursor_point.y <= frame_y
-            {
-                // x-axis actually goes from -frame_x to 0
-                return Some(if cursor_point.x <= 0 {
-                    HTTOPLEFT
-                } else {
-                    let mut rect = Default::default();
-                    unsafe { GetWindowRect(handle, &mut rect) }.log_err();
-                    // right and bottom bounds of RECT are exclusive, thus `-1`
-                    let right = rect.right - rect.left - 1;
-                    // the bounds include the padding frames, so accommodate for both of them
-                    if right - 2 * frame_x <= cursor_point.x {
-                        HTTOPRIGHT
-                    } else {
-                        HTTOP
-                    }
-                } as _);
+        let mut client = RECT::default();
+        let client_known = unsafe { GetClientRect(handle, &mut client) }.is_ok();
+        let in_client = !client_known || in_client_area(cursor_point, &client);
+
+        // Arke (#1868): a window without the system title bar is resized by the borders worked
+        // out in `resize_border_at`, the one place for all eight. The system answers the frame
+        // it keeps left, right and below; the top has no frame left (see
+        // `handle_calc_client_size`), so its band lies inside the client area. On Windows 10
+        // 1809 (LTSC 2019) the other three sides didn't resize either: a side whose frame is too
+        // thin gets the band inside the client area as the top does, and a frame where the
+        // system gives no resize border gets this answer instead.
+        if self.hide_title_bar
+            && self.is_resizable
+            && !self.state.is_maximized()
+            && client_known
+            && let Some(window) = window_rect(handle)
+        {
+            // The client area's corner on screen; `ScreenToClient` only shifts the point.
+            let client_left = screen_point.x - cursor_point.x;
+            let client_top = screen_point.y - cursor_point.y;
+            let frame = FrameInsets {
+                left: client_left - window.left,
+                top: client_top - window.top,
+                right: window.right - (client_left + client.right),
+                bottom: window.bottom - (client_top + client.bottom),
+            };
+            let at = POINT {
+                x: screen_point.x - window.left,
+                y: screen_point.y - window.top,
+            };
+            let size = (window.right - window.left, window.bottom - window.top);
+            let band = resize_band(handle);
+            let own = resize_border_at(at, size, frame, band);
+            if in_client {
+                if let Some(hit) = own {
+                    note_resize_band_inside(frame, band);
+                    return Some(hit as isize);
+                }
+            } else {
+                // The system's answer where it has a resize border, as before, so its bottom
+                // corners stay as they are; ours where it has none, and at the top, whose frame
+                // the system no longer has.
+                let system = unsafe { DefWindowProcW(handle, WM_NCHITTEST, WPARAM(0), lparam) }.0;
+                let answer = frame_answer(own, system);
+                if own.is_some() && !is_resize_border(system as u32) {
+                    note_resize_border_replaced(system, answer as u32);
+                }
+                return Some(answer);
             }
         }
 
@@ -1498,44 +1521,89 @@ impl WindowsWindowInner {
         // window controls are areas of the client, and the app answers for the point where it
         // last saw the pointer, not this one: asked out here, a title bar the pointer just left
         // could take the border's place. So it isn't asked.
-        let mut client = RECT::default();
-        if unsafe { GetClientRect(handle, &mut client) }.is_ok()
-            && !in_client_area(cursor_point, &client)
-        {
+        if !in_client {
             return None;
         }
 
-        // Arke: not asked during a modal drag, when the app can't answer (see `begin_modal_drag`).
-        let callback = if in_modal_drag() {
-            None
-        } else {
-            self.state.callbacks.hit_test_window_control.take()
-        };
-        let mut callback = callback?;
-        // Arke: asked for this point, which the system asks about, as File Explorer answers; the
-        // point where the app last saw the pointer is a move behind (the pointer jumped onto the
-        // maximize button: no snap layouts, #658).
+        self.window_control_at(cursor_point)
+            .and_then(|area| match area {
+                WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
+                WindowControlArea::Drag => None,
+                WindowControlArea::Close => Some(HTCLOSE as _),
+                WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
+                WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
+                WindowControlArea::Max => Some(HTNOWHERE as _),
+                WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
+                WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
+                WindowControlArea::Min => Some(HTNOWHERE as _),
+            })
+    }
+
+    /// Arke: the window control the app draws at `client` (physical pixels in the client area),
+    /// if any. Asked for this point, which the system asks about, as File Explorer answers; the
+    /// point where the app last saw the pointer is a move behind (the pointer jumped onto the
+    /// maximize button: no snap layouts, #658). Not asked during a modal drag or an input
+    /// callback, when the app can't answer (see `begin_modal_drag`).
+    fn window_control_at(&self, client: POINT) -> Option<WindowControlArea> {
+        if in_modal_drag() {
+            return None;
+        }
+        let mut callback = self.state.callbacks.hit_test_window_control.take()?;
         let scale_factor = self.state.scale_factor.get();
         let area = callback(logical_point(
-            cursor_point.x as f32,
-            cursor_point.y as f32,
+            client.x as f32,
+            client.y as f32,
             scale_factor,
         ));
         self.state
             .callbacks
             .hit_test_window_control
             .set(Some(callback));
-        area.and_then(|area| match area {
-            WindowControlArea::Drag if self.is_movable => Some(HTCAPTION as _),
-            WindowControlArea::Drag => None,
-            WindowControlArea::Close => Some(HTCLOSE as _),
-            WindowControlArea::Max if self.is_resizable => Some(HTMAXBUTTON as _),
-            WindowControlArea::Max if self.is_movable => Some(HTCAPTION as _),
-            WindowControlArea::Max => Some(HTNOWHERE as _),
-            WindowControlArea::Min if self.is_minimizable => Some(HTMINBUTTON as _),
-            WindowControlArea::Min if self.is_movable => Some(HTCAPTION as _),
-            WindowControlArea::Min => Some(HTNOWHERE as _),
-        })
+        area
+    }
+
+    /// Arke (#1754): a left press in the client area at `lparam` (client pixels). If it is the
+    /// second press of a double click begun on the title bar and the app has the title bar there
+    /// too, the system's hit test found the client area this time (it couldn't ask the app), and
+    /// the press does what a double click on the title bar does. Returns the answer then.
+    fn caption_double_in_client(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+        let client = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        let mut screen = client;
+        if !unsafe { ClientToScreen(handle, &mut screen) }.as_bool() {
+            self.state.caption_clicks.forget();
+            return None;
+        }
+        // Message times are milliseconds that wrap around; the bits are what count.
+        let time = unsafe { GetMessageTime() }.cast_unsigned();
+        let rule = self.state.click_state.system_rule();
+        if !self
+            .state
+            .caption_clicks
+            .press_in_client(time, screen, rule)
+        {
+            return None;
+        }
+        let area = self.window_control_at(client);
+        let title_bar = area == Some(WindowControlArea::Drag) && self.is_movable;
+        log::info!(
+            "title bar: the second press of a double click arrived as a client press (the app has \
+             {area:?} there){}",
+            if title_bar {
+                "; taken as a double click on the title bar"
+            } else {
+                ""
+            }
+        );
+        if !title_bar {
+            return None;
+        }
+        let at = LPARAM(((screen.y as u16 as isize) << 16) | (screen.x as u16 as isize));
+        Some(
+            unsafe { DefWindowProcW(handle, WM_NCLBUTTONDBLCLK, WPARAM(HTCAPTION as usize), at) }.0,
+        )
     }
 
     fn handle_nc_mouse_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
@@ -1564,6 +1632,7 @@ impl WindowsWindowInner {
     fn handle_nc_mouse_down_msg(
         &self,
         handle: HWND,
+        msg: u32,
         button: MouseButton,
         wparam: WPARAM,
         lparam: LPARAM,
@@ -1575,7 +1644,28 @@ impl WindowsWindowInner {
         if button == MouseButton::Left && is_resize_border(wparam.0 as u32) {
             return None;
         }
+        // Arke (#1754): what a left press on the title bar is, by the system's message and its own
+        // double-click rule (see `CaptionPress`).
+        let caption = (button == MouseButton::Left && wparam.0 as u32 == HTCAPTION).then(|| {
+            let at = POINT {
+                x: lparam.signed_loword().into(),
+                y: lparam.signed_hiword().into(),
+            };
+            let time = unsafe { GetMessageTime() }.cast_unsigned();
+            let rule = self.state.click_state.system_rule();
+            self.state
+                .caption_clicks
+                .press(msg == WM_NCLBUTTONDBLCLK, time, at, rule)
+        });
+        if button == MouseButton::Left && caption.is_none() {
+            // On the frame or a caption button: no double click on the title bar goes on.
+            self.state.caption_clicks.forget();
+        }
+        // Arke (#1754): whether the app was told about this press (see `release_taken_press`).
+        let mut told = false;
+        let mut click_count = 0;
         if let Some(mut func) = self.state.callbacks.input.take() {
+            told = true;
             let scale_factor = self.state.scale_factor.get();
             let mut cursor_point = POINT {
                 x: lparam.signed_loword().into(),
@@ -1583,7 +1673,7 @@ impl WindowsWindowInner {
             };
             unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
             let physical_point = point(DevicePixels(cursor_point.x), DevicePixels(cursor_point.y));
-            let click_count = self.state.click_state.update(button, physical_point);
+            click_count = self.state.click_state.update(button, physical_point);
 
             let input = PlatformInput::MouseDown(MouseDownEvent {
                 button,
@@ -1596,10 +1686,33 @@ impl WindowsWindowInner {
             self.state.callbacks.input.set(Some(func));
 
             if handled {
+                if let Some(caption) = caption {
+                    log_caption_press(msg, caption, click_count, "the app took it");
+                }
                 return Some(0);
             }
         } else {
         };
+
+        // Arke (#1754): the second press of a double click on the title bar that the system
+        // reported as a single press does what the system does with a double click there
+        // (maximize or restore), instead of starting the move loop.
+        if caption == Some(CaptionPress::Missed) {
+            log_caption_press(
+                msg,
+                CaptionPress::Missed,
+                click_count,
+                "taken as a double click",
+            );
+            return Some(unsafe { DefWindowProcW(handle, WM_NCLBUTTONDBLCLK, wparam, lparam) }.0);
+        }
+        if let Some(caption) = caption {
+            let what = match caption {
+                CaptionPress::Double => "the system's double click",
+                CaptionPress::Single | CaptionPress::Missed => "a single press",
+            };
+            log_caption_press(msg, caption, click_count, what);
+        }
 
         // Since these are handled in handle_nc_mouse_up_msg we must prevent the default window proc
         if button == MouseButton::Left {
@@ -1607,12 +1720,42 @@ impl WindowsWindowInner {
                 HTMINBUTTON => self.state.nc_button_pressed.set(Some(HTMINBUTTON)),
                 HTMAXBUTTON => self.state.nc_button_pressed.set(Some(HTMAXBUTTON)),
                 HTCLOSE => self.state.nc_button_pressed.set(Some(HTCLOSE)),
-                _ => return None,
+                _ => {
+                    // Arke (#1754): `DefWindowProc` runs here rather than after this returns, so
+                    // what it did with the press can be told to the app.
+                    let answer = unsafe { DefWindowProcW(handle, msg, wparam, lparam) };
+                    if told {
+                        self.release_taken_press(button);
+                    }
+                    return Some(answer.0);
+                }
             };
             Some(0)
         } else {
             None
         }
+    }
+
+    /// Arke (#1754): `DefWindowProc` has handled a press of `button` on the frame that the app was
+    /// told about. On the title bar it runs the system's move loop, which ends on the release and
+    /// keeps it: no `WM_NCLBUTTONUP` follows. The app went on holding the press until the pointer
+    /// next moved, and Arke takes a second press of a button it holds for a press whose release
+    /// went elsewhere: it kept the second press of a double click for itself, so `DefWindowProc`
+    /// never saw the `WM_NCLBUTTONDBLCLK` and the window wasn't maximized. A double click made
+    /// by hand got through because the move the system sends after its loop came first; one a
+    /// program sends (`SendInput`) has its second press queued already, ahead of that move. So
+    /// a release the system kept is told to the app now, as for a press another window took
+    /// (`handle_capture_changed_msg`). A press it didn't keep (the button is still down, as after
+    /// the double click itself) gets its own release as before.
+    fn release_taken_press(&self, button: MouseButton) {
+        let Some(release) = taken_release(button, is_virtual_key_pressed(button_vk(button))) else {
+            return;
+        };
+        let Some(mut func) = self.state.callbacks.input.take() else {
+            return;
+        };
+        func(release);
+        self.state.callbacks.input.set(Some(func));
     }
 
     fn handle_nc_mouse_up_msg(
@@ -2418,10 +2561,164 @@ fn get_frame_thicknessx(dpi: u32) -> i32 {
     resize_frame_thickness + padding_thickness
 }
 
-fn get_frame_thicknessy(dpi: u32) -> i32 {
-    let resize_frame_thickness = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) };
-    let padding_thickness = unsafe { GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) };
-    resize_frame_thickness + padding_thickness
+/// Arke (#1868): the resize border's width at 96 DPI when the system metrics give less: the
+/// width Windows 10 and 11 give it by default (a 4 px sizing frame and a 4 px padded border).
+const DEFAULT_RESIZE_BAND: i32 = 8;
+
+/// Arke (#1868): the width of the band along the window's edges that resizes it, in physical
+/// pixels at `dpi`, from the system's sizing frame and padded border at that DPI. Never less than
+/// the default width scaled to `dpi`, so a metric that comes back empty can't leave a border too
+/// thin to grab; a `dpi` of 0 (no window) counts as 96.
+pub(crate) fn resize_band_width(size_frame: i32, padded_border: i32, dpi: u32) -> i32 {
+    let dpi = if dpi == 0 {
+        96
+    } else {
+        dpi.min(i32::MAX as u32) as i32
+    };
+    let floor = (DEFAULT_RESIZE_BAND * dpi + 48) / 96;
+    (size_frame.max(0) + padded_border.max(0)).max(floor)
+}
+
+/// Arke (#1868): [`resize_band_width`] for the window's current DPI.
+fn resize_band(handle: HWND) -> i32 {
+    let dpi = unsafe { GetDpiForWindow(handle) };
+    let (size_frame, padded_border) = unsafe {
+        (
+            GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi),
+            GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi),
+        )
+    };
+    resize_band_width(size_frame, padded_border, dpi)
+}
+
+/// Arke (#1868): the window's rectangle on screen, frame included.
+fn window_rect(handle: HWND) -> Option<RECT> {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(handle, &mut rect) }.log_err()?;
+    Some(rect)
+}
+
+/// Arke (#1868): how far the client area lies inside the window's rectangle on each side, in
+/// physical pixels: the frame the system keeps there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FrameInsets {
+    pub(crate) left: i32,
+    pub(crate) top: i32,
+    pub(crate) right: i32,
+    pub(crate) bottom: i32,
+}
+
+/// Arke (#1868): which resize border, if any, the point `at` is on, for every edge and corner of a
+/// window without the system title bar. `at` is relative to the window rectangle's top left,
+/// `size` is that rectangle's width and height, `frame` the system's frame on each side and
+/// `band` the width from [`resize_band_width`].
+///
+/// A side whose frame is at least half the band is resized by that frame, which is where the
+/// system answers the resize borders on Windows 10 and 11 (left, right and below). A side with
+/// less (the top, which the title bar was taken from, or any side where the client area reaches
+/// the window's edge, as it may on Windows 10 1809) is resized by a band that wide reaching into
+/// the window from its edge. A corner takes the ends of its two edges, as far as twice the
+/// band along each, so it is easy to hit.
+pub(crate) fn resize_border_at(
+    at: POINT,
+    size: (i32, i32),
+    frame: FrameInsets,
+    band: i32,
+) -> Option<u32> {
+    let (width, height) = size;
+    if at.x < 0 || at.y < 0 || at.x >= width || at.y >= height {
+        return None;
+    }
+    let reach = |inset: i32| {
+        if frame_resizes_side(inset, band) {
+            inset
+        } else {
+            band
+        }
+    };
+    let (left, top, right, bottom) = (
+        reach(frame.left),
+        reach(frame.top),
+        reach(frame.right),
+        reach(frame.bottom),
+    );
+    let on_left = at.x < left;
+    let on_right = at.x >= width - right;
+    let on_top = at.y < top;
+    let on_bottom = at.y >= height - bottom;
+    let corner = band * 2;
+    let near_left = at.x < left.max(corner);
+    let near_right = at.x >= width - right.max(corner);
+    let near_top = at.y < top.max(corner);
+    let near_bottom = at.y >= height - bottom.max(corner);
+    let hit = if (on_top && near_left) || (on_left && near_top) {
+        HTTOPLEFT
+    } else if (on_top && near_right) || (on_right && near_top) {
+        HTTOPRIGHT
+    } else if (on_bottom && near_left) || (on_left && near_bottom) {
+        HTBOTTOMLEFT
+    } else if (on_bottom && near_right) || (on_right && near_bottom) {
+        HTBOTTOMRIGHT
+    } else if on_top {
+        HTTOP
+    } else if on_bottom {
+        HTBOTTOM
+    } else if on_left {
+        HTLEFT
+    } else if on_right {
+        HTRIGHT
+    } else {
+        return None;
+    };
+    Some(hit)
+}
+
+/// Arke (#1868): whether a side whose frame is `inset` wide is resized by that frame (outside the
+/// client area), rather than by a band `band` wide inside the window's edge: a frame at least half
+/// the band.
+pub(crate) const fn frame_resizes_side(inset: i32, band: i32) -> bool {
+    inset * 2 >= band
+}
+
+/// Arke (#1868): the answer for a point on the frame outside the client area, from the window's
+/// own (`own`, [`resize_border_at`]) and the system's (`system`, `DefWindowProc`). The system's
+/// where it has a resize border, so its corners stay as they are; the window's own at the top,
+/// whose frame the system no longer has, and where the system has no resize border (it answered
+/// `HTBORDER` on Windows 10 1809). Where the window has no resize border of its own, the system's.
+pub(crate) fn frame_answer(own: Option<u32>, system: isize) -> isize {
+    match own {
+        Some(hit @ (HTTOP | HTTOPLEFT | HTTOPRIGHT)) => hit as isize,
+        Some(hit) if !is_resize_border(system as u32) => hit as isize,
+        _ => system,
+    }
+}
+
+/// Arke (#1868): logs, once per run, that a side other than the top has too thin a frame, so its
+/// resize border reaches into the client area: what a report from Windows 10 1809 should show.
+fn note_resize_band_inside(frame: FrameInsets, band: i32) {
+    static NOTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let thin = |inset: i32| inset * 2 < band;
+    if (thin(frame.left) || thin(frame.right) || thin(frame.bottom))
+        && !NOTED.swap(true, Ordering::Relaxed)
+    {
+        log::info!(
+            "resize border: window frame {} {} {} {} px (left top right bottom), resized from \
+             a {band} px band inside its edges",
+            frame.left,
+            frame.top,
+            frame.right,
+            frame.bottom
+        );
+    }
+}
+
+/// Arke (#1868): logs, once per run, that the system had no resize border where its frame is,
+/// so the window's own answer was used.
+fn note_resize_border_replaced(system: isize, hit: u32) {
+    static NOTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !NOTED.swap(true, Ordering::Relaxed) {
+        log::info!("resize border: the system answered {system} on the window frame, {hit} used");
+    }
 }
 
 /// Arke: whether hit-test code `hit` is one of the resize borders, where the system shows the
@@ -2516,6 +2813,48 @@ fn touch_event(id: TouchId, phase: TouchPhase, position: Point<Pixels>) -> Platf
     })
 }
 
+/// Arke (#1754): one line per left press on the title bar, so a problem report shows what each
+/// was: the message the system sent (a double click or not), what Arke made of it, GPUI's own
+/// click count, and what became of it. Presses on the title bar are rare: nothing to throttle.
+fn log_caption_press(message: u32, press: CaptionPress, click_count: usize, outcome: &str) {
+    log::info!(
+        "title bar press: {} ({press:?}), click count {click_count}: {outcome}",
+        crate::ui_activity::message_name(message).unwrap_or("?"),
+    );
+}
+
+/// Arke: the release of a press of `button` whose real release this window never got: far
+/// outside the window, so nothing takes it as a click or a drop, and with `click_count` 0 so the
+/// app can tell it from a real one. One for every such press (another window took the capture,
+/// or the system's move loop kept the release).
+fn lost_release(button: MouseButton) -> PlatformInput {
+    PlatformInput::MouseUp(MouseUpEvent {
+        button,
+        position: point(px(-100_000.), px(-100_000.)),
+        modifiers: current_modifiers(),
+        click_count: 0,
+    })
+}
+
+/// Arke (#1754): what to tell the app once `DefWindowProc` has handled a press of `button` on the
+/// frame: if the button is up already (`still_down` false), the system kept its release, and the
+/// press ends with [`lost_release`]. Still down, its release comes as a message of its own.
+fn taken_release(button: MouseButton, still_down: bool) -> Option<PlatformInput> {
+    (!still_down).then(|| lost_release(button))
+}
+
+/// Arke: the virtual key whose state says whether `button` is down, as of the messages this
+/// thread has taken so far (`GetKeyState`).
+const fn button_vk(button: MouseButton) -> VIRTUAL_KEY {
+    match button {
+        MouseButton::Left => VK_LBUTTON,
+        MouseButton::Right => VK_RBUTTON,
+        MouseButton::Middle => VK_MBUTTON,
+        MouseButton::Navigate(NavigationDirection::Back) => VK_XBUTTON1,
+        MouseButton::Navigate(NavigationDirection::Forward) => VK_XBUTTON2,
+    }
+}
+
 /// One bit per mouse button, for the window state's `pressed_buttons`.
 const fn button_bit(button: MouseButton) -> u8 {
     match button {
@@ -2553,11 +2892,233 @@ fn notify_frame_changed(handle: HWND) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ime_caret_point, ime_physical_rect, in_client_area, is_resize_border,
-        mouse_activate_answer, paste_keystroke,
+        FrameInsets, button_vk, frame_answer, frame_resizes_side, ime_caret_point,
+        ime_physical_rect, in_client_area, is_resize_border, lost_release, mouse_activate_answer,
+        paste_keystroke, resize_band_width, resize_border_at, taken_release,
     };
+    use gpui::{MouseButton, NavigationDirection, PlatformInput};
     use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// #1754: a press on the title bar whose release the system's move loop kept ends with a
+    /// release the app can tell from a real one (no click, outside the window), so the second
+    /// press of a double click isn't taken for a press whose release went elsewhere. One whose
+    /// button is still down (the double click itself, which maximizes at once) waits for its
+    /// own release.
+    #[test]
+    fn a_release_the_system_kept_is_told_as_a_lost_one() {
+        let Some(PlatformInput::MouseUp(up)) = taken_release(MouseButton::Left, false) else {
+            panic!("the release the move loop kept must be told");
+        };
+        assert_eq!(up.button, MouseButton::Left);
+        assert_eq!(up.click_count, 0, "not a click");
+        assert!(
+            up.position.x.as_f32() < -10_000. && up.position.y.as_f32() < -10_000.,
+            "outside the window, so nothing takes it as a click or a drop"
+        );
+        assert!(taken_release(MouseButton::Left, true).is_none());
+        assert!(taken_release(MouseButton::Right, true).is_none());
+        // The same release as for a press another window took.
+        let Some(PlatformInput::MouseUp(taken)) = taken_release(MouseButton::Middle, false) else {
+            panic!("a release");
+        };
+        let PlatformInput::MouseUp(lost) = lost_release(MouseButton::Middle) else {
+            panic!("a release");
+        };
+        assert_eq!(
+            (taken.button, taken.position, taken.click_count),
+            (lost.button, lost.position, lost.click_count)
+        );
+    }
+
+    #[test]
+    fn each_button_is_read_from_its_own_key() {
+        assert_eq!(button_vk(MouseButton::Left), VK_LBUTTON);
+        assert_eq!(button_vk(MouseButton::Right), VK_RBUTTON);
+        assert_eq!(button_vk(MouseButton::Middle), VK_MBUTTON);
+        assert_ne!(
+            button_vk(MouseButton::Navigate(NavigationDirection::Back)),
+            button_vk(MouseButton::Navigate(NavigationDirection::Forward))
+        );
+    }
+
+    /// #1868: Windows 10 1809 (LTSC 2019) at 150%, as reported: a 12 px frame left, right and
+    /// below (the client area starts at the window's top), a 12 px band, and the system answering
+    /// `HTBORDER` (18) on the frame. Every side and corner is a resize border.
+    #[test]
+    fn windows_10_1809_at_150_percent_resizes_by_every_edge() {
+        let band = resize_band_width(6, 6, 144);
+        assert_eq!(band, 12);
+        let frame = FrameInsets {
+            left: 12,
+            top: 0,
+            right: 12,
+            bottom: 12,
+        };
+        let size = (2560 + 24, 1540 + 12);
+        let hit = |x, y| resize_border_at(at(x, y), size, frame, band);
+        let on_frame = |x, y| frame_answer(hit(x, y), HTBORDER as isize);
+        assert_eq!(on_frame(0, 700), HTLEFT as isize);
+        assert_eq!(on_frame(11, 700), HTLEFT as isize);
+        assert_eq!(on_frame(2583, 700), HTRIGHT as isize);
+        assert_eq!(on_frame(2572, 700), HTRIGHT as isize);
+        assert_eq!(on_frame(1200, 1540), HTBOTTOM as isize);
+        assert_eq!(on_frame(1200, 1551), HTBOTTOM as isize);
+        assert_eq!(on_frame(0, 1551), HTBOTTOMLEFT as isize);
+        assert_eq!(on_frame(2583, 1551), HTBOTTOMRIGHT as isize);
+        assert_eq!(hit(1200, 0), Some(HTTOP));
+        assert_eq!(hit(1200, 11), Some(HTTOP));
+        assert_eq!(hit(1200, 12), None);
+        assert_eq!(hit(5, 5), Some(HTTOPLEFT));
+        assert_eq!(hit(2580, 5), Some(HTTOPRIGHT));
+        assert_eq!(hit(1200, 700), None);
+        assert_eq!(hit(12, 700), None);
+    }
+
+    #[test]
+    fn a_side_is_resized_by_a_frame_half_the_band_or_wider() {
+        assert!(frame_resizes_side(12, 12));
+        assert!(frame_resizes_side(6, 12));
+        assert!(!frame_resizes_side(5, 12));
+        assert!(!frame_resizes_side(0, 12));
+        assert!(!frame_resizes_side(0, 8));
+        assert!(frame_resizes_side(4, 8));
+    }
+
+    #[test]
+    fn the_frame_keeps_the_systems_resize_borders_and_replaces_the_rest() {
+        let border = HTBORDER as isize;
+        assert_eq!(frame_answer(Some(HTBOTTOM), border), HTBOTTOM as isize);
+        assert_eq!(frame_answer(Some(HTLEFT), border), HTLEFT as isize);
+        assert_eq!(
+            frame_answer(Some(HTBOTTOMRIGHT), border),
+            HTBOTTOMRIGHT as isize
+        );
+        assert_eq!(
+            frame_answer(Some(HTBOTTOM), HTBOTTOMRIGHT as isize),
+            HTBOTTOMRIGHT as isize
+        );
+        assert_eq!(frame_answer(Some(HTLEFT), HTLEFT as isize), HTLEFT as isize);
+        assert_eq!(
+            frame_answer(Some(HTTOPLEFT), HTLEFT as isize),
+            HTTOPLEFT as isize
+        );
+        assert_eq!(frame_answer(Some(HTTOP), border), HTTOP as isize);
+        assert_eq!(frame_answer(None, HTNOWHERE as isize), HTNOWHERE as isize);
+        assert_eq!(frame_answer(None, border), border);
+    }
+
+    #[test]
+    fn the_resize_band_has_a_sane_width() {
+        assert_eq!(resize_band_width(4, 4, 96), 8);
+        assert_eq!(resize_band_width(6, 6, 144), 12);
+        assert_eq!(resize_band_width(8, 8, 192), 16);
+        assert_eq!(resize_band_width(10, 4, 96), 14);
+        assert_eq!(resize_band_width(0, 0, 96), 8);
+        assert_eq!(resize_band_width(0, 0, 144), 12);
+        assert_eq!(resize_band_width(4, 0, 120), 10);
+        assert_eq!(resize_band_width(-1, -1, 96), 8);
+        assert_eq!(resize_band_width(0, 0, 0), 8);
+    }
+
+    const WINDOW: (i32, i32) = (816, 608);
+    const BAND: i32 = 8;
+
+    fn at(x: i32, y: i32) -> POINT {
+        POINT { x, y }
+    }
+
+    #[test]
+    fn the_resize_borders_follow_the_systems_frame() {
+        let frame = FrameInsets {
+            left: 8,
+            top: 0,
+            right: 8,
+            bottom: 8,
+        };
+        let hit = |x, y| resize_border_at(at(x, y), WINDOW, frame, BAND);
+        assert_eq!(hit(0, 300), Some(HTLEFT));
+        assert_eq!(hit(7, 300), Some(HTLEFT));
+        assert_eq!(hit(8, 300), None);
+        assert_eq!(hit(807, 300), None);
+        assert_eq!(hit(808, 300), Some(HTRIGHT));
+        assert_eq!(hit(815, 300), Some(HTRIGHT));
+        assert_eq!(hit(400, 599), None);
+        assert_eq!(hit(400, 600), Some(HTBOTTOM));
+        assert_eq!(hit(400, 0), Some(HTTOP));
+        assert_eq!(hit(400, 7), Some(HTTOP));
+        assert_eq!(hit(400, 8), None);
+        assert_eq!(hit(400, 300), None);
+        assert_eq!(hit(-1, 300), None);
+        assert_eq!(hit(816, 300), None);
+        assert_eq!(hit(400, 608), None);
+    }
+
+    #[test]
+    fn a_window_without_a_frame_is_resized_from_inside_its_edges() {
+        let frame = FrameInsets {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let hit = |x, y| resize_border_at(at(x, y), WINDOW, frame, BAND);
+        assert_eq!(hit(0, 300), Some(HTLEFT));
+        assert_eq!(hit(7, 300), Some(HTLEFT));
+        assert_eq!(hit(8, 300), None);
+        assert_eq!(hit(808, 300), Some(HTRIGHT));
+        assert_eq!(hit(807, 300), None);
+        assert_eq!(hit(400, 600), Some(HTBOTTOM));
+        assert_eq!(hit(400, 599), None);
+        assert_eq!(hit(400, 3), Some(HTTOP));
+        let thin = FrameInsets {
+            left: 1,
+            top: 0,
+            right: 3,
+            bottom: 2,
+        };
+        let hit = |x, y| resize_border_at(at(x, y), WINDOW, thin, BAND);
+        assert_eq!(hit(6, 300), Some(HTLEFT));
+        assert_eq!(hit(809, 300), Some(HTRIGHT));
+        assert_eq!(hit(401, 601), Some(HTBOTTOM));
+    }
+
+    #[test]
+    fn the_corners_take_the_ends_of_their_edges() {
+        for frame in [
+            FrameInsets {
+                left: 8,
+                top: 0,
+                right: 8,
+                bottom: 8,
+            },
+            FrameInsets {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+        ] {
+            let hit = |x, y| resize_border_at(at(x, y), WINDOW, frame, BAND);
+            assert_eq!(hit(0, 0), Some(HTTOPLEFT), "{frame:?}");
+            assert_eq!(hit(15, 2), Some(HTTOPLEFT), "{frame:?}");
+            assert_eq!(hit(2, 15), Some(HTTOPLEFT), "{frame:?}");
+            assert_eq!(hit(16, 2), Some(HTTOP), "{frame:?}");
+            assert_eq!(hit(2, 16), Some(HTLEFT), "{frame:?}");
+            assert_eq!(hit(815, 0), Some(HTTOPRIGHT), "{frame:?}");
+            assert_eq!(hit(800, 2), Some(HTTOPRIGHT), "{frame:?}");
+            assert_eq!(hit(813, 15), Some(HTTOPRIGHT), "{frame:?}");
+            assert_eq!(hit(0, 607), Some(HTBOTTOMLEFT), "{frame:?}");
+            assert_eq!(hit(15, 605), Some(HTBOTTOMLEFT), "{frame:?}");
+            assert_eq!(hit(2, 592), Some(HTBOTTOMLEFT), "{frame:?}");
+            assert_eq!(hit(815, 607), Some(HTBOTTOMRIGHT), "{frame:?}");
+            assert_eq!(hit(800, 605), Some(HTBOTTOMRIGHT), "{frame:?}");
+            assert_eq!(hit(813, 592), Some(HTBOTTOMRIGHT), "{frame:?}");
+            assert_eq!(hit(813, 591), Some(HTRIGHT), "{frame:?}");
+            assert_eq!(hit(799, 605), Some(HTBOTTOM), "{frame:?}");
+        }
+    }
 
     /// `WM_PASTE` is the key press Ctrl+V: that is what Arke's paste bindings match.
     #[test]
