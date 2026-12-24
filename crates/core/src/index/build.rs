@@ -13,7 +13,7 @@ use super::{
     ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_NOT_HERE, ATTR_SYSTEM, BuildProgress, BuildRules, FLAG_CLOUD,
     FLAG_DIR, FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, IN_SKIPPED, Index, Lister, NO_PARENT, Node,
     RULE_SKIPPED, SKIPPED_CLUSTER, SKIPPED_UNKNOWN, SKIPPED_WORDS, attr_byte, cloud_file,
-    descends_into, is_build_dir, is_skipped_dir, lists_into, path_key, roots_label, unix_secs,
+    descends_into, is_skipped_dir, lists_into, path_key, roots_label, unix_secs,
 };
 use crate::entry::{Entry, EntryKind};
 use crate::fs::Fs;
@@ -288,8 +288,9 @@ impl<'a> Reuse<'a> {
     }
 
     /// Copies everything below old folder `was` (any depth) under new folder `id`, for a folder
-    /// that couldn't be listed this time; returns how many.
-    fn copy_subtree(&self, was: u32, id: u32, index: &mut Index) -> usize {
+    /// that couldn't be listed this time; returns how many. Folders `rules` leave out by now come
+    /// without their contents.
+    fn copy_subtree(&self, was: u32, id: u32, index: &mut Index, rules: &BuildRules) -> usize {
         let old = self.old;
         let mut queue = std::collections::VecDeque::from([(was, id)]);
         let mut copied = 0;
@@ -309,7 +310,22 @@ impl<'a> Reuse<'a> {
                 };
                 copied += 1;
                 if node.flags() & (FLAG_DIR | FLAG_LINK | FLAG_PRUNED) == FLAG_DIR {
-                    queue.push_back((c, new));
+                    let skipped = rules.skips_folder(
+                        &old.name(&node).to_lowercase(),
+                        || index.path_of(new),
+                        |marks| {
+                            self.children(was).iter().any(|&s| {
+                                let sibling = old.nodes[s as usize];
+                                sibling.flags() & FLAG_DIR == 0
+                                    && marks(&old.name(&sibling).to_lowercase())
+                            })
+                        },
+                    );
+                    if skipped {
+                        index.nodes.owned()[new as usize].add_flags(FLAG_PRUNED);
+                    } else {
+                        queue.push_back((c, new));
+                    }
                 }
             }
         }
@@ -560,7 +576,7 @@ impl Index {
                         {
                             // Unreadable now (the share dropped, access changed): keep what the
                             // last walk found there rather than nothing.
-                            let kept = reuse.copy_subtree(was, parent, &mut index);
+                            let kept = reuse.copy_subtree(was, parent, &mut index, rules);
                             progress.scanned.fetch_add(kept, Ordering::Relaxed);
                         }
                         continue;
@@ -716,9 +732,10 @@ impl Index {
     /// Adds one folder's contents. Subfolders go through `descend` (true means it will be entered).
     /// Returns each entry's id; ones not entered (files, links, skipped folders, failures) get
     /// [`NO_PARENT`], except folders the rules skip that a walk would go into (build folders,
-    /// exclusions): their id with [`RULE_SKIPPED`]. `parent_path` is only needed when there are
-    /// excluded folders. `enters` says which folders are gone into at all: [`descends_into`] for
-    /// a walk, [`lists_into`] for a whole-volume listing.
+    /// exclusions): their id with [`RULE_SKIPPED`], by [`BuildRules::skips_folder`].
+    /// `parent_path` is the folder's path if the caller has it; it is made from `parent` when a
+    /// rule needs it. `enters` says which folders are gone into at all: [`descends_into`] for a
+    /// walk, [`lists_into`] for a whole-volume listing.
     fn add_entries(
         &mut self,
         parent: u32,
@@ -735,11 +752,19 @@ impl Index {
             Vec::new()
         };
         let mut out = Vec::with_capacity(entries.len());
+        // The folder's path, made the first time a rule needs it.
+        let mut here: Option<std::borrow::Cow<'_, Path>> =
+            parent_path.map(std::borrow::Cow::Borrowed);
         for entry in entries {
             let build_dir = entry.kind == EntryKind::Dir
-                && ((skip_build_dirs
-                    && is_build_dir(&entry.sort_key, &mut siblings.iter().copied()))
-                    || parent_path.is_some_and(|p| rules.excludes(&p.join(&*entry.name))));
+                && rules.skips_folder(
+                    &entry.sort_key,
+                    || {
+                        here.get_or_insert_with(|| std::borrow::Cow::Owned(self.path_of(parent)))
+                            .join(&*entry.name)
+                    },
+                    |marks| siblings.iter().any(|s| marks(s)),
+                );
             let mut flags = 0;
             if entry.is_dir_like() {
                 flags |= FLAG_DIR;
@@ -830,16 +855,9 @@ impl Index {
                 }
             } else {
                 let entries: Vec<Entry> = group.iter().map(Listed::to_entry).collect();
-                // The parent path is only needed with exclusions (computed once per folder).
-                let parent_path = (!rules.excluded.is_empty()).then(|| index.path_of(parent));
-                let added = index.add_entries(
-                    parent,
-                    parent_path.as_deref(),
-                    &entries,
-                    rules,
-                    lists_into,
-                    |_, _| true,
-                );
+                // The parent path is made by `add_entries` if a rule needs it.
+                let added =
+                    index.add_entries(parent, None, &entries, rules, lists_into, |_, _| true);
                 for (entry, &id) in entries.iter().zip(&added) {
                     if id != NO_PARENT && id & RULE_SKIPPED == 0 && entry.is_cloud_placeholder() {
                         childless.insert(id);
