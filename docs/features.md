@@ -103,6 +103,8 @@ done.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.
+- Rebuilding the search index stops if it would take too much of the computer's memory: the current
+  index keeps serving, and the rebuild is tried again an hour later.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files

@@ -19,6 +19,15 @@ use crate::entry::{Entry, EntryKind};
 use crate::fs::Fs;
 use crate::journal::{LISTED_ROOT, Listed};
 
+/// Folder listings at most waiting for the walk's collector (#1242): more than the listers have in
+/// flight at once, so they rarely wait, but a slow collector doesn't let a whole drive pile up.
+const LISTINGS_WAITING: usize = 256;
+
+/// What a folder path waiting to be listed holds, as counted against the memory budget.
+fn path_bytes(path: &Path) -> usize {
+    path.as_os_str().len() + size_of::<PathBuf>() + size_of::<u32>()
+}
+
 /// Folders waiting to be listed, the newest taken first: the walkers go down one branch before
 /// the next (depth first) instead of level by level, so their reads stay near each other on the
 /// disk. A hard disk lists a cold tree about 1.5 times faster that way (36k folders on ext4: 18 s
@@ -447,10 +456,15 @@ impl Index {
             progress.expected.0.load(Ordering::Relaxed),
             progress.expected.1.load(Ordering::Relaxed),
         );
-        // Work: folders to list (node id, path), newest first. Results: their contents.
+        // Work: folders to list (node id, path), newest first. Results: their contents, and the
+        // bytes of the path they were asked for. Listings waiting for the collector are few: the
+        // listers wait for it rather than piling them up (#1242).
         let work = WorkStack::<(u32, PathBuf)>::default();
-        let (done_tx, done_rx) = flume::unbounded::<(u32, Listing)>();
+        let (done_tx, done_rx) = flume::bounded::<(u32, Listing, usize)>(LISTINGS_WAITING);
         let mut pending = 0usize;
+        // Bytes of the folder paths waiting to be listed, counted with the index against the
+        // memory budget.
+        let mut queued = 0usize;
         for root in roots {
             let name = root.to_string_lossy();
             let Some(id) = index.push(NO_PARENT, &name, FLAG_DIR, 0, 0) else {
@@ -459,11 +473,13 @@ impl Index {
             if let Some(reuse) = reuse.as_mut() {
                 reuse.add_root(id, &name);
             }
-            if cancel.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) || progress.over_budget.load(Ordering::Relaxed) {
                 continue;
             }
             match index.add_listing(id, root, list, cancel, progress, rules) {
                 Ok(n) => log::info!("global search: {} MFT listing, {n} items", root.display()),
+                // Stopped at the memory budget: not walked instead.
+                Err(_) if progress.over_budget.load(Ordering::Relaxed) => {}
                 Err(err) => {
                     if err.kind() != io::ErrorKind::Unsupported {
                         log::warn!(
@@ -472,6 +488,7 @@ impl Index {
                         );
                     }
                     pending += 1;
+                    queued += path_bytes(root);
                     work.push((id, root.clone()));
                 }
             }
@@ -499,7 +516,7 @@ impl Index {
                         } else {
                             Listing::of(fs.read_dir(&path))
                         };
-                        if done_tx.send((id, listed)).is_err() {
+                        if done_tx.send((id, listed, path_bytes(&path))).is_err() {
                             return;
                         }
                     }
@@ -509,10 +526,17 @@ impl Index {
             // Collector: this thread owns the index, assigns ids to subfolders and sends them back
             // to be listed.
             while pending > 0 {
-                let Ok((parent, listed)) = done_rx.recv() else {
+                let Ok((parent, listed, bytes)) = done_rx.recv() else {
                     break;
                 };
                 pending -= 1;
+                queued = queued.saturating_sub(bytes);
+                // Past the memory budget: what is queued is only drained, as past the item limit.
+                if !full.load(Ordering::Relaxed)
+                    && progress.past_budget(index.building_bytes() + queued)
+                {
+                    full.store(true, Ordering::Relaxed);
+                }
                 let entries = match listed {
                     Listing::Complete(entries) => entries,
                     Listing::Incomplete(entries) => {
@@ -573,7 +597,9 @@ impl Index {
                             listed.push((id, was));
                         }
                         pending += 1;
-                        work.push((id, parent_path.join(&*entry.name)));
+                        let path = parent_path.join(&*entry.name);
+                        queued += path_bytes(&path);
+                        work.push((id, path));
                         true
                     },
                 );
@@ -833,7 +859,11 @@ impl Index {
                 }
                 group.push(item);
             }
-            true
+            // Past the memory budget: stop reading (#1242).
+            let held = self.building_bytes()
+                + ids.capacity() * size_of::<u32>()
+                + group.capacity() * size_of::<Listed>();
+            !progress.past_budget(held)
         });
         flush(self, &mut group, &mut ids, &mut childless);
         if let Err(err) = result {
