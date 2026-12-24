@@ -527,6 +527,20 @@ pub(crate) fn before_background() {
     fileops::render_clipboard_in_background();
 }
 
+/// No window is open and the background work that could need one is done: the renderer lets go
+/// of the GPU devices once the last window is torn down and while the user is away (the session
+/// locked, the display off, the computer asleep), and with them the graphics driver's threads and
+/// memory (#966). They are made again as the user comes back, or for the next window.
+pub(crate) fn release_gpu() {
+    gpui_windows::release_gpu_when_idle();
+}
+
+/// A window is asked for: the GPU devices start being made again at once, on another thread, if
+/// they were let go. Any thread.
+pub(crate) fn prepare_gpu() {
+    gpui_windows::prepare_gpu();
+}
+
 /// Whether `window` is minimized: nothing of it is on screen.
 pub(crate) fn is_minimized(window: WindowRef) -> bool {
     // SAFETY: a plain query of a window handle; a handle that no longer exists answers false.

@@ -599,21 +599,61 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   gpui-pre below) sets `DWMWA_SYSTEMBACKDROP_TYPE` to `DWMSBT_TRANSIENTWINDOW` (3), through the
   same `dwm_set_window_composition_attribute` as Mica and Mica Alt, so it needs the same Windows 11
   build (22621) and does nothing before it. Arke's "Acrylic" background material.
-- GPU memory after the last window (`src/platform.rs` `schedule_idle_gpu_release`,
-  `release_idle_gpu`, `IDLE_GPU_TIMER_ID`, `IDLE_GPU_DELAY_MS`,
-  `WindowsPlatformState::idle_gpu_release`, the `WM_TIMER` arm of `handle_msg`,
-  `handle_gpui_events` and `open_window`;
-  `src/directx_devices.rs` `DirectXDevices::release_idle_memory`). Direct3D 11 destroys released
-  objects only when the immediate context is flushed, and with no window left nothing draws, so
-  upstream kept the closed windows' swap chain buffers, atlas textures and instance buffers, plus
-  the driver's internal buffers, until the next window drew (Arke stays running in the tray). Two
-  seconds after the last window closes (counted from the last close; a window opened meanwhile
-  cancels it before it is made), the platform window's timer calls `ClearState` and `Flush` on
-  the shared immediate context and `IDXGIDevice3::Trim`. The device, the shaders and vsync stay:
-  making the device again costs 0.2–0.6 s. `ClearState` is safe with no window: a new window's
-  renderer sets its rasterizer state when it is made and binds everything else every frame. The
-  log says how long it took (`GPU memory released`). Test:
-  `releasing_idle_memory_keeps_the_device`. Worth offering upstream. (#658)
+- GPU memory after the last window and while the user is away (`src/platform.rs`
+  `release_gpu_if_idle`, `watch_presence`, `presence_changed`, `handle_session_change`, `Presence`,
+  `GpuWanted`, `release_gpu_when_idle`, `prepare_gpu`, `last_renderer_gone`, `PLATFORM_WINDOW`,
+  `PLATFORM_VALIDATION`, the `WM_GPUI_RELEASE_GPU`, `WM_POWERBROADCAST` and `WM_WTSSESSION_CHANGE`
+  arms of `handle_msg`, `handle_gpui_events`, `handle_power_broadcast`, `open_window`,
+  `finish_attach`, `attach_gpu`, `WindowsPlatformState::presence`, `presence_watched`,
+  `display_notification`, `gpu_memory_released`; `src/directx_devices.rs`
+  `DirectXDevices::release_idle_memory`; `src/events.rs` `WM_GPUI_RELEASE_GPU`; `src/gpui_windows.rs`
+  exports; `src/ui_activity.rs` `message_name`; `Cargo.toml` `Win32_System_RemoteDesktop`).
+  Direct3D 11 destroys released objects only when the immediate context is flushed, and with no
+  window left nothing draws, so upstream kept the closed windows' swap chain buffers, atlas textures
+  and instance buffers, plus the driver's internal buffers, until the next window drew (Arke stays
+  running in the tray). Once no window and no renderer is left, the platform calls `ClearState` and
+  `Flush` on the shared immediate context and `IDXGIDevice3::Trim` (once per time no window is
+  open; `ClearState` is safe with no window because a new renderer sets its rasterizer state when
+  made and binds everything else every frame). The app tells the platform when it needs no GPU
+  until it asks for a window again (`release_gpu_when_idle`, called by
+  `crates/app/src/resident.rs` once background file operations end), and the platform follows the
+  user's presence (`watch_presence`: `WTSRegisterSessionNotification` for lock and unlock,
+  `RegisterPowerSettingNotification` with `GUID_CONSOLE_DISPLAY_STATE` for the display, and
+  `PBT_APMSUSPEND`/`PBT_APMRESUMEAUTOMATIC` for sleep; both notifications are unregistered in
+  `Drop`). While the app needs none and the user is away (locked, display off or asleep), the
+  DirectX devices themselves are let go (`detach_gpu`), with the graphics driver's threads, timers
+  and memory pools; vsync stops and the platform stays windowed, so the next window makes them
+  again. When the user returns (`GpuWanted::user_back`) or a window is asked for from any thread
+  (`prepare_gpu`), `PendingDevices` starts making them ahead of the window and `attach_gpu` takes
+  them. While the user is present only the idle memory is released, since making the devices again
+  is what a window opened from the background would wait for. The log says how long it took
+  (`GPU memory released`; the devices: `GPU devices let go in ... ms`). Tests:
+  `releasing_idle_memory_keeps_the_device`, `letting_the_gpu_go_follows_the_app`,
+  `away_while_locked_dark_or_asleep`; and in `crates/app/src/tests/idle.rs`,
+  `the_gpu_goes_with_the_last_window`,
+  `the_gpu_goes_once_file_operations_without_a_window_are_done`,
+  `a_window_asked_for_meanwhile_keeps_the_gpu`. (#658, #966)
+- A minimized window's swap chain, given back when the system is short of memory
+  (`src/directx_renderer.rs` `DirectXRenderer::release_surface`; `src/window.rs`
+  `release_minimized_surface`, `SurfaceRelease`, `WindowsWindowState::surface_release`,
+  `handle_size_msg`; `src/events.rs` `handle_size_msg`; `src/gpui_windows.rs` export;
+  `crates/app/src/low_memory.rs`). Each minimized window shrinks its swap chain buffers to one
+  pixel and drops its depth buffer (about 50 MB for a 2560x1600 window), flushing the context so
+  Direct3D destroys the old buffers now; restoring it resizes the swap chain back and forces a full
+  first frame. Test: `a_minimized_window_gives_its_swap_chain_back_once_until_restored`.
+- Waitable two-buffer swap chains paced by the vsync thread (`src/directx_renderer.rs`
+  `SwapChainMode`, `LEGACY_SWAP_CHAIN`, `ARKE_SWAP_CHAIN_LEGACY`, `DirectXRenderer::frame_latency`,
+  `DirectXResources::new`, `create_swap_chain`, `create_swap_chain_for_composition`, `resize`;
+  `src/frame_gate.rs` `FrameLatency`, `LatencyObject`, `FullSwapChain`, `WakeReason::SwapChainRoom`,
+  `VSyncWake`; `src/platform.rs` `begin_vsync_thread`). Window swap chains are made with two buffers
+  instead of three, a frame latency waitable object and a maximum frame latency of one frame. The
+  vsync thread ticks a window only when its swap chain has room, sleeps on a full swap chain's
+  waitable object when nothing else ticks, and present frees the room; a window is never drawn to
+  wait behind a frame not yet shown. That saves a window-sized buffer per window (about 16 MB for a
+  2560×1600 window). `ARKE_SWAP_CHAIN_LEGACY` brings back the old three-buffer swap chain for A/B
+  measuring. Tests: `swap_chain_mode_buffer_count_and_flags`,
+  `waitable_swap_chain_has_room_and_resizes`, and the `frame_gate.rs` tests (`room_is_held_until_a_frame_is_presented`,
+  `a_full_swap_chain_wakes_the_vsync_thread_once_it_has_room`).
 - What the UI thread is busy with (`src/ui_activity.rs`, new; `src/window.rs` and
   `src/platform.rs` `window_procedure`, `src/platform.rs` `translate_accelerator`,
   `run_foreground_task` and `run_marked`, `src/window.rs` `begin_modal_drag` and the
@@ -880,6 +920,11 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   turned the input method off, committing what it was composing as plain letters, then on again
   with the next frame (D#2075). Focus anywhere else drops the handler as before. Test:
   `src/input.rs` `a_focused_field_not_painted_keeps_its_input_handler`. Worth offering upstream.
+- `src/svg_renderer.rs` `FontDatabase` (`face_in_database`): SVG text resolves faces in the
+  system's font files and keeps them as references to the files, which fontdb maps into memory
+  only while a face is read; the files used to be read whole into the heap (up to 64 MB, never
+  released). A map is shared file-backed memory Windows can take back without writing it out, so
+  no private memory is held for it. Test: `system_font_files_are_not_read_into_the_heap`.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

@@ -252,6 +252,12 @@ pub(crate) use super::windows::{long_tempdir, profile_label};
 pub(crate) use super::port::sys::{before_background, before_quit};
 #[cfg(windows)]
 pub(crate) use super::windows::{before_background, before_quit};
+// The GPU devices while no window is needed: let go once the last window is torn down, and made
+// again as soon as a window is asked for (any thread)
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::{prepare_gpu, release_gpu};
+#[cfg(windows)]
+pub(crate) use super::windows::{prepare_gpu, release_gpu};
 // A minimized window's swap chain, given back when the system is short of memory and made again
 // when the window is restored (UI thread; whether it was given back now)
 #[cfg(not(windows))]

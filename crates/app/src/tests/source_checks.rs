@@ -1394,6 +1394,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "whether the low-memory watch has started; never drawn",
     ),
     (
+        "resident.rs GpuRelease",
+        "whether the renderer was told the GPU isn't needed, and the watch on running file \
+         operations until it is; never drawn",
+    ),
+    (
         "folder_views.rs GlobalFolderViews",
         "holds the FolderViewStore entity, which views follow",
     ),
@@ -1686,6 +1691,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         SETS_UP,
     ),
     ("app/explorer/elevate.rs run_elevated_for_test", INSIDE),
+    ("app/resident.rs gpu_release_for_test", INSIDE),
     ("app/archive_password.rs appears_for_test", MOTION),
     ("app/explorer/confirm.rs confirm_pressed_for_test", DRAWN),
     ("app/explorer/details.rs header_columns_for_test", DRAWN),
