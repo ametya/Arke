@@ -533,8 +533,13 @@ impl Shared {
             };
             let mut overlay = self.overlay.lock();
             for name in names {
-                if !here.contains(&name.to_lowercase()) {
-                    overlay.record(dir.join(name), None);
+                if here.contains(&name.to_lowercase()) {
+                    continue;
+                }
+                let path = dir.join(name);
+                // Recorded already (the index still lists it, taken out).
+                if !overlay.has_removal(&path) {
+                    overlay.record(path, None);
                 }
             }
         }
