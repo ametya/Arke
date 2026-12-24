@@ -507,6 +507,8 @@ impl Index {
                 let boundary = &boundary;
                 scope.spawn(move || {
                     thread_init();
+                    // Gives way while the disk is busy with something else (#1992).
+                    let mut pace = super::pace::Pace::default();
                     while let Some((id, path)) = work.pop() {
                         let listed = if cancel.load(Ordering::Relaxed)
                             || full.load(Ordering::Relaxed)
@@ -514,7 +516,13 @@ impl Index {
                         {
                             Listing::Complete(Vec::new())
                         } else {
-                            Listing::of(fs.read_dir(&path))
+                            let started = std::time::Instant::now();
+                            let listed = Listing::of(fs.read_dir(&path));
+                            let wait = pace.after(started.elapsed());
+                            if !wait.is_zero() && !cancel.load(Ordering::Relaxed) {
+                                std::thread::sleep(wait);
+                            }
+                            listed
                         };
                         if done_tx.send((id, listed, path_bytes(&path))).is_err() {
                             return;
