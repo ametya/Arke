@@ -105,7 +105,9 @@ done.
   lets go of the memory it used as soon as you leave the search.
 - Rebuilding the search index stops if it would take too much of the computer's memory: the current
   index keeps serving, and the rebuild is tried again an hour later. While the disk is busy with
-  something else, the rebuild slows down by itself instead of keeping the disk at 100%.
+  something else, the rebuild slows down by itself instead of keeping the disk at 100%. Changes
+  inside folders the index leaves out are ignored, and the rest are folded in at quiet moments
+  instead of saving the index over and over on a busy system drive.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
