@@ -80,6 +80,7 @@ mod cloud_places;
 mod commands;
 mod crashlog;
 mod disk_turns;
+mod droppable;
 mod duplicate_finder;
 mod explorer;
 mod external;
@@ -97,6 +98,7 @@ mod layout;
 #[cfg(windows)]
 mod legacy_tools;
 mod localized;
+mod low_memory;
 mod media;
 mod media_budget;
 mod menu_order;
@@ -673,6 +675,8 @@ fn app_main(mut args: Args) {
             }
         }
         if !benchmarking {
+            // After the first window: gives caches back when the system is short of memory.
+            low_memory::watch(cx);
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();

@@ -171,10 +171,13 @@ done.
   version you have in place, also when a security program takes the new version away.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Arke frees its caches. Clipboard formats left promised are completed when the last
-  window closes, so other programs never wait on a background Arke. Closing a window releases its
-  graphics, gesture and screen-reader support while it still exists, so closing Arke's last window
-  doesn't freeze it.
+  tray icon left Arke frees its caches and, once no copy runs, lets go of the graphics card. When
+  Windows runs short of memory, Arke drops the caches of what is not on screen (what a visible
+  window shows stays) and minimized windows give back their graphics memory until you restore them. A folder's size is worked out again only after something
+  inside it changed, and on a hard disk folder sizes and thumbnails read one at a time.
+- Clipboard formats left promised are completed when the last window closes, so other programs never
+  wait on a background Arke. Closing a window releases its graphics, gesture and screen-reader
+  support while it still exists, so closing Arke's last window doesn't freeze it.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 

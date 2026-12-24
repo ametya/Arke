@@ -781,6 +781,23 @@ impl DirectXRenderer {
         Ok(())
     }
 
+    /// Arke: gives back what the swap chain of a minimized window holds, which draws nothing
+    /// until it is restored: its buffers shrink to one pixel through `resize` (so they are made
+    /// as every resize makes them), and the depth buffer goes with them. The context is flushed
+    /// so that Direct3D destroys the old buffers now: it does so only on a flush, and a minimized
+    /// window presents nothing that would flush. Restoring the window notes its size again
+    /// (`handle_size_msg`), and its first frame gives it back to the swap chain. The instance
+    /// buffers and the atlas stay; images in the atlas are let go by the app.
+    pub(crate) fn release_surface(&mut self) -> Result<()> {
+        if self.released {
+            return Ok(());
+        }
+        self.resize(size(DevicePixels(1), DevicePixels(1)))?;
+        let devices = self.devices.as_ref().context("devices missing")?;
+        unsafe { devices.device_context.Flush() };
+        Ok(())
+    }
+
     pub(crate) fn resize(&mut self, new_size: Size<DevicePixels>) -> Result<()> {
         // Arke: a window that is gone has no swap chain to resize; failing here would invalidate
         // the devices of every other window.

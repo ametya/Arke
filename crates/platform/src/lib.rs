@@ -26,6 +26,7 @@ pub mod http;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod locale;
+pub mod memory;
 pub mod menu_handler;
 pub mod paths;
 pub mod shell_new;
