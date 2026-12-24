@@ -101,6 +101,8 @@ done.
   text in every text box, the rename box in the file list included, and keeps the input method on
   while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
+- A search of a folder's subfolders goes through every item below it however many there are, and
+  lets go of the memory it used as soon as you leave the search.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files

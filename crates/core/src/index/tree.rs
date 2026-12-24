@@ -3,12 +3,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{
     ATTR_HIDDEN, ATTR_RECALL_ON_DATA_ACCESS, FLAG_DIR, FLAG_HIDDEN, FLAG_LINK, FLAG_PRUNED, Index,
-    IndexedTree, ItemSink, NO_PARENT, Node, Overlay, Seen, attrs_of, eq_ignore_case, is_cloud_file,
-    is_skipped_dir, rel_components, to_system_time,
+    IndexedTree, ItemSink, NO_PARENT, Node, Overlay, Seen, TreeItem, attrs_of, eq_ignore_case,
+    is_cloud_file, is_skipped_dir, rel_components, to_system_time,
 };
 use crate::entry::{Entry, EntryKind};
 
@@ -98,8 +99,20 @@ impl Children {
     }
 }
 
-/// An item of [`Index::items_under`] as a listing gives it: the attributes the Attributes column
-/// shows (`attrs`, with Hidden as `hidden` says) and, for a file, whether it's a cloud placeholder.
+/// The attributes [`Index::items_under`] gives an item: the ones the Attributes column shows
+/// (`attrs`, with Hidden as `hidden` says) and, for a file, whether it's a cloud placeholder.
+fn listed_attributes(kind: EntryKind, hidden: bool, cloud: bool, attrs: u8) -> u32 {
+    let mut attributes = attrs_of(attrs) & !ATTR_HIDDEN;
+    if hidden {
+        attributes |= ATTR_HIDDEN;
+    }
+    if cloud && kind == EntryKind::File {
+        attributes |= ATTR_RECALL_ON_DATA_ACCESS;
+    }
+    attributes
+}
+
+/// An item of [`Index::items_under`] as a listing gives it.
 fn indexed_entry(
     name: &str,
     kind: EntryKind,
@@ -109,18 +122,17 @@ fn indexed_entry(
     cloud: bool,
     attrs: u8,
 ) -> Entry {
-    let mut attributes = attrs_of(attrs) & !ATTR_HIDDEN;
-    if hidden {
-        attributes |= ATTR_HIDDEN;
-    }
-    if cloud && kind == EntryKind::File {
-        attributes |= ATTR_RECALL_ON_DATA_ACCESS;
-    }
-    Entry::new(name, kind, size, to_system_time(mtime), attributes)
+    Entry::new(
+        name,
+        kind,
+        size,
+        to_system_time(mtime),
+        listed_attributes(kind, hidden, cloud, attrs),
+    )
 }
 
 /// What [`Index::items_under`] keeps while it goes over the nodes below a folder.
-struct Below {
+struct Below<'a> {
     /// Changes since the build below the folder, by relative path (lowercase).
     added: HashMap<String, (String, Seen)>,
     removed: HashSet<String>,
@@ -130,6 +142,8 @@ struct Below {
     show_hidden: bool,
     track_hidden: bool,
     tree: IndexedTree,
+    /// The index handed over with each item it holds as it is now ([`TreeItem::kept`]).
+    kept: Option<&'a Arc<Index>>,
 }
 
 /// What [`Below::visit`] made of a node.
@@ -142,8 +156,8 @@ enum Visited {
     Stop,
 }
 
-impl Below {
-    fn new(dir: &Path, overlay: &Overlay, show_hidden: bool) -> Self {
+impl<'a> Below<'a> {
+    fn new(dir: &Path, overlay: &Overlay, show_hidden: bool, kept: Option<&'a Arc<Index>>) -> Self {
         let mut added: HashMap<String, (String, Seen)> = HashMap::new();
         let mut removed: HashSet<String> = HashSet::new();
         for (path, (seen, _)) in &overlay.added {
@@ -165,6 +179,7 @@ impl Below {
             show_hidden,
             track_hidden,
             tree: IndexedTree::default(),
+            kept,
         }
     }
 
@@ -211,6 +226,12 @@ impl Below {
         } else {
             self.added.remove(&lower)
         };
+        let kept = if changed.is_none() {
+            self.kept
+                .map(|index| (index, u32::try_from(i).unwrap_or(u32::MAX)))
+        } else {
+            None
+        };
         let (size, mtime, hidden, cloud, attrs) = match changed {
             Some((_, seen)) => {
                 // A file replaced by a folder of the same name, or the other way round.
@@ -253,8 +274,16 @@ impl Below {
                 self.tree.unindexed.push(rel.clone());
             }
         }
-        let entry = indexed_entry(name, kind, size, mtime, hidden, cloud, attrs);
-        if found(rel.as_str(), entry).is_break() {
+        let item = TreeItem {
+            rel: rel.as_str(),
+            name,
+            kind,
+            size,
+            modified: to_system_time(mtime),
+            attributes: listed_attributes(kind, hidden, cloud, attrs),
+            kept,
+        };
+        if found(&item).is_break() {
             Visited::Stop
         } else if folder {
             Visited::Folder
@@ -293,16 +322,16 @@ impl Below {
                 EntryKind::File
             };
             let mtime = u32::try_from(seen.modified).unwrap_or(u32::MAX);
-            let entry = indexed_entry(
-                &name,
+            let item = TreeItem {
+                rel: &rel,
+                name: &name,
                 kind,
-                seen.size,
-                mtime,
-                seen.hidden,
-                seen.cloud,
-                seen.attrs,
-            );
-            if found(&rel, entry).is_break() {
+                size: seen.size,
+                modified: to_system_time(mtime),
+                attributes: listed_attributes(kind, seen.hidden, seen.cloud, seen.attrs),
+                kept: None,
+            };
+            if found(&item).is_break() {
                 return None;
             }
         }
@@ -344,12 +373,67 @@ impl Index {
         cancel: &AtomicBool,
         found: &mut ItemSink<'_>,
     ) -> Option<IndexedTree> {
+        self.items_below(None, dir, overlay, show_hidden, cancel, found)
+    }
+
+    /// [`Self::items_under`] that hands each item this index holds as it is now with the index
+    /// and its id here ([`TreeItem::kept`]): what takes them can keep the index and 4 bytes per
+    /// item instead of the items (a search's results, #1912).
+    pub fn items_under_kept(
+        self: &Arc<Self>,
+        dir: &Path,
+        overlay: &Overlay,
+        show_hidden: bool,
+        cancel: &AtomicBool,
+        found: &mut ItemSink<'_>,
+    ) -> Option<IndexedTree> {
+        self.items_below(Some(self), dir, overlay, show_hidden, cancel, found)
+    }
+
+    /// The entry [`Self::items_under`] hands over for item `id` (the name, kind, size, time and
+    /// attributes as this index holds them), as [`TreeItem::kept`] promises. `None` past the end.
+    pub fn entry_of(&self, id: u32) -> Option<Entry> {
+        let i = id as usize;
+        let node = *self.nodes.get(i)?;
+        let name = self.name(&node);
+        let indexed_dir = node.flags() & FLAG_DIR != 0;
+        let kind = if node.flags() & FLAG_LINK != 0 {
+            EntryKind::Link {
+                is_dir: indexed_dir,
+            }
+        } else if indexed_dir {
+            EntryKind::Dir
+        } else {
+            EntryKind::File
+        };
+        let hidden = node.flags() & FLAG_HIDDEN != 0;
+        let cloud = is_cloud_file(node.flags());
+        Some(indexed_entry(
+            name,
+            kind,
+            self.size(i),
+            self.mtimes[i],
+            hidden,
+            cloud,
+            self.attrs[i],
+        ))
+    }
+
+    fn items_below(
+        &self,
+        kept: Option<&Arc<Self>>,
+        dir: &Path,
+        overlay: &Overlay,
+        show_hidden: bool,
+        cancel: &AtomicBool,
+        found: &mut ItemSink<'_>,
+    ) -> Option<IndexedTree> {
         // The folder itself (or one above it) is gone since the build.
         if overlay.is_removed(dir) {
             return None;
         }
         let top = self.resolve(dir, cancel)?;
-        let mut below = Below::new(dir, overlay, show_hidden);
+        let mut below = Below::new(dir, overlay, show_hidden, kept);
         // The current item's relative path, reused so an item costs no allocation of its own.
         let mut rel = String::new();
         if let Some(children) = &self.children {
