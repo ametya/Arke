@@ -190,11 +190,13 @@ impl Shared {
             return Some(Arc::clone(set));
         }
         let mut set = index.pruned_folders();
-        for path in self.overlay.lock().pruned_folders() {
+        let overlay_pruned = self.overlay.lock().pruned_folders();
+        for path in overlay_pruned {
             set.insert(&path);
         }
         let set = Arc::new(set);
         *pruned = Some((Arc::downgrade(&index), Arc::clone(&set)));
+        drop(pruned);
         Some(set)
     }
 
@@ -218,6 +220,7 @@ impl Shared {
         } else {
             set.remove(path);
         }
+        drop(pruned);
     }
 
     /// Drops what the cached [`Self::pruned_folders`] held at or below `path` when it is gone
@@ -237,6 +240,7 @@ impl Shared {
             return;
         }
         Arc::make_mut(set).remove_inside(path);
+        drop(pruned);
     }
 
     /// Takes possibly changed paths and stats them in the background. A change inside a folder

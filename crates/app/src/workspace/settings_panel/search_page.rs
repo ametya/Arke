@@ -472,26 +472,10 @@ fn default_rows(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement
             format!("{}{sep}{places}", rule.names.join(", "))
         };
         let id = rule.id;
-        let (action, apply): (String, Box<dyn Fn(&mut Settings)>) = if added_back {
-            (
-                t!("settings.index_hot_exclude").into_owned(),
-                Box::new(move |st: &mut Settings| {
-                    st.search_defaults_added_back.retain(|other| other != id);
-                }),
-            )
+        let action = if added_back {
+            t!("settings.index_hot_exclude").into_owned()
         } else {
-            (
-                t!("settings.search_network_readd").into_owned(),
-                Box::new(move |st: &mut Settings| {
-                    if !st
-                        .search_defaults_added_back
-                        .iter()
-                        .any(|other| other == id)
-                    {
-                        st.search_defaults_added_back.push(id.to_owned());
-                    }
-                }),
-            )
+            t!("settings.search_network_readd").into_owned()
         };
         rows.push(network_row(
             ("search-default-rule", ix),
@@ -500,7 +484,17 @@ fn default_rows(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement
             Some(desc),
             added_back,
             action,
-            move |st| apply(st),
+            move |st: &mut Settings| {
+                if added_back {
+                    st.search_defaults_added_back.retain(|other| other != id);
+                } else if !st
+                    .search_defaults_added_back
+                    .iter()
+                    .any(|other| other == id)
+                {
+                    st.search_defaults_added_back.push(id.to_owned());
+                }
+            },
         ));
     }
     rows

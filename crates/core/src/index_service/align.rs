@@ -136,6 +136,7 @@ impl Shared {
                     only_in_overlay += 1;
                 }
             }
+            drop(skipped);
         }
         *self.followed.lock() = Some(Followed::of(&rules));
         *self.pruned.lock() = None;
