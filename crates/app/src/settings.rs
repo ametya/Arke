@@ -937,6 +937,9 @@ pub(crate) struct Settings {
     pub(crate) search_skipped_drives: Vec<PathBuf>,
     /// Folders global search does not index. The folder itself is still found, its contents are not.
     pub(crate) search_excluded: Vec<PathBuf>,
+    /// The default exclusions the user added back to global search, by their ids
+    /// ([`arke_core::index::DefaultRule::id`]).
+    pub(crate) search_defaults_added_back: Vec<String>,
     /// Recently opened network shares (`\\server\share`), newest first (sidebar Network section).
     pub(crate) net_places: Vec<PathBuf>,
     /// Shares the user took out of the Network list: opening one no longer puts it back.
@@ -1255,6 +1258,7 @@ impl Default for Settings {
             search_network_excluded: Vec::new(),
             search_skipped_drives: Vec::new(),
             search_excluded: Vec::new(),
+            search_defaults_added_back: Vec::new(),
             search_skip_build_dirs: false,
             search_history: true,
             net_places: Vec::new(),

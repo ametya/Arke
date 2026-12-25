@@ -100,6 +100,9 @@ done.
 - Typing with a Chinese, Japanese or Korean input method shows its candidate window next to the
   text in every text box, the rename box in the file list included, and keeps the input method on
   while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).
+- Whole-computer search leaves out by default the temporary files, caches and browser profiles
+  under AppData and ProgramData and Windows' own stores; excluding a folder or adding one back
+  changes the index without rebuilding it.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.

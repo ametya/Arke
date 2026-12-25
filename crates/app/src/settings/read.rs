@@ -99,7 +99,8 @@ settings! {
         double_click_closes_tab preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
         search_history search_network search_network_auto search_network_excluded
-        search_skipped_drives search_excluded net_places net_places_removed remote_places
+        search_skipped_drives search_excluded search_defaults_added_back net_places
+        net_places_removed remote_places
         insecure_http place_names favorite_names tags sidebar_collapsed sidebar_peek sidebar_follow
         layout_tip_seen font background_image background_opacity ui_scale sidebar_width
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails
