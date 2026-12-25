@@ -576,23 +576,24 @@ impl IndexService {
                     return;
                 }
                 // Saved with other exclusions and nothing says which: rebuilt. Otherwise brought
-                // in line with the rules now, before following changes (`building` is held).
+                // in line with the rules now, before following changes (`building` is held);
+                // rebuilt too when that would list too much again, or how much isn't known.
                 let unknown_rules =
                     shared.index.read().is_some() && shared.followed.lock().is_none();
                 let taken_back = if unknown_rules {
-                    Vec::new()
+                    None
                 } else {
                     shared.align_held()
                 };
                 // Which roots have the journal, whatever comes next.
                 let resume = shared.choose_sources();
-                let resume = if unknown_rules {
+                let resume = if taken_back.is_none() {
                     Start::Build(Rebuild::SettingsChanged)
                 } else {
                     resume
                 };
                 shared.watch_roots(&weak);
-                shared.list_taken_back(taken_back);
+                shared.list_taken_back(taken_back.unwrap_or_default());
                 match resume {
                     // Journal available and the saved position still connects: replay changes from
                     // while we were closed, no rewalk.

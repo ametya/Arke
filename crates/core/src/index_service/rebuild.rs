@@ -220,6 +220,7 @@ impl Shared {
         self.progress
             .want_partial
             .store(current.is_none(), Ordering::Relaxed);
+        let replaced_at = current.as_ref().map(|old| old.built_at());
         drop(current);
         let full = base.is_none();
         let index = match &base {
@@ -245,6 +246,12 @@ impl Shared {
             ),
         }
         .with_cursors(cursors.clone());
+        // Sorts after the one it replaces, whatever the clock said: the newer file is loaded at
+        // the next start even when both were built within one second.
+        let index = match replaced_at {
+            Some(old) => index.built_after(old),
+            None => index,
+        };
         drop(base);
         self.progress.want_partial.store(false, Ordering::Relaxed);
         if self.stopped.load(Ordering::Relaxed) {

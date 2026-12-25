@@ -822,6 +822,18 @@ impl Index {
         UNIX_EPOCH + Duration::from_secs(self.built_at)
     }
 
+    /// This index, stamped as built a second after `before` at least (the one it replaces, when
+    /// both were built within one second or the clock went back): the newer of two saved files
+    /// is always the one loaded at the next start.
+    #[must_use]
+    pub fn built_after(mut self, before: SystemTime) -> Self {
+        let before = unix_secs(before);
+        if self.built_at <= before {
+            self.built_at = before + 1;
+        }
+        self
+    }
+
     /// Whether build folders were skipped.
     pub const fn skipped_build_dirs(&self) -> bool {
         self.skipped_build_dirs
