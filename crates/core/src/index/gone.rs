@@ -119,6 +119,13 @@ impl Index {
         self.since.count.load(Ordering::Relaxed)
     }
 
+    /// Whether item `id` is a folder (or a link to one).
+    pub fn is_folder(&self, id: u32) -> bool {
+        self.nodes
+            .get(id as usize)
+            .is_some_and(|node| node.flags() & FLAG_DIR != 0)
+    }
+
     /// Items that are still there: [`Self::len`] less the ones taken out.
     pub fn live_len(&self) -> usize {
         self.len().saturating_sub(self.gone_count())

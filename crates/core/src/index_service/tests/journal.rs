@@ -241,3 +241,74 @@ fn an_exclusion_set_while_the_start_waits_for_the_service_is_aligned() {
     wait("a change now", || found(&svc, "live-report").len() == 1);
     drop(svc);
 }
+
+/// A folder the index doesn't go into (hidden and system) inside a folder that moves: the folders
+/// left out are known by where they are now, so a folder of that name made again where the old
+/// one was has its changes kept.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_left_out_moves_along_with_its_folder() {
+    let (_, cache, _tmp) = temp_cache("rename-pruned");
+    let fs = FakeFs::new();
+    let big = Path::new(r"C:\data\big");
+    fs.insert_dir(
+        big,
+        vec![
+            Entry::new("sys", EntryKind::Dir, 0, None, 0x2 | 0x4),
+            Entry::new("big-report.txt", EntryKind::File, 1, None, 0),
+        ],
+    );
+    fs.insert_dir(
+        big.join("sys"),
+        vec![Entry::new("inner.txt", EntryKind::File, 1, None, 0)],
+    );
+    let journal = FakeJournal::new(5);
+    let svc = IndexService::start(
+        Arc::clone(&fs) as Arc<dyn Fs>,
+        journal_opts(&cache, &journal),
+        || {},
+    );
+    wait("first build", || ready(&svc) && svc.status().live);
+    let moved = Path::new(r"C:\data\moved");
+    fs.remove_dir(big);
+    fs.insert_dir(
+        moved,
+        vec![
+            Entry::new("sys", EntryKind::Dir, 0, None, 0x2 | 0x4),
+            Entry::new("big-report.txt", EntryKind::File, 1, None, 0),
+        ],
+    );
+    fs.insert_dir(
+        moved.join("sys"),
+        vec![Entry::new("inner.txt", EntryKind::File, 1, None, 0)],
+    );
+    journal.push(big, false);
+    journal.push(moved, true);
+    wait("moved", || {
+        found(&svc, "big-report") == [r"C:\data\moved\big-report.txt"]
+    });
+    // Inside the hidden system folder where it moved: still left out, not recorded.
+    let recorded = svc.shared.overlay.lock().len();
+    fs.add_file(&moved.join("sys"), "late-inside.txt", 1);
+    journal.push(moved.join(r"sys\late-inside.txt"), false);
+    fs.add_file(Path::new(r"C:\data"), "plain.txt", 1);
+    journal.push(Path::new(r"C:\data\plain.txt"), false);
+    wait("a change beside it", || found(&svc, "plain").len() == 1);
+    assert_eq!(
+        svc.shared.overlay.lock().len(),
+        recorded + 1,
+        "nothing of the hidden system folder recorded"
+    );
+    // A plain folder where the one left out was.
+    fs.insert_dir(
+        big.join("sys"),
+        vec![Entry::new("later-report.txt", EntryKind::File, 1, None, 0)],
+    );
+    journal.push(big, false);
+    journal.push(big.join("sys"), false);
+    journal.push(big.join(r"sys\later-report.txt"), false);
+    wait("kept where the old one was", || {
+        found(&svc, "later-report") == [r"C:\data\big\sys\later-report.txt"]
+    });
+    drop(svc);
+}

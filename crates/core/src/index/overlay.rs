@@ -11,7 +11,7 @@ use nucleo::{Matcher, Utf32Str};
 
 use super::persist::bad_format;
 use super::search::{ExactMatch, Needle, char_mask, dir_pattern, name_pattern, split_query};
-use super::{IndexHit, Overlay, Seen, rel_components};
+use super::{ATTR_HIDDEN, IndexHit, Overlay, Seen, attrs_of, lists_into, rel_components};
 use crate::index_query::{NameMatch, Query};
 
 impl Overlay {
@@ -89,6 +89,35 @@ impl Overlay {
     /// Whether `path` itself is recorded as gone.
     pub fn has_removal(&self, path: &Path) -> bool {
         self.removed.contains_key(path)
+    }
+
+    /// Whether `path` itself is recorded as an added folder.
+    pub(crate) fn added_is_dir(&self, path: &Path) -> bool {
+        self.added.get(path).is_some_and(|(seen, _)| seen.is_dir)
+    }
+
+    /// Folders recorded as added that a walk doesn't go into for what they are (hidden and
+    /// system, a name no walk enters): before the next merge the index doesn't have them yet, so
+    /// changes inside are left out by these too. Ones gone since, or inside one gone, don't count.
+    pub(crate) fn pruned_folders(&self) -> Vec<PathBuf> {
+        self.added
+            .iter()
+            .filter_map(|(path, (seen, _))| {
+                if !seen.is_dir || self.is_removed(path) {
+                    return None;
+                }
+                let name = path.file_name()?.to_string_lossy();
+                let attrs = attrs_of(seen.attrs) | if seen.hidden { ATTR_HIDDEN } else { 0 };
+                let entry = crate::entry::Entry::new(
+                    name.as_ref(),
+                    crate::entry::EntryKind::Dir,
+                    0,
+                    None,
+                    attrs,
+                );
+                (!lists_into(&entry)).then(|| path.clone())
+            })
+            .collect()
     }
 
     /// Paths recorded as gone.

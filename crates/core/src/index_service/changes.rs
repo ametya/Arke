@@ -157,10 +157,30 @@ impl Shared {
         found
     }
 
+    /// Whether the rules leave folder `path` itself out (not only what it holds): an exclusion,
+    /// a default rule, or a build folder beside its project file.
+    fn folder_skipped_by_rules(&self, path: &Path) -> bool {
+        let Some(name) = path.file_name() else {
+            return false;
+        };
+        let name = name.to_string_lossy().to_lowercase();
+        let rules = self.rules();
+        rules.skips_folder(
+            &name,
+            || path.to_path_buf(),
+            |marks| {
+                path.parent()
+                    .is_some_and(|dir| self.has_project_file(dir, &name, marks))
+            },
+        )
+    }
+
     /// The folders the current index doesn't go into (#2009): the same folders a build leaves
     /// out, so a change inside one is dropped before it is stat'ed, counted or recorded, instead
-    /// of staying an overlay record no merge can place. Made once per index, on the thread that
-    /// stats changes (a pass over its nodes).
+    /// of staying an overlay record no merge can place. Also folders only in the overlay so far
+    /// (a hidden system one inside a folder moved in, before the next merge). Made once per
+    /// index, on the thread that stats changes (a pass over its nodes); folders removed or moved
+    /// since are dropped from it as they are recorded.
     fn pruned_folders(&self) -> Option<Arc<PrunedFolders>> {
         let index = self.index.read().clone()?;
         let mut pruned = self.pruned.lock();
@@ -169,9 +189,54 @@ impl Shared {
         {
             return Some(Arc::clone(set));
         }
-        let set = Arc::new(index.pruned_folders());
+        let mut set = index.pruned_folders();
+        for path in self.overlay.lock().pruned_folders() {
+            set.insert(&path);
+        }
+        let set = Arc::new(set);
         *pruned = Some((Arc::downgrade(&index), Arc::clone(&set)));
         Some(set)
+    }
+
+    /// Keeps the cached [`Self::pruned_folders`] in line with a folder just recorded: one the
+    /// walk doesn't go into (hidden system, a link, a cloud placeholder, or the rules leave it
+    /// out) is added, one it goes into again is dropped.
+    fn note_pruned_folder(&self, path: &Path, left_out: bool) {
+        let Some(index) = self.index.read().clone() else {
+            return;
+        };
+        let mut pruned = self.pruned.lock();
+        let Some((of, set)) = &mut *pruned else {
+            return;
+        };
+        if !Weak::ptr_eq(of, &Arc::downgrade(&index)) {
+            return;
+        }
+        let set = Arc::make_mut(set);
+        if left_out {
+            set.insert(path);
+        } else {
+            set.remove(path);
+        }
+    }
+
+    /// Drops what the cached [`Self::pruned_folders`] held at or below `path` when it is gone
+    /// (`folder` says it was a folder): what stood there no longer leaves changes out.
+    fn forget_pruned_gone(&self, path: &Path, folder: bool) {
+        if !folder {
+            return;
+        }
+        let Some(index) = self.index.read().clone() else {
+            return;
+        };
+        let mut pruned = self.pruned.lock();
+        let Some((of, set)) = &mut *pruned else {
+            return;
+        };
+        if !Weak::ptr_eq(of, &Arc::downgrade(&index)) {
+            return;
+        }
+        Arc::make_mut(set).remove_inside(path);
     }
 
     /// Takes possibly changed paths and stats them in the background. A change inside a folder
@@ -284,11 +349,16 @@ impl Shared {
                     }
                     None => path,
                 };
-                let walk = moved_in && descends_into(&entry);
+                let enters = descends_into(&entry);
+                let walk = moved_in && enters;
                 self.overlay
                     .lock()
                     .record(path.clone(), Some(Seen::of(&entry)));
-                if descends_into(&entry) {
+                if entry.is_dir_like() {
+                    let left_out = !enters || self.folder_skipped_by_rules(&path);
+                    self.note_pruned_folder(&path, left_out);
+                }
+                if enters {
                     dirs.push(path.clone());
                 }
                 if walk && !self.record_tree(&path, &mut dirs, &mut listed) {
@@ -446,7 +516,7 @@ impl Shared {
                 }
                 let path = dir.join(&*entry.name);
                 // Gone into as a build would ([`BuildRules::skips_folder`]).
-                if descends_into(entry)
+                let enters = descends_into(entry)
                     && !rules.skips_folder(
                         &entry.sort_key,
                         || path.clone(),
@@ -455,8 +525,11 @@ impl Shared {
                                 .iter()
                                 .any(|e| e.kind != EntryKind::Dir && marks(&e.sort_key))
                         },
-                    )
-                {
+                    );
+                if entry.is_dir_like() {
+                    self.note_pruned_folder(&path, !enters);
+                }
+                if enters {
                     stack.push(path.clone());
                     dirs.push(path.clone());
                 }
@@ -621,11 +694,20 @@ impl Shared {
     /// merge) and taken out of the installed index with what was below it, so searches skip it
     /// now instead of returning it for the overlay to drop.
     fn record_gone(&self, path: PathBuf) {
-        if let Some(index) = self.index.read().clone()
+        let index = self.index.read().clone();
+        let mut folder = false;
+        if let Some(index) = &index
             && let Some(id) = index.locate_exactly(&path)
         {
+            folder = index.is_folder(id);
             index.forget_tree(id);
         }
-        self.overlay.lock().record(path, None);
+        let added_dir = {
+            let mut overlay = self.overlay.lock();
+            let added_dir = overlay.added_is_dir(&path);
+            overlay.record(path.clone(), None);
+            added_dir
+        };
+        self.forget_pruned_gone(&path, folder || added_dir);
     }
 }

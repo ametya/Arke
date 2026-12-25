@@ -607,7 +607,7 @@ impl Index {
     /// built or as the rules changed since) and links to folders. One pass over the nodes, and
     /// the path of each such folder.
     pub fn pruned_folders(&self) -> PrunedFolders {
-        let mut keys = HashSet::new();
+        let mut set = PrunedFolders::default();
         for (i, node) in self.nodes.iter().enumerate() {
             let flags = node.flags();
             let id = u32::try_from(i).unwrap_or(NO_PARENT);
@@ -627,11 +627,9 @@ impl Index {
             if is_skipped_dir(&self.name(node).to_lowercase()) {
                 continue;
             }
-            let key = crate::path::key(&self.path_of(id));
-            keys.insert(crate::hash::fnv1a(key.as_bytes()));
+            set.insert(&self.path_of(id));
         }
-        keys.shrink_to_fit();
-        PrunedFolders { keys }
+        set
     }
 
     /// [`Self::children_of`] without the children table: one pass over the index for all of
@@ -735,15 +733,80 @@ impl Index {
 /// the build is dropped by the same rules the build went by (#2009). Holds the hash of each
 /// folder's [`crate::path::key`] (8 bytes a folder; usually a few thousand folders), and finds the
 /// one a path is inside with one hash per folder on its way, computed as the path is read once.
-#[derive(Debug, Default)]
+/// The keys themselves are kept too, so a folder removed or moved can be dropped from the set
+/// without making it again (and a moved folder's old path no longer drops changes made there).
+#[derive(Clone, Debug, Default)]
 pub struct PrunedFolders {
     keys: HashSet<u64>,
+    /// Each folder's [`crate::path::key`].
+    folders: Vec<String>,
 }
 
 impl PrunedFolders {
     /// No folders.
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
+    }
+
+    /// Adds folder `path` to the set. Whether it wasn't there already.
+    pub fn insert(&mut self, path: &Path) -> bool {
+        let key = crate::path::key(path);
+        if !self.keys.insert(crate::hash::fnv1a(key.as_bytes())) {
+            return false;
+        }
+        self.folders.push(key);
+        true
+    }
+
+    /// Whether folder `path` itself is in the set.
+    pub fn has(&self, path: &Path) -> bool {
+        !self.keys.is_empty()
+            && self
+                .keys
+                .contains(&crate::hash::fnv1a(crate::path::key(path).as_bytes()))
+    }
+
+    /// Drops folder `path` itself if it is in the set: the folder is gone into again.
+    pub fn remove(&mut self, path: &Path) -> bool {
+        if self.keys.is_empty() {
+            return false;
+        }
+        let key = crate::path::key(path);
+        let hash = crate::hash::fnv1a(key.as_bytes());
+        if !self.keys.contains(&hash) {
+            return false;
+        }
+        let before = self.folders.len();
+        self.folders.retain(|folder| *folder != key);
+        if self.folders.len() == before {
+            return false;
+        }
+        self.keys = self
+            .folders
+            .iter()
+            .map(|folder| crate::hash::fnv1a(folder.as_bytes()))
+            .collect();
+        true
+    }
+
+    /// Drops folder `path` itself and the folders inside it: it was removed or moved elsewhere.
+    pub fn remove_inside(&mut self, path: &Path) -> bool {
+        if self.folders.is_empty() {
+            return false;
+        }
+        let key = crate::path::key(path);
+        let before = self.folders.len();
+        self.folders
+            .retain(|folder| !crate::path::key_within(folder, &key));
+        if self.folders.len() == before {
+            return false;
+        }
+        self.keys = self
+            .folders
+            .iter()
+            .map(|folder| crate::hash::fnv1a(folder.as_bytes()))
+            .collect();
+        true
     }
 
     /// The outermost folder of the set that `path` is inside (`path` itself doesn't count), as
