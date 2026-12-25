@@ -101,8 +101,10 @@ done.
   text in every text box, the rename box in the file list included, and keeps the input method on
   while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).
 - Whole-computer search leaves out by default the temporary files, caches and browser profiles
-  under AppData and ProgramData and Windows' own stores; excluding a folder or adding one back
-  changes the index without rebuilding it.
+  under AppData and ProgramData, Windows' own stores, and Arke's own settings, log and cache
+  folders; excluding a folder or adding one back changes the index without rebuilding it. Settings
+  lists the default exclusions under System default exclusions, where each can be added back, and
+  the busiest folders of every drive in the last hour, with checkboxes to exclude several at once.
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.

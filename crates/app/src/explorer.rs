@@ -26,7 +26,7 @@ pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
 mod bar_layout;
-mod checks;
+pub(crate) mod checks;
 mod cloud;
 mod columns;
 mod compare;
