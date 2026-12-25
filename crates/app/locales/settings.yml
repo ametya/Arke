@@ -4710,3 +4710,14 @@ settings.reset_undo:
   ru: "Отменить"
   fr: "Annuler"
   ko: "실행 취소"
+settings.search_default_arke:
+  en: Arke's own files
+  zh-TW: Arke 自己的檔案
+  zh-CN: Arke 自己的文件
+  de: Arkes eigene Dateien
+  es: Archivos propios de Arke
+  pt-BR: Arquivos do próprio Arke
+  ja: Arke 自身のファイル
+  ru: Собственные файлы Arke
+  fr: Fichiers d'Arke
+  ko: Arke 자체 파일
