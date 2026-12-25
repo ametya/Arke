@@ -81,6 +81,7 @@ impl Shared {
             );
             return None;
         }
+        let mut only_in_overlay = 0;
         {
             let mut overlay = self.overlay.lock();
             let mut skipped = self.skipped.lock();
@@ -91,6 +92,28 @@ impl Shared {
                     skipped.mark(dir);
                 }
             }
+            // A folder made since the build is only in the overlay, where the walk of the index
+            // doesn't see it: a user's exclusion new now is looked for there too.
+            let left_out: Vec<String> = aligned
+                .folders_left_out
+                .iter()
+                .map(|p| crate::path::key(p))
+                .collect();
+            let was: Vec<String> = before
+                .excluded
+                .iter()
+                .map(|p| crate::path::key(p))
+                .collect();
+            for dir in &rules.excluded {
+                let key = crate::path::key(dir);
+                if was.contains(&key) || left_out.contains(&key) {
+                    continue;
+                }
+                if overlay.forget_inside(dir) {
+                    skipped.mark(dir);
+                    only_in_overlay += 1;
+                }
+            }
         }
         *self.followed.lock() = Some(Followed::of(&rules));
         *self.pruned.lock() = None;
@@ -99,7 +122,7 @@ impl Shared {
             "global search: brought the index of {} in line with the exclusions, no rebuild ({} \
              folders left out with {} items, {} listed again, {:.2} s)",
             crate::index::roots_label(&self.opts.roots),
-            aligned.folders_left_out.len(),
+            aligned.folders_left_out.len() + only_in_overlay,
             aligned.left_out,
             aligned.taken_back.len(),
             started.elapsed().as_secs_f32()

@@ -146,3 +146,40 @@ fn repeated_journal_gaps_wait_longer() {
     assert_eq!(gap_wait(3), GAP_BACKOFF * 4);
     assert_eq!(gap_wait(50), GAP_BACKOFF_MAX);
 }
+
+/// A folder made since the build lives only in the overlay: excluded then, what it holds is taken
+/// out all the same, without a rebuild, and the folder itself is still found.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_made_since_the_build_is_left_out_when_excluded() {
+    let (_, cache, _tmp) = temp_cache("exclude-new");
+    let fs = FakeFs::new();
+    fs.insert_many(Path::new(r"C:\data\old"), 3);
+    let journal = FakeJournal::new(4);
+    let svc = IndexService::start(
+        Arc::clone(&fs) as Arc<dyn Fs>,
+        journal_opts(&cache, &journal),
+        || {},
+    );
+    wait("first build", || ready(&svc) && svc.status().live);
+    let built = svc.rebuilds();
+
+    let later = Path::new(r"C:\data\later");
+    fs.insert_dir(
+        later,
+        vec![Entry::new("late-report.txt", EntryKind::File, 1, None, 0)],
+    );
+    journal.push(later, true);
+    journal.push(later.join("late-report.txt"), false);
+    wait("recorded", || found(&svc, "late-report").len() == 1);
+
+    svc.set_excluded(vec![later.to_path_buf()]);
+    wait("left out", || found(&svc, "late-report").is_empty());
+    assert_eq!(
+        found(&svc, "later"),
+        [r"C:\data\later"],
+        "the folder itself stays"
+    );
+    assert_eq!(svc.rebuilds(), built, "no rebuild");
+    drop(svc);
+}
