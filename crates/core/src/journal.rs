@@ -131,7 +131,7 @@ pub use fake::FakeJournal;
 #[cfg(any(test, feature = "test-support"))]
 mod fake {
     use super::{Change, Cursor, Journal, JournalCallback, JournalEvent, ListSink, Listed};
-    use parking_lot::Mutex;
+    use parking_lot::{Condvar, Mutex};
     use std::io;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
@@ -141,6 +141,8 @@ mod fake {
     #[derive(Default)]
     pub struct FakeJournal {
         state: Mutex<State>,
+        /// Wakes [`Journal::cursor`] calls held by [`FakeJournal::hold_cursor`].
+        released: Condvar,
     }
 
     #[derive(Default)]
@@ -156,6 +158,10 @@ mod fake {
         /// Listings returned by [`Journal::list`] (none means unsupported).
         listings: Vec<(PathBuf, Vec<Listed>)>,
         list_calls: usize,
+        /// [`Journal::cursor`] waits until this is unset (a service slow to answer).
+        cursor_held: bool,
+        /// [`Journal::cursor`] calls so far, held ones included.
+        cursor_calls: usize,
     }
 
     impl FakeJournal {
@@ -169,6 +175,23 @@ mod fake {
                 s.lowest = 1;
             }
             Arc::new(this)
+        }
+
+        /// Makes [`Journal::cursor`] wait until [`Self::release_cursor`], as a service that takes
+        /// its time to answer (one asked again in an older version).
+        pub fn hold_cursor(&self) {
+            self.state.lock().cursor_held = true;
+        }
+
+        /// Lets the calls held by [`Self::hold_cursor`] answer.
+        pub fn release_cursor(&self) {
+            self.state.lock().cursor_held = false;
+            self.released.notify_all();
+        }
+
+        /// Number of [`Journal::cursor`] calls so far, held ones included.
+        pub fn cursor_calls(&self) -> usize {
+            self.state.lock().cursor_calls
         }
 
         /// Records a change (current followers get it immediately).
@@ -300,7 +323,11 @@ mod fake {
         }
 
         fn cursor(&self, _root: &Path) -> Option<Cursor> {
-            let s = self.state.lock();
+            let mut s = self.state.lock();
+            s.cursor_calls += 1;
+            while s.cursor_held {
+                self.released.wait(&mut s);
+            }
             Some(Cursor {
                 journal: s.journal,
                 usn: s.next,
