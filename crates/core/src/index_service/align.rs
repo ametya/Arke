@@ -103,6 +103,7 @@ impl Shared {
             );
             return None;
         }
+        let mut dropped = false;
         let mut only_in_overlay = 0;
         {
             let mut overlay = self.overlay.lock();
@@ -112,6 +113,7 @@ impl Shared {
                 // by walking.
                 if overlay.forget_inside(dir) {
                     skipped.mark(dir);
+                    dropped = true;
                 }
             }
             // A folder made since the build is only in the overlay, where the walk of the index
@@ -134,9 +136,14 @@ impl Shared {
                 if overlay.forget_inside(dir) {
                     skipped.mark(dir);
                     only_in_overlay += 1;
+                    dropped = true;
                 }
             }
             drop(skipped);
+        }
+        if dropped {
+            // A log can't say records were dropped: it is written anew at the next save.
+            self.delta_file.lock().stale = true;
         }
         *self.followed.lock() = Some(Followed::of(&rules));
         *self.pruned.lock() = None;
