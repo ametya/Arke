@@ -299,6 +299,9 @@ impl Shared {
                 let _ = std::fs::write(walked_path(cache), now.to_string());
             }
         }
+        // Built with these rules: its file and the log say so from now on (nothing is saved for
+        // the index there is while a build runs).
+        *self.followed.lock() = Some(super::Followed::of(&rules));
         let written_before = self.index_bytes_written.load(Ordering::Relaxed);
         let (index, replaced) = self.save_and_map(index);
         let written = self.index_bytes_written.load(Ordering::Relaxed);
@@ -313,8 +316,6 @@ impl Shared {
         self.overlay.lock().prune_before(seq);
         self.stuck.store(0, Ordering::Relaxed);
         self.fresh_epoch.store(watched_from, Ordering::Release);
-        // Built with these rules; checkpoints say so from now on.
-        *self.followed.lock() = Some(super::Followed::of(&rules));
         self.rules_unsaved.store(true, Ordering::Release);
         *self.pruned.lock() = None;
         self.building.store(false, Ordering::Release);
