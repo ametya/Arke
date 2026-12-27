@@ -1,5 +1,6 @@
-//! The last session: the tabs and place of every open window, kept in the settings as they change,
-//! so "New windows open to: Last tabs" brings all of them back, like a browser.
+//! The last session: the tabs and place of every open window, kept as they change (in memory,
+//! written at the moments `session_state.rs` names), so "New windows open to: Last tabs" brings
+//! all of them back, like a browser.
 //!
 //! The session is what was open when Arke last quit. Closing one of several windows drops it from
 //! the session; the last window closing keeps it, and Quit in the notification area or Windows
@@ -42,8 +43,17 @@ pub(crate) fn save_tabs(
     });
 }
 
-/// A window moved or was resized.
+/// A window moved or was resized. Asked on every step of a move: one that leaves the place as it
+/// was copies nothing.
 pub(crate) fn save_place(window: WindowId, place: WindowPlace, cx: &mut App) {
+    let same = cx.try_global::<OpenWindows>().is_some_and(|open| {
+        open.0
+            .iter()
+            .any(|w| w.0 == window && w.1.place.as_ref() == Some(&place))
+    });
+    if same {
+        return;
+    }
     change(cx, |open| {
         if let Some((_, saved)) = open.iter_mut().find(|(id, _)| *id == window) {
             saved.place = Some(place);
@@ -86,9 +96,12 @@ fn closed(cx: &mut App, window: WindowId) {
         // anew, so this one isn't saved beside it.
         cx.global_mut::<OpenWindows>().0.clear();
     }
+    // A window closing is a moment the session is written at (`session_state.rs`).
+    crate::session_state::save_soon(cx);
 }
 
-/// Applies `f` to the open windows and writes the session if that changed anything.
+/// Applies `f` to the open windows and puts the session in the session state if that changed
+/// anything. Nothing is written here, and no one is notified.
 fn change(cx: &mut App, f: impl FnOnce(&mut Vec<(WindowId, SessionWindow)>)) {
     init(cx);
     let open = &mut cx.global_mut::<OpenWindows>().0;
@@ -97,19 +110,10 @@ fn change(cx: &mut App, f: impl FnOnce(&mut Vec<(WindowId, SessionWindow)>)) {
     if *open == before || open.is_empty() {
         return;
     }
-    let windows: Vec<SessionWindow> = open.iter().map(|(_, w)| w.clone()).collect();
-    SettingsStore::global(cx).update(cx, |store, cx| {
-        store.update(
-            |st| {
-                // Built from what is on screen: keep the unknown keys the saved session had.
-                let mut session = windows[0].session.clone();
-                session.keep_unknown_keys_of(&st.session);
-                st.session = session;
-                let mut windows = windows;
-                SessionWindow::keep_unknown_keys_of(&mut windows, &st.session_windows);
-                st.session_windows = windows;
-            },
-            cx,
-        );
+    let mut windows: Vec<SessionWindow> = open.iter().map(|(_, w)| w.clone()).collect();
+    SettingsStore::global(cx).read(cx).state.change(|st| {
+        // Built from what is on screen: keep the unknown keys the saved session had.
+        SessionWindow::keep_unknown_keys_of(&mut windows, &st.session_windows);
+        st.session_windows = windows;
     });
 }

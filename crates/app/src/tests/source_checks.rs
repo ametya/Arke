@@ -709,6 +709,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("crashlog.rs LOG_PATH", "where the crash log goes; set once"),
     (
+        "crashlog.rs ON_PANIC",
+        "saves the session before the crash log on a panic; never drawn",
+    ),
+    (
         "crashlog.rs QUEUE",
         "the crash log writer's queue; never drawn",
     ),
@@ -1417,6 +1421,14 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "quick_access.rs State",
         "when Quick Access was last read; never drawn",
+    ),
+    (
+        "recent_watch.rs RecentWatch",
+        "whether the recent items changed since they were read; read on activation, never drawn",
+    ),
+    (
+        "follow_settings.rs JumpList",
+        "the jump list's thread and what it was last given; never drawn",
     ),
     (
         "saved_workspaces.rs GlobalWorkspaces",

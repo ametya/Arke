@@ -338,7 +338,10 @@ impl Workspace {
         let store = SettingsStore::global(cx);
         let view = self.active_view().read(cx);
         let places = &view.places;
-        let settings = &store.read(cx).settings;
+        let store = store.read(cx);
+        let settings = &store.settings;
+        // The Network list (the session's), copied once as the menu opens.
+        let shares = store.state.get().net_places.clone();
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
         let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
@@ -380,7 +383,7 @@ impl Workspace {
                 t!("menu.rename"),
                 SidebarAction::RenameFavorite(place.clone()),
             ));
-        } else if top && place_default_name(settings, places, path).is_some() {
+        } else if top && place_default_name(settings, &shares, places, path).is_some() {
             items.push(row(
                 t!("menu.rename"),
                 SidebarAction::RenamePlace(place.clone()),
@@ -392,7 +395,7 @@ impl Workspace {
             let kind = places.iter().find(|p| p.path == path).map(|p| p.kind);
             let mapped = matches!(kind, Some(PlaceKind::Drive { remote: true, .. }));
             let drive = matches!(kind, Some(PlaceKind::Drive { remote: false, .. }));
-            let net_place = settings.net_places.iter().any(|p| p == path);
+            let net_place = shares.iter().any(|p| p == path);
             if mapped {
                 items.push(row(
                     t!("sidebar.disconnect_drive"),
@@ -420,7 +423,7 @@ impl Workspace {
             }
             if mapped || net_place {
                 items.push(row(
-                    if crate::global_search::is_searched(settings, path) {
+                    if crate::global_search::is_searched(settings, &shares, path) {
                         t!("sidebar.unsearch_network")
                     } else {
                         t!("sidebar.search_network")

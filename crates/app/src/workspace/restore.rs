@@ -187,6 +187,9 @@ impl Workspace {
         let startup = std::mem::replace(&mut self.startup, Startup::Done);
         let start = crate::update::start_location(store.settings.start_location);
         crate::update::start_handled();
+        // The last session, as read with the settings: a copy, so nothing holds it while the tabs
+        // open (they save themselves into it).
+        let last = store.state.get().clone();
         if startup == Startup::AroundAsked {
             // Opened on a folder before the settings were read: the last session comes back
             // around it, as when they are read in time (`open_explorer_window`).
@@ -195,13 +198,13 @@ impl Workspace {
             }
             if start != crate::settings::StartLocation::LastSession {
                 // Only the pinned tabs come back, in front of the folder asked for.
-                let pinned = store.settings.last_pinned_tabs();
+                let pinned = last.last_pinned_tabs();
                 if !pinned.tabs.is_empty() {
                     self.restore_session_before(&pinned, window, cx);
                 }
                 return;
             }
-            let mut others = store.settings.last_windows();
+            let mut others = last.last_windows();
             let single_window = store.settings.single_window;
             if others.is_empty() {
                 return;
@@ -227,7 +230,7 @@ impl Workspace {
         // of the session, and another open window has them already.
         let mut pinned = None;
         if start != crate::settings::StartLocation::LastSession && !other_explorer_windows(cx) {
-            pinned = Some(store.settings.last_pinned_tabs()).filter(|s| !s.tabs.is_empty());
+            pinned = Some(last.last_pinned_tabs()).filter(|s| !s.tabs.is_empty());
         }
         match start {
             crate::settings::StartLocation::Home => {}
@@ -246,7 +249,7 @@ impl Workspace {
                     return;
                 }
                 // This window takes the one used last; the others open behind it.
-                let mut others = store.settings.last_windows();
+                let mut others = last.last_windows();
                 if others.is_empty() {
                     return;
                 }

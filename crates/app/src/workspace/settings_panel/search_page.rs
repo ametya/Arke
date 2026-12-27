@@ -678,7 +678,11 @@ const LARGE_NETWORK_INDEX: usize = 1_000_000;
 fn network_search_rows(s: &crate::settings::Settings, cx: &App) -> Vec<AnyElement> {
     let global = crate::global_search::GlobalSearch::global(cx);
     let drives = crate::platform::sys::network_drive_roots();
-    let searched = s.searched_network(&drives);
+    // The shares opened lately are the session's (`session_state.rs`).
+    let shares = crate::settings::SettingsStore::try_global(cx).map_or_else(Vec::new, |store| {
+        store.read(cx).state.get().net_places.clone()
+    });
+    let searched = s.searched_network(&drives, &shares);
     let state_of = |root: &PathBuf| -> Option<String> {
         let g = global.as_ref()?.read(cx);
         let n = g.net.iter().find(|n| n.root == *root)?;
