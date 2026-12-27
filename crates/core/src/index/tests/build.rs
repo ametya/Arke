@@ -56,6 +56,7 @@ fn builds_from_a_listing_with_the_same_rules_and_walks_the_rest() {
                 ..BuildRules::default()
             },
             list,
+            None,
         )
     };
     let j = Arc::clone(&journal);
@@ -565,6 +566,7 @@ fn listing_goes_into_cloud_placeholder_folders() {
         &|| {},
         &BuildRules::default(),
         &move |root, sink| j.list(root, sink),
+        None,
     );
     assert_eq!(
         paths(&find(&index, "q3-summary", 5, false)),
@@ -713,6 +715,7 @@ fn stops_walking_at_the_item_limit() {
                 ..BuildRules::default()
             },
             &|_, _| Err(io::ErrorKind::Unsupported.into()),
+            None,
         )
     };
     assert_eq!(build(None).len(), 1 + 20 + 200);
@@ -870,6 +873,7 @@ fn a_listing_stops_at_its_memory_budget_and_isnt_walked_instead() {
         &|| {},
         &BuildRules::default(),
         &move |root, sink| j.list(root, sink),
+        None,
     );
     assert!(progress.over_budget.load(Ordering::Relaxed));
     assert_eq!(fs.read_dir_calls(), 0, "not walked instead");

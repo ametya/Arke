@@ -117,7 +117,10 @@ done.
   index keeps serving, and the rebuild is tried again an hour later. While the disk is busy with
   something else, the rebuild slows down by itself instead of keeping the disk at 100%. Changes
   inside folders the index leaves out are ignored, and the rest are folded in at quiet moments
-  instead of saving the index over and over on a busy system drive.
+  instead of saving the index over and over on a busy system drive. If one drive can't be read (a
+  protected system partition, say), the other drives are indexed as usual; a drive that is away
+  keeps what the index had of it and is picked up again when it comes back, without rebuilding
+  over and over (#1499).
 - Files and folders you open often come first in whole-computer results.
 
 ## Files

@@ -242,6 +242,7 @@ fn listed_skipping(fs: &FakeFs) -> Index {
             ..BuildRules::default()
         },
         &list,
+        None,
     )
 }
 
@@ -362,6 +363,7 @@ fn skipped_folders_are_counted_from_the_listing() {
             ..BuildRules::default()
         },
         &|_, _| Err(io::ErrorKind::Unsupported.into()),
+        None,
     );
     assert!(walked_index.skipped_ids.is_empty());
     let (total, walked) = counted(&walked_index, &fs, &Overlay::default());

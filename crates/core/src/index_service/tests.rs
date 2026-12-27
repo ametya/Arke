@@ -13,6 +13,7 @@ mod checkpoint;
 mod folders;
 mod hot;
 mod journal;
+mod left_out;
 mod search;
 
 /// Records past which a test's (small) index is due for a merge ([`merge_policy::records_due`]).
