@@ -678,7 +678,7 @@ impl Index {
     }
 
     /// An owned copy of the walk so far (see [`Self::publish_partial`]).
-    fn snapshot(&self) -> Self {
+    pub(super) fn snapshot(&self) -> Self {
         Self {
             roots: self.roots.clone(),
             nodes: Column::Owned(self.nodes.to_vec()),
@@ -700,6 +700,7 @@ impl Index {
             children: None,
             since: super::gone::Since::default(),
             extensions: Vec::new(),
+            base: self.base.clone(),
         }
     }
 
