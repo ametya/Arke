@@ -20,10 +20,10 @@
 //!   only within the previous matches (narrowing while typing; item by item, no first pass). A
 //!   query of short terms that most names have (`a`) also goes item by item: its matching is too
 //!   cheap for the first pass to pay.
-//! - **Updates**: changes after the build go into an [`Overlay`] (added/removed paths) that
-//!   queries merge in; too many triggers a rebuild.
+//! - **Updates**: changes after the build go into a [`Delta`], an index of their own over this
+//!   one that the same scan searches; a merge folds it into a new index.
 //! - **Folder sizes** ([`Index::child_dir_sizes`]): one pass over the nodes sums every file under
-//!   each subfolder, with the overlay applied, instead of walking the disk. Same rules as
+//!   each subfolder, with the delta's changes, instead of walking the disk. Same rules as
 //!   [`crate::dirsize`]: links are not counted, every hard link name counts. Folders the rules
 //!   skip (build folders, exclusions) are counted while the index is built from a whole-volume
 //!   listing, which has their contents anyway ([`IndexedDirSize::skipped`]), so a whole drive
@@ -31,7 +31,6 @@
 //!
 //! Background threads only.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -62,7 +61,6 @@ mod gone;
 #[cfg(target_os = "linux")]
 pub(crate) use build::Boundary;
 mod merge;
-mod overlay;
 mod pace;
 mod persist;
 mod search;
@@ -588,7 +586,8 @@ impl RootFailure {
     }
 }
 
-/// A built index. Immutable once built; changes go into the [`Overlay`].
+/// A built index. Immutable once built but for the bits of what was taken out since; changes go
+/// into a [`Delta`].
 #[derive(Default, Debug)]
 pub struct Index {
     roots: Vec<PathBuf>,
@@ -1147,20 +1146,6 @@ impl Seen {
             modified: entry.modified.map_or(0, unix_secs),
         }
     }
-}
-
-/// Changes since the index was built: added and removed paths. Merged into queries; a rebuild
-/// happens when it grows too large.
-///
-/// Records carry a sequence number; once a rebuild finishes, records older than its start are
-/// already in the new index and can be dropped.
-#[derive(Clone, Default, Debug)]
-pub struct Overlay {
-    /// Paths that exist (added or modified).
-    added: HashMap<PathBuf, (Seen, u64)>,
-    /// Paths that are gone (a removed folder removes everything under it).
-    removed: HashMap<PathBuf, u64>,
-    seq: u64,
 }
 
 /// Letter-case-insensitive name comparison (NTFS names are case-insensitive).

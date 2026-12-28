@@ -72,7 +72,7 @@ impl Shared {
     }
 
     /// The work of [`Self::align_if_due`], with `building` held by the caller (also the start,
-    /// before it follows changes): returns the folders gone into again, to list into the overlay.
+    /// before it follows changes): returns the folders gone into again, to list into the delta.
     /// Only those are listed (build folders, when skipping them is turned off): unless they hold
     /// more than a rebuild is cheaper for ([`merge_policy::burst_limit`]), or how much isn't
     /// known (a walk doesn't count what it skips): then `None`, and the caller rebuilds the
@@ -89,9 +89,18 @@ impl Shared {
             return Some(Vec::new());
         };
         let started = Instant::now();
-        let Some(aligned) = index.align(&before, &rules, &self.stopped) else {
+        // A folder changed since the build is judged by what its copy in the delta says.
+        let delta = self
+            .delta
+            .read()
+            .as_ref()
+            .filter(|d| Arc::ptr_eq(d.main(), &index))
+            .map(Arc::clone);
+        let Some(aligned) = index.align_with(&before, &rules, &self.stopped, delta.as_deref())
+        else {
             return Some(Vec::new());
         };
+        drop(delta);
         let limit = super::merge_policy::burst_limit(index.size_bytes()) as u64;
         if aligned.taken_back_items.is_none_or(|items| items > limit) {
             log::info!(
@@ -104,46 +113,55 @@ impl Shared {
             return None;
         }
         let mut dropped = false;
-        let mut only_in_overlay = 0;
+        let mut only_in_delta = 0;
         {
-            let mut overlay = self.overlay.lock();
-            let mut skipped = self.skipped.lock();
-            for dir in &aligned.folders_left_out {
-                // What was recorded inside since the build isn't in the totals counted: count it
-                // by walking.
-                if overlay.forget_inside(dir) {
-                    skipped.mark(dir);
-                    dropped = true;
+            let mut current = self.delta.write();
+            if let Some(delta) = current.as_mut().filter(|d| Arc::ptr_eq(d.main(), &index)) {
+                let delta = Arc::make_mut(delta);
+                let mut skipped = self.skipped.lock();
+                for dir in &aligned.folders_left_out {
+                    // What was recorded inside since the build isn't in the totals counted:
+                    // count it by walking.
+                    if let Some(id) = delta.find(dir)
+                        && delta.forget_inside(id) > 0
+                    {
+                        skipped.mark(dir);
+                        dropped = true;
+                    }
                 }
+                // A folder made since the build is only in the delta, where the walk of the
+                // index doesn't see it: a user's exclusion new now is looked for there too.
+                let left_out: Vec<String> = aligned
+                    .folders_left_out
+                    .iter()
+                    .map(|p| crate::path::key(p))
+                    .collect();
+                let was: Vec<String> = before
+                    .excluded
+                    .iter()
+                    .map(|p| crate::path::key(p))
+                    .collect();
+                for dir in &rules.excluded {
+                    let key = crate::path::key(dir);
+                    if was.contains(&key) || left_out.contains(&key) {
+                        continue;
+                    }
+                    if delta
+                        .find(dir)
+                        .is_some_and(|id| delta.forget_inside(id) > 0)
+                    {
+                        skipped.mark(dir);
+                        only_in_delta += 1;
+                        dropped = true;
+                    }
+                }
+                drop(skipped);
             }
-            // A folder made since the build is only in the overlay, where the walk of the index
-            // doesn't see it: a user's exclusion new now is looked for there too.
-            let left_out: Vec<String> = aligned
-                .folders_left_out
-                .iter()
-                .map(|p| crate::path::key(p))
-                .collect();
-            let was: Vec<String> = before
-                .excluded
-                .iter()
-                .map(|p| crate::path::key(p))
-                .collect();
-            for dir in &rules.excluded {
-                let key = crate::path::key(dir);
-                if was.contains(&key) || left_out.contains(&key) {
-                    continue;
-                }
-                if overlay.forget_inside(dir) {
-                    skipped.mark(dir);
-                    only_in_overlay += 1;
-                    dropped = true;
-                }
-            }
-            drop(skipped);
         }
         if dropped {
-            // A log can't say records were dropped: it is written anew at the next save.
-            self.delta_file.lock().stale = true;
+            // The log's records can't say that (their ids still hold): it is written anew at
+            // the next save.
+            self.unsaved.lock().start_over();
         }
         *self.followed.lock() = Some(Followed::of(&rules));
         *self.pruned.lock() = None;
@@ -152,7 +170,7 @@ impl Shared {
             "global search: brought the index of {} in line with the exclusions, no rebuild ({} \
              folders left out with {} items, {} listed again, {:.2} s)",
             crate::index::roots_label(&self.opts.roots),
-            aligned.folders_left_out.len() + only_in_overlay,
+            aligned.folders_left_out.len() + only_in_delta,
             aligned.left_out,
             aligned.taken_back.len(),
             started.elapsed().as_secs_f32()

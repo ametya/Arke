@@ -288,14 +288,14 @@ fn a_folder_left_out_moves_along_with_its_folder() {
         found(&svc, "big-report") == [r"C:\data\moved\big-report.txt"]
     });
     // Inside the hidden system folder where it moved: still left out, not recorded.
-    let recorded = svc.shared.overlay.lock().len();
+    let recorded = svc.shared.delta.read().as_ref().map_or(0, |d| d.len());
     fs.add_file(&moved.join("sys"), "late-inside.txt", 1);
     journal.push(moved.join(r"sys\late-inside.txt"), false);
     fs.add_file(Path::new(r"C:\data"), "plain.txt", 1);
     journal.push(Path::new(r"C:\data\plain.txt"), false);
     wait("a change beside it", || found(&svc, "plain").len() == 1);
     assert_eq!(
-        svc.shared.overlay.lock().len(),
+        svc.shared.delta.read().as_ref().map_or(0, |d| d.len()),
         recorded + 1,
         "nothing of the hidden system folder recorded"
     );

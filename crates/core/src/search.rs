@@ -1186,12 +1186,11 @@ mod tests {
             skip_build_dirs,
         );
         index.index_children();
-        let overlay = crate::index::Overlay::default();
         // Kept by their ids, as the index service hands them over.
         let index = Arc::new(index);
         Arc::new(
             move |dir: &Path, show_hidden: bool, cancel: &AtomicBool, found: &mut ItemSink<'_>| {
-                index.items_under_kept(dir, &overlay, show_hidden, cancel, found)
+                index.items_under_kept(dir, None, show_hidden, cancel, found)
             },
         )
     }
