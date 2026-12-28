@@ -451,6 +451,9 @@ impl Shared {
         // Not quiet: the merged index keeps the old positions and the journal replays a little
         // more after a restart.
         let cursors = self.latest.lock().clone();
+        // Positions whose changes are all in the delta taken below, quiet or not: what each
+        // drive's file split off goes on from ([`Self::split_files`]).
+        let applied = self.applied.lock().1.clone();
         let quiet = self.pending.lock().is_empty() && !self.draining.load(Ordering::Acquire);
         // The delta as it is and the bits taken out with it; the changes from now on are kept by
         // path as well, to record again into the merged index's delta.
@@ -479,10 +482,14 @@ impl Shared {
             .map_or_else(|| (*now).clone(), |followed| followed.rules(&now));
         // An index of several drives saved before each had a file of its own: this merge writes
         // one file per drive instead, and the caller starts each drive's index from its file.
-        let split_cursors = quiet.then_some(cursors.as_slice());
-        if let Some(then) =
-            self.split_instead(&index, &delta, &gone, &rules, split_cursors, started)
-        {
+        if let Some(then) = self.split_instead(
+            &index,
+            &delta,
+            &gone,
+            &rules,
+            Some(applied.as_slice()),
+            started,
+        ) {
             drop(delta);
             then();
             return true;
