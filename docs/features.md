@@ -119,8 +119,9 @@ done.
   inside folders the index leaves out are ignored, and the rest are folded in at quiet moments
   instead of saving the index over and over on a busy system drive. The changes recorded since the
   index was built take far less memory and are searched as fast as the rest, and a folder whose
-  contents changed still has its size taken from the index instead of being walked again (#2009).
-  If one drive can't be read (a protected system partition, say), the other drives are indexed as
+  contents changed still has its size taken from the index instead of being walked again, and when
+  the index folds its changes in it writes the new one as it works it out rather than holding a
+  second copy in memory (#2009). If one drive can't be read (a protected system partition, say), the other drives are indexed as
   usual; a drive that is away keeps what the index had of it and is picked up again when it comes
   back, without rebuilding over and over (#1499).
 - Files and folders you open often come first in whole-computer results.
