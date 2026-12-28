@@ -610,7 +610,7 @@ fn a_large_folder_finds_its_children_by_name() {
     let mut delta = Delta::new(Arc::clone(&index));
     let seven = index.locate(Path::new(r"C:\big\file-7.txt")).unwrap();
     assert_eq!(delta.find(Path::new(r"C:\big\FILE-7.TXT")), Some(seven));
-    let seen = Seen {
+    let change = Seen {
         is_dir: false,
         hidden: false,
         cloud: false,
@@ -618,7 +618,7 @@ fn a_large_folder_finds_its_children_by_name() {
         size: 9,
         modified: 0,
     };
-    delta.record(Path::new(r"C:\big\file-7.txt"), Some(&seen));
+    delta.record(Path::new(r"C:\big\file-7.txt"), Some(&change));
     assert_eq!(delta.look_now(seven).map(|look| look.size), Some(9));
     assert_eq!(delta.find(Path::new(r"C:\big\file-7.txt")), Some(seven));
     assert_eq!(tables(&index), 1, "kept, not made again");

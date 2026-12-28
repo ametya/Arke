@@ -267,10 +267,10 @@ impl Index {
             return found;
         }
         drop(named);
-        let folded = |id: u32| name_hash(&name_of(id).to_lowercase());
+        let case_hash = |id: u32| name_hash(&name_of(id).to_lowercase());
         let mut table = hashbrown::HashTable::with_capacity(kids.len());
         for &id in kids {
-            table.insert_unique(folded(id), id, |&other| folded(other));
+            table.insert_unique(case_hash(id), id, |&other| case_hash(other));
         }
         let found = pick(&table);
         children.named.write().entry(folder).or_insert(table);

@@ -121,9 +121,13 @@ done.
   index was built take far less memory and are searched as fast as the rest, and a folder whose
   contents changed still has its size taken from the index instead of being walked again, and when
   the index folds its changes in it writes the new one as it works it out rather than holding a
-  second copy in memory (#2009). If one drive can't be read (a protected system partition, say), the other drives are indexed as
-  usual; a drive that is away keeps what the index had of it and is picked up again when it comes
-  back, without rebuilding over and over (#1499).
+  second copy in memory (#2009). Each local drive has its own index file: adding a drive indexes
+  only that drive, a drive that is away keeps its file for a month and is picked up again when it
+  comes back, and changes on one drive don't rewrite the others' index; an index saved by an
+  earlier version is used as it is and split into a file per drive the next time it folds its
+  changes in. If one drive can't be read (a protected system partition, say), the other drives are
+  indexed as usual; a drive that is away keeps what the index had of it and is picked up again
+  when it comes back, without rebuilding over and over (#1499).
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
