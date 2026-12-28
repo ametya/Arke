@@ -109,7 +109,7 @@ impl IndexSet {
     }
 
     /// The drives' services as they are now.
-    fn parts(&self) -> Vec<Arc<IndexService>> {
+    pub(super) fn parts(&self) -> Vec<Arc<IndexService>> {
         self.inner.parts.read().clone()
     }
 
@@ -226,8 +226,10 @@ impl IndexSet {
         .unwrap_or_default()
     }
 
-    /// [`IndexService::search_until`] over every drive, one after the other (each searches on
-    /// several threads), their best `limit` hits as one list.
+    /// [`IndexService::search_until`] over every drive at once, a thread each (and each drive
+    /// on several threads, narrowing within its own earlier matches), so a search takes about as
+    /// long as the slowest drive's; their best `limit` hits as one list. `None` once `cancel` is
+    /// set.
     pub fn search_until(
         &self,
         input: &str,
@@ -237,9 +239,40 @@ impl IndexSet {
         show_hidden: bool,
         cancel: &AtomicBool,
     ) -> Option<Vec<IndexHit>> {
+        let parts = self.parts();
+        let search = |part: &Arc<IndexService>| {
+            part.search_until(input, clock, names, limit, show_hidden, cancel)
+        };
+        let (first, others) = match parts.as_slice() {
+            [] => return Some(Vec::new()),
+            [one] => return search(one),
+            [first, others @ ..] => (first, others),
+        };
+        let found: Vec<Option<Vec<IndexHit>>> = std::thread::scope(|scope| {
+            let running: Vec<_> = others
+                .iter()
+                .map(|part| {
+                    let started = std::thread::Builder::new()
+                        .name("index-search-drive".into())
+                        .spawn_scoped(scope, || search(part));
+                    // A thread that can't start: that drive is searched here instead.
+                    started.map_err(|_err| part)
+                })
+                .collect();
+            let mut found = vec![search(first)];
+            for one in running {
+                found.push(match one {
+                    Ok(thread) => thread
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                    Err(part) => search(part),
+                });
+            }
+            found
+        });
         let mut hits = Vec::new();
-        for part in self.parts() {
-            hits.extend(part.search_until(input, clock, names, limit, show_hidden, cancel)?);
+        for one in found {
+            hits.extend(one?);
         }
         Some(best(hits, limit))
     }
