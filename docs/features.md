@@ -129,7 +129,8 @@ done.
   earlier version is used as it is and split into a file per drive the next time it folds its
   changes in. If one drive can't be read (a protected system partition, say), the other drives are
   indexed as usual; a drive that is away keeps what the index had of it and is picked up again
-  when it comes back, without rebuilding over and over (#1499).
+  when it comes back, without rebuilding over and over (#1499). On Linux, btrfs subvolumes mounted
+  below a root, such as `/home`, are indexed once each (#2330).
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
