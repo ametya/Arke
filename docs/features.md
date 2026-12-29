@@ -135,8 +135,11 @@ done.
   earlier version is used as it is and split into a file per drive the next time it folds its
   changes in. If one drive can't be read (a protected system partition, say), the other drives are
   indexed as usual; a drive that is away keeps what the index had of it and is picked up again
-  when it comes back, without rebuilding over and over (#1499). On Linux, btrfs subvolumes mounted
-  below a root, such as `/home`, are indexed once each (#2330).
+  when it comes back, without rebuilding over and over (#1499). On Linux, whole-computer search
+  covers the computer's fixed disks: btrfs subvolumes mounted below a root, such as `/home`, are
+  indexed once each (#2330), and a disk mounted where the sidebar shows no drive (a `/home` on a
+  partition of its own) has its own root. Never btrfs snapshots, the btrfs top level, shares,
+  removable disks or `/proc`, `/sys`, `/dev`, `/run`.
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
