@@ -118,7 +118,8 @@ done.
   again. Settings lists the default exclusions under System default exclusions, where each can be
   added back, and the busiest folders of every drive in the last hour, with checkboxes to exclude
   several at once.
-- Search inside files, including PDF and Office documents, in a folder and its subfolders.
+- Search inside files, including PDF and Office documents, in a folder and its subfolders; turning
+  content search on keeps the folder's items, folders included, until you type what to look for.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.
 - Rebuilding the search index stops if it would take too much of the computer's memory: the current
