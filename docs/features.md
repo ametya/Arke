@@ -102,6 +102,9 @@ done.
 
 - As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
   for type, size and date ([search syntax](search.md)).
+- Whole-computer results keep up by themselves: a file made, deleted, renamed or moved anywhere it
+  covers comes or goes within a moment, and the list, the selection and the cursor stay where they
+  are.
 - Typing with a Chinese, Japanese or Korean input method shows its candidate window next to the
   text in every text box, the rename box in the file list included, and keeps the input method on
   while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).

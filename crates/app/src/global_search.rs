@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use arke_core::Fs;
 use arke_core::index::{IndexHit, ItemSink};
 use arke_core::index_query::{self as iq, NameMatch};
-use arke_core::index_service::{IndexOptions, IndexService, IndexSet, IndexStatus};
+use arke_core::index_service::{IndexOptions, IndexService, IndexSet, IndexStatus, OpenSearches};
 use arke_core::journal::Journal;
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 
@@ -143,6 +143,9 @@ pub(crate) struct GlobalSearch {
     cache: Option<PathBuf>,
     enabled: bool,
     service: Option<Arc<IndexSet>>,
+    /// The "this PC" searches on screen: every index started here tells them of the changes that
+    /// concern them (#2343). Outlives the indexes, so one that is started over finds them.
+    searches: Arc<OpenSearches>,
     pub(crate) status: IndexStatus,
     /// Whether the background service is installed (`None`: not asked yet, or a system without
     /// one)
@@ -204,6 +207,7 @@ impl GlobalSearch {
                 cache,
                 enabled: false,
                 service: None,
+                searches: Arc::default(),
                 status: IndexStatus::default(),
                 service_installed: None,
                 service_outdated: None,
@@ -255,6 +259,11 @@ impl GlobalSearch {
 
     pub(crate) const fn enabled(&self) -> bool {
         self.enabled
+    }
+
+    /// The "this PC" searches on screen, for one to join.
+    pub(crate) const fn searches(&self) -> &Arc<OpenSearches> {
+        &self.searches
     }
 
     /// Turn on global search (writes the setting; `sync` then starts it).
@@ -334,6 +343,9 @@ impl GlobalSearch {
         self.publish_services();
         if want {
             self.start(cx);
+        } else {
+            // Nothing to list any more.
+            self.searches.all_changed();
         }
         cx.notify();
     }
@@ -348,6 +360,7 @@ impl GlobalSearch {
         let excluded = self.excluded.clone();
         let added_back = self.added_back.clone();
         let cache = self.cache.clone();
+        let searches = Arc::clone(&self.searches);
         let (changed_tx, changed_rx) = flume::unbounded::<()>();
         let (service_tx, service_rx) = flume::bounded::<(Arc<IndexSet>, bool, Option<String>)>(1);
         crate::explorer::spawn_thread("index-roots", move || {
@@ -363,17 +376,21 @@ impl GlobalSearch {
             };
             let roots = without_skipped(roots, &skipped_drives);
             log::info!("global search index roots: {roots:?}");
-            let options = local_index_options(
-                roots,
-                cache,
-                installed.then(|| {
-                    Arc::new(crate::platform::sys::SearchServiceJournal::new()) as Arc<dyn Journal>
-                }),
-                can_build(real),
-                skip_build_dirs,
-                excluded,
-                default_exclusions(real, &added_back),
-            );
+            let options = IndexOptions {
+                searches,
+                ..local_index_options(
+                    roots,
+                    cache,
+                    installed.then(|| {
+                        Arc::new(crate::platform::sys::SearchServiceJournal::new())
+                            as Arc<dyn Journal>
+                    }),
+                    can_build(real),
+                    skip_build_dirs,
+                    excluded,
+                    default_exclusions(real, &added_back),
+                )
+            };
             // A service per drive, each with a file of its own, searched as one.
             let service = IndexSet::start(fs, options, move || {
                 let _ = changed_tx.send(());
@@ -386,6 +403,7 @@ impl GlobalSearch {
                 return;
             };
             let stored = this.update(cx, |this, cx| {
+                this.joined(service.status());
                 this.service = Some(service);
                 // Only Windows and Linux have the service to offer; elsewhere nothing asks about
                 // it, so the search panel shows no button to install it.
@@ -407,12 +425,25 @@ impl GlobalSearch {
         }));
     }
 
+    /// An index is about to be searched along with the others (or alone). If it is loaded already
+    /// (`status` has a count), it said so before searches could reach it, and the ones on screen
+    /// are asked again; otherwise it says so once it is. They run after this update.
+    fn joined(&self, status: IndexStatus) {
+        if status.count.is_some() {
+            self.searches.all_changed();
+        }
+    }
+
     /// Sync network locations with settings: stop removed ones (dropping the service stops
     /// watching), start new ones.
     fn sync_net(&mut self, want: &[PathBuf], cx: &mut Context<Self>) {
         let before = self.net.len();
         self.net.retain(|n| want.contains(&n.root));
         let mut changed = before != self.net.len();
+        if changed {
+            // What was found there goes.
+            self.searches.all_changed();
+        }
         for root in want {
             if !self.net.iter().any(|n| n.root == *root) {
                 self.net.push(NetIndex {
@@ -454,6 +485,7 @@ impl GlobalSearch {
             .as_ref()
             .and_then(|c| c.parent())
             .map(std::path::Path::to_path_buf);
+        let searches = Arc::clone(&self.searches);
         let (changed_tx, changed_rx) = flume::unbounded::<()>();
         let (service_tx, service_rx) = flume::bounded::<(Arc<IndexService>, bool)>(1);
         let key = root.clone();
@@ -497,6 +529,7 @@ impl GlobalSearch {
                 // After the first walk, folders whose contents can't have changed aren't listed again.
                 incremental: true,
                 private_bytes,
+                searches,
             };
             let service = IndexService::start(fs, options, move || {
                 let _ = changed_tx.send(());
@@ -510,6 +543,7 @@ impl GlobalSearch {
             };
             let key2 = key.clone();
             let stored = this.update(cx, move |this, cx| {
+                this.joined(service.status());
                 if let Some(net) = this.net.iter_mut().find(|n| n.root == key2) {
                     net.service = Some(service);
                     net.offline = offline;
@@ -596,12 +630,6 @@ impl GlobalSearch {
             });
         })
         .detach();
-    }
-
-    /// Item count of local plus network indexes; `None` until the local index is built.
-    pub(crate) fn total_count(&self) -> Option<usize> {
-        let net: usize = self.net.iter().filter_map(|n| n.status.count).sum();
-        self.status.count.map(|n| n + net)
     }
 
     fn refresh_status(&mut self, cx: &mut Context<Self>) {
@@ -986,6 +1014,7 @@ pub(crate) fn local_index_options(
         max_items: None,
         incremental: false,
         private_bytes,
+        searches: Arc::default(),
     }
 }
 

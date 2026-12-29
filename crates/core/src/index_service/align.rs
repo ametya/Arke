@@ -175,6 +175,8 @@ impl Shared {
             aligned.taken_back.len(),
             started.elapsed().as_secs_f32()
         );
+        self.opts.searches.all_changed();
+        (self.on_change)();
         Some(aligned.taken_back)
     }
 

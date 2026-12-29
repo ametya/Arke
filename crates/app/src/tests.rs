@@ -64,6 +64,7 @@ mod list_inset;
 mod live_preview_save;
 #[cfg(windows)]
 mod live_recycle;
+mod live_search;
 mod menu_content;
 mod menu_customize;
 mod menu_parts;
