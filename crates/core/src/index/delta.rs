@@ -40,7 +40,7 @@ static EPOCHS: AtomicU64 = AtomicU64::new(1);
 
 /// Folders a path goes up through at most. A folder is never moved into itself
 /// ([`Delta::rename`]), so a path always ends at its root; this only bounds a damaged log.
-const PATH_DEPTH_MAX: usize = 4096;
+pub(super) const PATH_DEPTH_MAX: usize = 4096;
 
 /// What an item holds now, the main index's or the delta's ([`Delta::look`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,11 +198,10 @@ impl Delta {
         };
         if let Some(local) = local {
             let node = self.items.nodes.get(local as usize)?;
-            Some((node.parent(), self.items.name(node)))
-        } else {
-            let node = self.main.nodes.get(id as usize)?;
-            Some((node.parent(), self.main.name(node)))
+            return Some((node.parent(), self.items.name(node)));
         }
+        let node = self.main.nodes.get(id as usize)?;
+        Some((node.parent(), self.main.name(node)))
     }
 
     /// What is in folder `folder` (a global id) now, taken out or not: the main index's
@@ -729,10 +728,7 @@ impl Delta {
             self.remove(other);
         }
         let mtime = u32::try_from(seen.modified).unwrap_or(u32::MAX);
-        let copy = match self.local(id) {
-            Some(local) => Some(local),
-            None => self.replaced.get(&id).copied(),
-        };
+        let copy = self.local(id).or_else(|| self.replaced.get(&id).copied());
         if let Some(local) = copy {
             let old = self.items.nodes.get(local as usize)?.flags();
             if self.local(parent).is_some_and(|p| p > local) {
@@ -757,8 +753,8 @@ impl Delta {
                 mtime,
                 seen.attrs,
             )?;
-            // Taken out after the copy is in: a search in between may miss it, never finds
-            // it twice.
+            // Taken out after the copy is in: a search in between may miss it, never finds it
+            // twice.
             self.main.forget_one(id);
             self.items.since.grow(self.items.len());
             self.by_name
@@ -953,7 +949,10 @@ impl Delta {
     /// build; what the delta had inside is in the log as it was).
     pub fn removed_as_saved(&mut self, id: u32) {
         if id < self.len {
-            self.main.forget_tree(id);
+            // What it holds now: a folder moved out of it since stays (the log's items, read
+            // before, made it one).
+            self.main.forget_one(id);
+            self.main.forget_below_now(id, Some(&*self));
             self.removed_main.push(id);
         }
     }
@@ -1220,18 +1219,19 @@ mod tests {
 
     fn found(index: &Index, delta: &Delta, text: &str) -> Vec<String> {
         let query = Query::parse(text, Clock::default());
-        let main = index.find(&query, 10, true, 1);
-        let mine = delta
-            .search(&Search {
-                query: &query,
-                limit: 10,
-                show_hidden: true,
-                threads: 1,
-                within: None,
-                collect_matched: false,
-                cancel: Some(&AtomicBool::new(false)),
-            })
-            .hits;
+        let cancel = AtomicBool::new(false);
+        let search = Search {
+            query: &query,
+            limit: 10,
+            show_hidden: true,
+            threads: 1,
+            within: None,
+            collect_matched: false,
+            cancel: Some(&cancel),
+        };
+        // The main index's hits with their paths as the delta says, as the service searches.
+        let main = index.search_with(&search, Some(delta)).hits;
+        let mine = delta.search(&search).hits;
         merge_hits(main, mine, 10)
             .into_iter()
             .map(|hit| hit.path.display().to_string())
@@ -1397,6 +1397,139 @@ mod tests {
         delta.record(&made.join("in.txt"), Some(&seen(2)));
         assert_ne!(delta.version(), before);
         assert_eq!(delta.lookup(me, "made"), Some(id));
+    }
+
+    /// A main folder moved into a folder made since, under another name: what it holds (as built
+    /// and recorded since) is found, listed and counted there and not where it was, a merge and
+    /// a compacted delta keep it there, and it can't be moved into itself.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_moved_folder_takes_what_it_holds_along() {
+        let (main, me, docs, _) = main();
+        let mut delta = Delta::new(Arc::clone(&main));
+        let folder = Seen {
+            is_dir: true,
+            ..seen(0)
+        };
+        let archive = delta.put(me, "archive", &folder, None).unwrap();
+        delta.put(docs, "notes.txt", &seen(5), None).unwrap();
+        assert!(!delta.has_moves());
+        assert_eq!(delta.rename(docs, archive, "papers", &folder), Some(docs));
+        assert!(delta.is_moved(docs) && delta.has_moves());
+        let plan = r"C:\Users\me\archive\papers\plan.txt";
+        assert_eq!(found(&main, &delta, "plan"), [plan]);
+        assert_eq!(
+            found(&main, &delta, "notes"),
+            [r"C:\Users\me\archive\papers\notes.txt"]
+        );
+        assert_eq!(found(&main, &delta, r"papers\plan"), [plan]);
+        assert!(found(&main, &delta, r"docs\plan").is_empty());
+        assert_eq!(delta.find(Path::new(r"C:\Users\me\docs")), None);
+        assert_eq!(
+            delta.find(Path::new(r"C:\Users\me\archive\Papers")),
+            Some(docs)
+        );
+
+        let cancel = AtomicBool::new(false);
+        let mut rels = Vec::new();
+        main.items_under(
+            Path::new(r"C:\Users\me"),
+            Some(&delta),
+            true,
+            &cancel,
+            &mut |item| {
+                rels.push(item.rel.to_owned());
+                std::ops::ControlFlow::Continue(())
+            },
+        )
+        .unwrap();
+        rels.sort();
+        assert_eq!(
+            rels,
+            [
+                "archive",
+                r"archive\papers",
+                r"archive\papers\notes.txt",
+                r"archive\papers\plan.txt",
+                "report.txt"
+            ]
+        );
+        let sizes = main
+            .child_dir_sizes(Path::new(r"C:\Users\me"), Some(&delta), &cancel)
+            .unwrap();
+        assert_eq!(
+            sizes
+                .iter()
+                .map(|s| (s.name.as_str(), s.size.files, s.size.bytes))
+                .collect::<Vec<_>>(),
+            [("archive", 2, 6)]
+        );
+
+        // A merge puts it where it is now, a folder before what it holds.
+        let merged = main
+            .merged(
+                Some(&delta),
+                None,
+                &crate::index::BuildRules::default(),
+                &cancel,
+            )
+            .unwrap();
+        assert!(merged.unplaced.is_empty(), "{:?}", merged.unplaced);
+        let index = merged.index;
+        for (i, node) in index.nodes.iter().enumerate() {
+            assert!(node.parent() == NO_PARENT || (node.parent() as usize) < i);
+        }
+        let query = Query::parse("plan", Clock::default());
+        let hits: Vec<String> = index
+            .find(&query, 10, true, 1)
+            .into_iter()
+            .map(|hit| hit.path.display().to_string())
+            .collect();
+        assert_eq!(hits, [plan]);
+        assert_eq!(found(&main, &delta.compacted(), "notes").len(), 1);
+        assert_eq!(found(&main, &delta.compacted(), "plan"), [plan]);
+
+        // Never into itself.
+        let papers = delta
+            .find(Path::new(r"C:\Users\me\archive\papers"))
+            .unwrap();
+        assert_eq!(delta.rename(archive, papers, "loop", &folder), None);
+        assert_eq!(delta.rename(docs, docs, "self", &folder), None);
+    }
+
+    /// Excluding a folder goes by what it holds now: a folder moved out of it before stays, and
+    /// its totals count only what is still in it.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn leaving_out_a_folder_goes_by_what_it_holds_now() {
+        let (main, me, docs, _) = main();
+        let mut delta = Delta::new(Arc::clone(&main));
+        let folder = Seen {
+            is_dir: true,
+            ..seen(0)
+        };
+        let users = delta.parent_of(me);
+        assert_eq!(delta.rename(docs, users, "docs2", &folder), Some(docs));
+        let rules = crate::index::BuildRules {
+            excluded: vec![PathBuf::from(r"C:\Users\me")],
+            ..crate::index::BuildRules::default()
+        };
+        let aligned = main
+            .align_with(
+                &crate::index::BuildRules::default(),
+                &rules,
+                &AtomicBool::new(false),
+                Some(&delta),
+            )
+            .unwrap();
+        assert_eq!(aligned.folders_left_out, [PathBuf::from(r"C:\Users\me")]);
+        assert!(found(&main, &delta, "report").is_empty());
+        assert_eq!(
+            found(&main, &delta, "plan"),
+            [r"C:\Users\docs2\plan.txt"],
+            "moved out before: stays"
+        );
+        assert_eq!(main.late_usage(me).map(|u| u.files), Some(1));
     }
 
     /// Compacting drops what was taken out again and keeps the rest as it was.

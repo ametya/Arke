@@ -28,6 +28,8 @@ struct State {
     links: HashMap<PathBuf, PathBuf>,
     /// Every path asked for with [`Fs::stat`], in order ([`FakeFs::statted`]).
     statted: Vec<PathBuf>,
+    /// How often each directory was listed ([`FakeFs::listings_of`]).
+    listings: HashMap<PathBuf, usize>,
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
     /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
     /// finds items whatever their case, the way Windows does.
@@ -139,6 +141,49 @@ impl FakeFs {
         state.dirs.retain(|dir, _| !dir.starts_with(path));
     }
 
+    /// Moves folder `from` with everything in it to `to` (a rename, or a move on the same drive);
+    /// no watch event.
+    pub fn rename_dir(&self, from: &Path, to: &Path) {
+        let mut state = self.state.lock();
+        let mut entry = None;
+        if let (Some(parent), Some(name)) = (from.parent(), from.file_name())
+            && let Some(list) = state.dirs.get_mut(parent)
+            && let Some(at) = list.iter().position(|e| *e.name == *name.to_string_lossy())
+        {
+            entry = Some(list.remove(at));
+        }
+        let inside: Vec<PathBuf> = state
+            .dirs
+            .keys()
+            .filter(|dir| dir.starts_with(from))
+            .cloned()
+            .collect();
+        for dir in inside {
+            let Some(list) = state.dirs.remove(&dir) else {
+                continue;
+            };
+            let moved = dir
+                .strip_prefix(from)
+                .ok()
+                .filter(|rest| !rest.as_os_str().is_empty())
+                .map_or_else(|| to.to_path_buf(), |rest| to.join(rest));
+            state.dirs.insert(moved, list);
+        }
+        if let (Some(parent), Some(name), Some(entry)) = (to.parent(), to.file_name(), entry) {
+            let name = name.to_string_lossy().into_owned();
+            let list = state.dirs.entry(parent.to_path_buf()).or_default();
+            list.retain(|e| *e.name != *name);
+            list.push(Entry::new(
+                name,
+                entry.kind,
+                entry.size,
+                entry.modified,
+                entry.attributes,
+            ));
+        }
+        drop(state);
+    }
+
     /// Sets file content for `read`. `hang` works on file paths too.
     pub fn set_content(&self, path: impl Into<PathBuf>, bytes: Vec<u8>) {
         self.state.lock().contents.insert(path.into(), bytes);
@@ -185,6 +230,11 @@ impl FakeFs {
     /// Number of `read_dir` calls so far, including ones still blocked.
     pub fn read_dir_calls(&self) -> usize {
         self.read_dir_calls.load(Ordering::SeqCst)
+    }
+
+    /// Number of `read_dir` calls on `path` so far, including ones still blocked.
+    pub fn listings_of(&self, path: &Path) -> usize {
+        self.state.lock().listings.get(path).copied().unwrap_or(0)
     }
 
     /// The paths asked for with [`Fs::stat`] so far, in order: what a test says was never touched
@@ -297,6 +347,12 @@ impl Fs for FakeFs {
     fn read_dir(&self, path: &Path) -> io::Result<DirIter> {
         Self::guard("read_dir", path);
         self.read_dir_calls.fetch_add(1, Ordering::SeqCst);
+        *self
+            .state
+            .lock()
+            .listings
+            .entry(path.to_path_buf())
+            .or_default() += 1;
         self.block_on(path);
         self.check_failing(path)?;
         let listed = self.state.lock().dirs.get(path).cloned();

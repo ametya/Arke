@@ -598,7 +598,7 @@ impl Index {
                 Some(delta) if delta.has_moves() => delta.path_of(id),
                 _ => self.path_of(id),
             };
-            set.insert(&path);
+            set.insert_with_id(&path, id);
         }
         set
     }
@@ -711,6 +711,8 @@ pub struct PrunedFolders {
     keys: HashSet<u64>,
     /// Each folder's [`crate::path::key`].
     folders: Vec<String>,
+    /// The same folders by id (4 bytes each), to tell whether a folder moved holds one.
+    ids: Vec<u32>,
 }
 
 impl PrunedFolders {
@@ -721,11 +723,18 @@ impl PrunedFolders {
 
     /// Adds folder `path` to the set. Whether it wasn't there already.
     pub fn insert(&mut self, path: &Path) -> bool {
+        self.insert_with_id(path, NO_PARENT)
+    }
+
+    /// Adds folder `path`, known to be item `id` ([`Self::any_within`]), to the set. Whether it
+    /// wasn't there already.
+    fn insert_with_id(&mut self, path: &Path, id: u32) -> bool {
         let key = crate::path::key(path);
         if !self.keys.insert(crate::hash::fnv1a(key.as_bytes())) {
             return false;
         }
         self.folders.push(key);
+        self.ids.push(id);
         true
     }
 
@@ -747,8 +756,31 @@ impl PrunedFolders {
         if !self.keys.contains(&hash) {
             return false;
         }
+        self.retain_folders(|folder| *folder != key)
+    }
+
+    /// Drops folder `path` itself and the folders inside it: it was removed or moved elsewhere.
+    pub fn remove_inside(&mut self, path: &Path) -> bool {
+        if self.folders.is_empty() {
+            return false;
+        }
+        let key = crate::path::key(path);
+        self.retain_folders(|folder| !crate::path::key_within(folder, &key))
+    }
+
+    /// Keeps only the folders `keep` says, dropping their ids too and making the hashes again.
+    /// Whether any folder was dropped.
+    fn retain_folders(&mut self, keep: impl Fn(&str) -> bool) -> bool {
         let before = self.folders.len();
-        self.folders.retain(|folder| *folder != key);
+        let old = std::mem::take(&mut self.folders);
+        let mut ids = std::mem::take(&mut self.ids).into_iter();
+        for folder in old {
+            let id = ids.next().unwrap_or(NO_PARENT);
+            if keep(&folder) {
+                self.folders.push(folder);
+                self.ids.push(id);
+            }
+        }
         if self.folders.len() == before {
             return false;
         }
@@ -760,24 +792,23 @@ impl PrunedFolders {
         true
     }
 
-    /// Drops folder `path` itself and the folders inside it: it was removed or moved elsewhere.
-    pub fn remove_inside(&mut self, path: &Path) -> bool {
-        if self.folders.is_empty() {
-            return false;
-        }
-        let key = crate::path::key(path);
-        let before = self.folders.len();
-        self.folders
-            .retain(|folder| !crate::path::key_within(folder, &key));
-        if self.folders.len() == before {
-            return false;
-        }
-        self.keys = self
-            .folders
-            .iter()
-            .map(|folder| crate::hash::fnv1a(folder.as_bytes()))
-            .collect();
-        true
+    /// Whether one of the folders is item `id` or below it, as `delta` has the folders now: a
+    /// folder holding one that is renamed or moved leaves the set's paths behind, so the set is
+    /// made again. Goes up from each folder of the set (a few thousand, a few levels each).
+    pub fn any_within(&self, id: u32, delta: &Delta) -> bool {
+        self.ids.iter().any(|&folder| {
+            let mut at = folder;
+            for _ in 0..=super::delta::PATH_DEPTH_MAX {
+                if at == id {
+                    return true;
+                }
+                if at == NO_PARENT {
+                    return false;
+                }
+                at = delta.parent_of(at);
+            }
+            false
+        })
     }
 
     /// The outermost folder of the set that `path` is inside (`path` itself doesn't count), as
