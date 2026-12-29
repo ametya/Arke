@@ -113,6 +113,8 @@ done.
 - Typing with a Chinese, Japanese or Korean input method shows its candidate window next to the
   text in every text box, the rename box in the file list included, and keeps the input method on
   while the box has the keyboard, so composed text isn't committed as plain letters (#2140, D#2075).
+  A Korean syllable still being composed is matched right away, so search results follow each key
+  (#2318).
 - Whole-computer search leaves out by default the temporary files, caches and browser profiles
   under AppData and ProgramData, Windows' own stores, and Arke's own settings, log and cache
   folders; excluding a folder or adding one back changes the index without rebuilding it. Renaming
