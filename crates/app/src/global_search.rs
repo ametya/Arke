@@ -292,11 +292,10 @@ impl GlobalSearch {
             // The shares opened lately are the session's (`session_state.rs`).
             let shares = store.state.get().net_places.clone();
             // Where a mapped drive points comes from Windows' own record, no network access.
-            one_walk_per_share(settings.searched_network(&drives, &shares), |root| {
-                use arke_core::net::NetProbe as _;
-                real.then(|| crate::platform::sys::SystemNetProbe.unc(root))
-                    .flatten()
-            })
+            one_walk_per_share(
+                settings.searched_network(&drives, &shares, network_target),
+                |root| real.then(|| network_target(root)).flatten(),
+            )
         } else {
             Vec::new()
         };
@@ -1314,11 +1313,19 @@ fn auto_covered(
     shares: &[PathBuf],
     path: &std::path::Path,
 ) -> bool {
-    st.search_network_auto
-        && (shares.iter().any(|p| p == path)
-            || crate::platform::sys::network_drive_roots()
-                .iter()
-                .any(|p| p == path))
+    st.auto_covers(
+        path,
+        &crate::platform::sys::network_drive_roots(),
+        shares,
+        network_target,
+    )
+}
+
+/// Where a network location points (`\\server\share\...`), from Windows' own record; no network
+/// access. What tells a mapped drive on a WebDAV server from one on a file server.
+pub(crate) fn network_target(path: &std::path::Path) -> Option<PathBuf> {
+    use arke_core::net::NetProbe as _;
+    crate::platform::sys::SystemNetProbe.unc(path)
 }
 
 /// Add to or remove from "this PC" search (sidebar and folder context menus). Auto-added locations

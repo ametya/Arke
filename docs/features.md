@@ -145,6 +145,8 @@ done.
   indexed once each (#2330), and a disk mounted where the sidebar shows no drive (a `/home` on a
   partition of its own) has its own root. Never btrfs snapshots, the btrfs top level, shares,
   removable disks or `/proc`, `/sys`, `/dev`, `/run`.
+- Network drives and recently opened shares join whole-computer search automatically, except WebDAV
+  locations (such as SharePoint libraries), which only join when you add them by hand (#1592).
 - Files and folders you open often come first in whole-computer results.
 
 ## Files
