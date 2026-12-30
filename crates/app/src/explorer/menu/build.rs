@@ -18,6 +18,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -660,6 +661,13 @@ impl Explorer {
         // only listed, so nothing can be made in `\\server` itself.
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Open may hand them to a program; this always goes in.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && as_folder(path).is_some())
+        {
+            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+        }
         if single && *is_dir {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),

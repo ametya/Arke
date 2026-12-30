@@ -209,6 +209,10 @@ done.
   badge; "Copy cloud link" runs the provider's own Windows command.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
+- Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
+  double click goes in unless another program is the default for the type; "Open as a folder" in the
+  menu always does. `arke.exe pack.zip`, a path through an archive, and an archive another program
+  opens as a folder (with "Open folders in Arke" on) lead into it too.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).

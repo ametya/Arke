@@ -128,6 +128,9 @@ impl Workspace {
                     }
                 });
             }
+            SidebarAction::OpenAsFolder(folder) => {
+                self.run_home_event(&crate::home::HomeEvent::OpenFolder(folder), window, cx);
+            }
             SidebarAction::RevealFile(path) => {
                 self.run_home_event(&crate::home::HomeEvent::Reveal(path), window, cx);
             }

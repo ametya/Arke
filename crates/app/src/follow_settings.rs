@@ -354,11 +354,12 @@ struct JumpList {
 impl gpui::Global for JumpList {}
 
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
+    type Lists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
     // The jump list lives in the user's profile; portable mode writes nothing there (#345).
     if paths::is_portable() {
         return;
     }
-    let (tx, rx) = flume::unbounded::<JumpLists>();
+    let (tx, rx) = flume::unbounded::<Lists>();
     explorer::spawn_thread("jump-list", move || {
         while let Ok(mut lists) = rx.recv() {
             while let Ok(newer) = rx.try_recv() {

@@ -93,6 +93,14 @@ pub enum IoEvent {
         /// The file.
         path: PathBuf,
     },
+    /// The path leads through an archive file, as places in archives are shown and typed
+    /// (`C:\docs\pack.zip\photos`). The UI goes to the place it means.
+    InArchive {
+        /// Request this answers.
+        generation: Gen,
+        /// The place, as Arke writes it ([`crate::archive_path`]).
+        place: PathBuf,
+    },
     /// The folder is a Windows folder shortcut (`desktop.ini` + `target.lnk`). The UI resolves
     /// `target.lnk` and navigates to (or shells) its target instead.
     FolderShortcut {
@@ -407,8 +415,30 @@ impl Job {
         !self.is_stale() && self.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
     }
 
-    /// Reports that the path is a file (unless the probe already failed it).
-    fn found_file(&self, path: PathBuf) {
+    /// What `path`, which couldn't be listed, is instead: a file (a path typed or pasted in full),
+    /// which the UI opens, or a place in an archive. An archive file written with a separator at
+    /// its end is the second.
+    fn instead_of_folder(&self, path: &Path) -> Option<IoEvent> {
+        let generation = self.generation;
+        let place = || {
+            let place = self.in_archive(path)?;
+            Some(IoEvent::InArchive { generation, place })
+        };
+        if crate::path::ends_with_separator(path)
+            && let Some(place) = place()
+        {
+            return Some(place);
+        }
+        if self.is_file(path) {
+            let path = path.to_path_buf();
+            return Some(IoEvent::IsFile { generation, path });
+        }
+        place()
+    }
+
+    /// Reports what the path is instead of a folder to list here, a file or a place in an archive
+    /// (unless the probe already failed it).
+    fn found(&self, what: IoEvent) {
         if self
             .outcome
             .compare_exchange(
@@ -419,11 +449,17 @@ impl Job {
             )
             .is_ok()
         {
-            self.send(IoEvent::IsFile {
-                generation: self.generation,
-                path,
-            });
+            self.send(what);
         }
+    }
+
+    /// The place `path` means when it leads through an archive file. Asks the disk only about
+    /// names an archive could have.
+    fn in_archive(&self, path: &Path) -> Option<PathBuf> {
+        if self.is_stale() || crate::site::off_disk(path) {
+            return None;
+        }
+        crate::archive_path::ArchivePath::find(&*self.fs, path).map(|place| place.to_path())
     }
 
     /// Network folder: sends the last contents first while probing the server, failing fast if
@@ -505,9 +541,11 @@ impl Job {
             Ok(iter) => Some((iter, server.is_some())),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
-                // A file (a path typed or pasted in full): the UI opens it instead.
-                if kind == FailKind::Other && server.is_none() && self.is_file(path) {
-                    self.found_file(path.to_path_buf());
+                // A file (a path typed or pasted in full) or a place in an archive: the UI goes
+                // there instead.
+                let here = kind == FailKind::Other && server.is_none();
+                if let Some(what) = here.then(|| self.instead_of_folder(path)).flatten() {
+                    self.found(what);
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
                 }

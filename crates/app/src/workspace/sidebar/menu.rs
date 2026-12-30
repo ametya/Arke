@@ -93,7 +93,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
-        A::ToggleFollow(false)
+        A::OpenAsFolder(_)
+        | A::ToggleFollow(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
@@ -147,7 +148,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowRestore => "win_restore",
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
-        A::MapDrive
+        A::OpenAsFolder(_)
+        | A::MapDrive
         | A::OpenTag(_)
         | A::OpenSavedSearch(_)
         | A::ForgetSavedSearch(_)
@@ -197,6 +199,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::OpenInNewTab(_)
         | A::OpenRecycleInNewTab
         | A::OpenFile(_)
+        | A::OpenAsFolder(_)
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
@@ -261,8 +264,14 @@ fn is_system_drive(path: &Path) -> bool {
 /// does for a shortcut in the file list (File Explorer's rows say "Windows File Explorer").
 pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
-    vec![
-        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
+    let mut items = vec![row(t!("menu.open"), SidebarAction::OpenFile(path.clone()))];
+    if let Some(folder) = crate::explorer::enter::as_folder(&path) {
+        items.push(row(
+            t!("menu.open_as_folder"),
+            SidebarAction::OpenAsFolder(folder),
+        ));
+    }
+    items.extend([
         row(
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
@@ -273,7 +282,8 @@ pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
             SidebarAction::Properties(path.clone(), false),
         ),
         row(t!("menu.remove_recent"), SidebarAction::RemoveRecent(path)),
-    ]
+    ]);
+    items
 }
 
 pub(in crate::workspace) struct SidebarMenu {
