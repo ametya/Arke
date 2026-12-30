@@ -21,6 +21,7 @@ use gpui::{
 };
 
 mod menu;
+pub(crate) use menu::sample::MenuKind;
 #[cfg(test)]
 pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,

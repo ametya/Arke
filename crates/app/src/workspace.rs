@@ -34,6 +34,8 @@ mod events;
 mod follow_rename;
 mod home_page;
 mod look;
+#[expect(dead_code, reason = "used by the menu editor page next")]
+mod menu_editor;
 pub(crate) mod menuprefs;
 mod nav;
 mod pages;

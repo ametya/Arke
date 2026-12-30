@@ -53,7 +53,7 @@ mod open_with;
 mod parts;
 mod render;
 #[expect(dead_code, reason = "used by the menu editor page next")]
-mod sample;
+pub(crate) mod sample;
 mod windows_menu;
 use access::own_access;
 pub(crate) use access::{Cues, assign_access};
