@@ -22,6 +22,32 @@ pub type DirIter = Box<dyn Iterator<Item = io::Result<Entry>> + Send>;
 pub trait ReadSeek: io::Read + io::Seek + Send {}
 impl<T: io::Read + io::Seek + Send> ReadSeek for T {}
 
+/// Says whether a listing isn't wanted any more ([`Fs::read_dir_until`]).
+pub type Stale = Box<dyn Fn() -> bool + Send + Sync>;
+
+/// Says whether what a listing was read from is in another state by now ([`Listed::outdated`]).
+/// Reads the disk.
+pub type Outdated = Box<dyn Fn() -> bool + Send>;
+
+/// The listing of a folder the user opened ([`Fs::read_dir_until`]).
+pub struct Listed {
+    /// Its items.
+    pub entries: DirIter,
+    /// For a folder that is listed from one state of a file, as those in archives are: asked once
+    /// the folder's watch is open, since that opens after the file was looked at and hears nothing
+    /// of a change in between.
+    pub outdated: Option<Outdated>,
+}
+
+impl From<DirIter> for Listed {
+    fn from(entries: DirIter) -> Self {
+        Self {
+            entries,
+            outdated: None,
+        }
+    }
+}
+
 /// Largest file the default [`Fs::open`] reads fully into memory.
 const OPEN_IN_MEMORY_MAX: u64 = 64 * 1024 * 1024;
 /// Watch event handler; called on the watcher's background thread.
@@ -111,6 +137,12 @@ pub enum SizeItem {
 pub trait Fs: Send + Sync + 'static {
     /// Starts listing. The iterator is consumed on a background thread.
     fn read_dir(&self, path: &Path) -> io::Result<DirIter>;
+    /// [`Fs::read_dir`] for a folder the user opened: where waiting for an item can take long
+    /// (a compressed archive is read through for it), the wait ends once `stale` says so.
+    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<Listed> {
+        drop(stale);
+        self.read_dir(path).map(Listed::from)
+    }
     /// Stats a single entry without following symlinks.
     fn stat(&self, path: &Path) -> io::Result<Entry>;
     /// The name `path`'s item has in its folder, when it differs from the last part of `path`: a
