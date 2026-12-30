@@ -2,6 +2,67 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.15.0 (2026-12-30)
+
+### Novidades
+
+- O botão da barra de tarefas mostra o progresso das operações de arquivos em andamento (#895)
+- A visualização em colunas agora tem uma coluna para cada nível do caminho, das unidades até a pasta atual: role para o lado para ver os níveis acima e clique, arraste ou solte em qualquer um deles (#247)
+- É possível adicionar um servidor FTP como local de rede: navegar, copiar arquivos para dentro e para fora, criar pastas, renomear e excluir, com nomes em UTF-8 ou GBK; o Arke pergunta antes de enviar a senha e os arquivos sem criptografia, entra com uma senha digitada em `ftp://usuário:senha@host` apenas para a sessão e lida com servidores que não exigem login ou respondem de forma estranha a itens que não existem (#1169)
+- O Treemap agora desenha toda a árvore de pastas de uma vez, aninhando o conteúdo de cada pasta dentro do seu bloco, e agrupa os blocos menores de cada nível em “Outros”
+
+### Correções
+
+- A reconstrução do índice de pesquisa para antes de ocupar memória demais do computador: o índice atual continua em uso e a reconstrução é tentada novamente uma hora depois
+- Com o serviço de pesquisa, “Pesquisar neste computador” continua salvando de onde parou mesmo enquanto a unidade está ocupada, então na próxima abertura recupera dali o que mudou enquanto o Arke estava fechado, em vez de sempre do mesmo ponto antigo (#1389)
+- A busca no computador inteiro funciona mesmo quando uma das unidades não pode ser lida, como uma partição de sistema protegida: as outras unidades são indexadas normalmente, e o Arke não fica mais começando de novo, usando o processador e os discos o tempo todo (#1499)
+- Uma pasta para a qual arquivos ainda estão sendo copiados ou movidos não pode ser renomeada até que isso termine; o Arke agora avisa, quando antes renomeá-la deixava duas pastas com parte dos arquivos em cada uma
+- "Expandir até a pasta aberta" agora também abre a árvore da barra lateral em unidades de rede mapeadas listadas em Rede (#1830)
+- O índice de pesquisa do computador inteiro não se salva de novo a cada poucos segundos em uma unidade do sistema ocupada (cerca de 100 GB em 40 minutos): alterações em pastas que ele deixa de fora são ignoradas, e o restante é incorporado em momentos tranquilos (#2009)
+- Com “Pesquisar neste computador” ativado, o Arke não mantém mais parte de um núcleo de CPU ocupada enquanto nada acontece (#2006)
+- Com “Pular pastas de build” ativado, arquivos alterados nas pastas bin e obj de um projeto .NET não entram mais no índice do computador inteiro (#2007)
+- Excluir uma pasta da pesquisa do computador inteiro, adicioná-la de volta ou ativar “Pular pastas de build” não reconstrói mais o índice inteiro: apenas aquela pasta é removida ou listada novamente, e as pesquisas deixam de retornar itens excluídos desde o último salvamento no lugar de outros
+- A pesquisa do computador inteiro deixa de fora por padrão o que o Windows e os programas ficam alterando e ninguém pesquisa: arquivos temporários, caches e perfis de navegador em AppData e ProgramData, as pastas de Prefetch, atualizações, compatibilidade, repositório de componentes e contêineres do Windows, e as pastas próprias do Arke de configurações, log e cache. As pastas em si continuam sendo encontradas, e as Configurações as listam em “Exclusões padrão do sistema”, onde cada uma pode ser adicionada de volta (#2009)
+- “Pastas atualizadas com mais frequência na última hora” nas Configurações lista as pastas mais movimentadas de cada unidade, não se mexe mais enquanto você olha (contagens novas esperam por “Mostrar o mais recente”), permite marcar várias e excluí-las de uma vez, mantém as já excluídas à parte e omite o que as exclusões padrão do sistema já cobrem
+- A reconstrução do índice do computador inteiro percorrendo as pastas desacelera sozinha enquanto o disco está ocupado com outra coisa, em vez de mantê-lo em 100% (#1992)
+- Desativar “Pular pastas de build” não reconstrói mais o índice do computador inteiro quando o serviço de pesquisa o criou: apenas as pastas de build são listadas novamente
+- O índice da busca no computador inteiro salva as alterações que acompanha acrescentando apenas as novas ao seu registro, em vez de reescrever todas a cada poucos minutos, gravando muito menos no disco; um salvamento interrompido por falta de energia mantém tudo o que veio antes (#2009)
+- O índice da busca no computador inteiro não cresce mais com nomes de arquivos excluídos há muito tempo: ao incorporar as alterações, descarta os nomes que ninguém mais usa
+- O índice da busca no computador inteiro mantém em muito menos memória as alterações desde que foi salvo e as busca tão rápido quanto o restante; pastas cujo conteúdo mudou continuam tendo o tamanho calculado pelo índice em vez de serem percorridas de novo (#2009)
+- Quando o índice da busca no computador inteiro incorpora as alterações, ele grava o novo índice enquanto o monta em vez de criar antes uma segunda cópia na memória, então a memória não aumenta mais pelo tamanho do índice a cada vez
+- O índice da busca no computador inteiro agora mantém um arquivo por unidade: adicionar uma unidade indexa apenas essa unidade, uma unidade desconectada por um tempo reencontra o índice ao voltar e alterações em uma unidade não reescrevem mais o índice das outras. Um índice salvo por uma versão anterior é usado como está e dividido na próxima vez que incorpora suas alterações
+- Remover um item não registra mais a mesma remoção repetidas vezes no índice de pesquisa, mantendo sua lista de alterações menor
+- Renomear ou mover uma pasta grande não faz mais a busca no computador inteiro lê-la novamente nem reconstruir o índice: seus arquivos aparecem imediatamente no novo local
+- Pastas excluídas da pesquisa do computador inteiro enquanto o índice ainda estava iniciando agora são deixadas de fora na hora, em vez de só depois de reiniciar
+- A busca neste computador não indexa mais unidades WebDAV (como uma biblioteca do SharePoint) por conta própria, então essas unidades deixam de se desconectar; você ainda pode adicionar uma à busca manualmente (#1592)
+- O Arke devolve mais memória enquanto espera na bandeja sem nenhuma janela aberta e quando o Windows está com pouca memória. O que uma janela visível mostra é mantido, e janelas minimizadas devolvem sua memória gráfica até serem restauradas
+- Quando resta apenas o ícone da bandeja e nenhuma cópia está em andamento, o Arke libera a placa de vídeo quando você se ausenta (bloqueado, tela desligada ou em suspensão), devolve a memória e as threads que o driver gráfico mantinha para ela e a recupera ao voltar (#966)
+- Pesquisar nas subpastas de uma pasta percorre todos os itens abaixo dela, por mais que existam, usa muito menos memória e a devolve assim que você sai da pesquisa (#1912)
+- Cada janela aberta ocupa menos memória gráfica, cerca de 16 MB a menos em uma janela de 2560×1600
+- Ao renomear para um nome que já está em uso, o Arke age como o Explorador de Arquivos: para um arquivo é oferecido o próximo número livre, para uma pasta é oferecido mesclar com a existente, e ao renomear vários itens os números ocupados são pulados. Quando uma renomeação é recusada, a caixa de renomeação volta com o nome digitado (#2150)
+- As caixas de busca e filtro agora incluem a sílaba coreana que ainda está sendo composta, então os resultados acompanham cada tecla em vez de ficar uma sílaba atrasados
+- Os resultados da busca de "Este PC" se atualizam sozinhos: arquivos criados, excluídos, renomeados ou movidos enquanto os resultados estão abertos aparecem ou somem sem atualizar, e a seleção e sua posição na lista permanecem onde estão (#2343)
+- Na visualização em colunas, as pastas superiores permanecem visíveis ao entrar em uma pasta, tantas quantas couberem na janela, em vez de saírem da tela; elas também ficam ao lado de uma pasta vazia (#1836)
+- “Este computador” não fica mais dizendo que o índice está sendo criado depois de terminar, nem depois de você excluir uma pasta da pesquisa
+- No Linux, a busca em "Este PC" agora encontra arquivos em /home e outras pastas que são seu próprio subvolume btrfs, como no layout padrão do CachyOS, Fedora e openSUSE (#2330)
+- No Linux, a busca em "Este PC" também abrange discos fixos que a barra lateral não lista, como uma pasta `/home` em uma partição própria ou um disco `/srv` ou `/var` separado. Instantâneos, compartilhamentos, discos removíveis e as pastas do próprio sistema ficam de fora
+- Ao renomear um espaço de trabalho salvo, o botão Salvar agora conclui a renomeação: ele não salva mais as abas abertas como outro espaço de trabalho nem perde o novo nome. (#2051)
+- Ao ativar a busca em conteúdo, as pastas não somem mais antes de você digitar o que procurar, e a lista mantém todos os itens até lá
+- Escolher no menu Ordenar ou em "Ordenar por" do menu de contexto a coluna pela qual a lista já está ordenada agora inverte a ordem, como no Explorador de Arquivos
+- A pesquisa do computador inteiro também deixa de fora as pastas de arquivos temporários para onde as variáveis TEMP e TMP as moveram (#2371)
+- Ao mover uma pasta que contém uma pasta oculta de sistema, o local antigo deixa de ficar de fora da pesquisa: alterações em uma pasta normal criada ali são encontradas, e o conteúdo da pasta oculta movida continua de fora
+- Ordenar uma busca de "Este PC" por data ou tamanho agora considera tudo o que correspondeu: buscar `.mp3` e ordenar por data podia deixar de fora os arquivos mais recentes quando mais de 1.000 correspondiam. Uma busca só com filtros também coloca os arquivos em unidades de rede em seu lugar entre os demais
+- No Windows 10 1809 (LTSC 2019), a janela volta a poder ser redimensionada pelas bordas esquerda, direita e inferior e pelos cantos, não apenas pela superior (#1868)
+- Área de Trabalho, Downloads e as outras pastas do usuário que você moveu para outra unidade mantêm seus nomes e ícones na lista, na barra de caminho e nos títulos das abas (#1820)
+- O arquivo de log não guarda mais as pastas que você abre: nomes pessoais nos caminhos são ocultados no momento em que são escritos (#2027)
+- A Lixeira aberta agora acompanha arquivos excluídos ou restaurados pelo Explorador de Arquivos e outros programas, em todas as unidades, e Atualizar lista a lixeira novamente (#1881)
+- Ao arrastar arquivos, pressionar ou soltar Shift, Ctrl ou Ctrl+Shift altera na hora a linha de mover, copiar ou atalho do cartão de arraste, sem mover o mouse (#1474)
+- Abrir novamente um atalho de pasta de fora do Arke agora traz para a frente a guia que já mostra o destino dele, em vez de abrir uma nova guia a cada vez (#1891)
+- Escolher uma opção de uma lista suspensa nas Configurações com o teclado não fecha mais o Arke quando a escolha faz a página se atualizar
+- Com dois monitores, menus de clique direito e listas suspensas abrem no monitor em que você clicou, e não de vez em quando no outro (#2180)
+- Um clique duplo na barra de título enviado por uma macro ou ferramenta de mouse agora maximiza e restaura a janela, como um de verdade (#1754)
+- Abrir pastas e compartilhamentos de rede e mover ou alternar janelas não grava mais no disco a cada vez: as abas, as posições das janelas, as pastas recentes e os compartilhamentos de rede abertos recentemente ficam em um arquivo próprio ao lado das configurações e são salvos apenas quando mudam, ao alternar para outro programa, fechar uma janela, sair ou quando o PC entra em suspensão ou é desligado; o arquivo de configurações só é gravado quando uma configuração muda (#977)
+
 ## 0.14.1 (2026-12-22)
 
 ### Correções

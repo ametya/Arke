@@ -2,6 +2,67 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.15.0 (2026-12-30)
+
+### Novedades
+
+- El botón de la barra de tareas muestra el progreso de las operaciones de archivos en curso (#895)
+- La vista de columnas ahora tiene una columna por cada nivel de la ruta, desde las unidades hasta la carpeta actual: desplázate en horizontal para ver los niveles superiores y haz clic, arrastra o suelta en cualquiera de ellos (#247)
+- Se puede añadir un servidor FTP como ubicación de red: explorarlo, copiar archivos dentro y fuera, crear carpetas, cambiar nombres y eliminar, con nombres en UTF-8 o GBK; Arke pregunta antes de enviar la contraseña y los archivos sin cifrar, inicia sesión con una contraseña escrita en `ftp://usuario:contraseña@host` solo para la sesión y admite servidores que no piden inicio de sesión o responden de forma extraña ante elementos que no existen (#1169)
+- El Treemap ahora dibuja todo el árbol de carpetas a la vez, anidando el contenido de cada carpeta dentro de su mosaico, y agrupa los mosaicos más pequeños de cada nivel en «Otros»
+
+### Correcciones
+
+- La reconstrucción del índice de búsqueda se detiene antes de ocupar demasiada memoria del equipo: el índice actual sigue en uso y la reconstrucción se vuelve a intentar una hora después
+- Con el servicio de búsqueda, «Buscar en este equipo» sigue guardando por dónde iba aunque la unidad esté ocupada, de modo que al próximo inicio recupera desde ahí los cambios ocurridos mientras Arke estaba cerrado, en vez de desde el mismo punto antiguo cada vez (#1389)
+- La búsqueda en todo el equipo funciona aunque una de sus unidades no se pueda leer, como una partición de sistema protegida: las demás unidades se indexan como siempre y Arke ya no vuelve a empezar una y otra vez, usando el procesador y los discos todo el tiempo (#1499)
+- Una carpeta a la que se siguen copiando o moviendo archivos no se puede renombrar hasta que termine; Arke ahora lo indica, donde antes renombrarla dejaba dos carpetas con parte de los archivos cada una
+- «Expandir hasta la carpeta abierta» ahora también abre el árbol de la barra lateral en las unidades de red asignadas que aparecen en Red (#1830)
+- El índice de búsqueda de todo el equipo ya no se vuelve a guardar cada pocos segundos en una unidad del sistema ocupada (unos 100 GB en 40 minutos): los cambios en carpetas que omite se ignoran y el resto se incorpora en momentos tranquilos (#2009)
+- Con «Buscar en este equipo» activado, Arke ya no mantiene ocupada parte de un núcleo de CPU cuando no ocurre nada (#2006)
+- Con «Omitir carpetas de compilación» activado, los archivos que cambian en las carpetas bin y obj de un proyecto .NET ya no entran en el índice de todo el equipo (#2007)
+- Excluir una carpeta de la búsqueda de todo el equipo, volver a añadirla o activar «Omitir carpetas de compilación» ya no reconstruye todo el índice: solo se quita o se vuelve a listar esa carpeta, y las búsquedas dejan de devolver elementos eliminados desde el último guardado en lugar de otros
+- La búsqueda de todo el equipo omite de forma predeterminada lo que Windows y los programas no dejan de cambiar y nadie busca: archivos temporales, cachés y perfiles de navegador en AppData y ProgramData, las carpetas de Prefetch, actualizaciones, compatibilidad, almacén de componentes y contenedores de Windows, y las carpetas propias de configuración, registro y caché de Arke. Las carpetas en sí se siguen encontrando, y Configuración las muestra en «Exclusiones predeterminadas del sistema», donde se pueden volver a añadir (#2009)
+- La opción «Carpetas actualizadas con más frecuencia en la última hora» de Configuración muestra las carpetas más activas de cada unidad, ya no se mueve mientras la consultas (los recuentos nuevos esperan a «Mostrar lo más reciente»), permite marcar varias y excluirlas de una vez, separa las que excluiste y omite las que ya cubren las exclusiones predeterminadas del sistema
+- La reconstrucción del índice de todo el equipo recorriendo las carpetas se ralentiza por sí sola mientras el disco está ocupado con otra cosa, en lugar de mantenerlo al 100 % (#1992)
+- Desactivar «Omitir carpetas de compilación» ya no reconstruye el índice de todo el equipo cuando lo creó el servicio de búsqueda: solo se vuelven a listar las carpetas de compilación
+- El índice de búsqueda de todo el equipo guarda los cambios que sigue añadiendo solo los nuevos a su registro, en lugar de reescribirlos todos cada pocos minutos, por lo que escribe mucho menos en el disco; un guardado interrumpido por un corte de luz conserva todo lo anterior (#2009)
+- El índice de búsqueda de todo el equipo ya no crece con los nombres de archivos borrados hace mucho: al incorporar los cambios, descarta los nombres que ya no usa nadie
+- El índice de búsqueda de todo el equipo guarda en mucha menos memoria los cambios desde que se guardó y los busca tan rápido como el resto; las carpetas cuyo contenido cambió siguen calculándose por su tamaño desde el índice en lugar de recorrerse de nuevo (#2009)
+- Cuando el índice de búsqueda de todo el equipo incorpora sus cambios, escribe el nuevo índice sobre la marcha en lugar de crear antes una segunda copia en memoria, por lo que la memoria ya no aumenta cada vez en el tamaño del índice
+- El índice de búsqueda de todo el equipo guarda ahora un archivo por unidad: añadir una unidad solo indexa esa unidad, una unidad desconectada durante un tiempo recupera su índice al volver y los cambios en una unidad ya no reescriben el índice de las demás. Un índice guardado por una versión anterior se usa tal cual y se divide la próxima vez que incorpora sus cambios
+- Eliminar un elemento ya no registra una y otra vez la misma eliminación en el índice de búsqueda, manteniendo más pequeña su lista de cambios
+- Cambiar el nombre o mover una carpeta grande ya no hace que la búsqueda de todo el equipo la vuelva a leer ni reconstruya el índice: sus archivos aparecen de inmediato en la nueva ubicación
+- Las carpetas excluidas de la búsqueda de todo el equipo mientras el índice aún se estaba iniciando ahora se omiten de inmediato, en lugar de solo tras reiniciar
+- La búsqueda de este equipo ya no indexa por sí sola las unidades WebDAV (como una biblioteca de SharePoint), así que esas unidades dejan de desconectarse; aún puedes añadir una a la búsqueda a mano (#1592)
+- Arke devuelve más memoria mientras espera en la bandeja sin ninguna ventana abierta y cuando a Windows le falta memoria. Lo que muestra una ventana visible se conserva, y las ventanas minimizadas devuelven su memoria gráfica hasta que se restauran
+- Cuando solo queda el icono de la bandeja y no hay ninguna copia en curso, Arke libera la tarjeta gráfica cuando te ausentas (bloqueado, pantalla apagada o en suspensión), devuelve la memoria y los hilos que el controlador gráfico guardaba para ella y la recupera al volver (#966)
+- Buscar en las subcarpetas de una carpeta recorre todos los elementos que contiene, por muchos que haya, usa mucha menos memoria y la libera en cuanto sales de la búsqueda (#1912)
+- Cada ventana abierta ocupa menos memoria gráfica, unos 16 MB menos en una ventana de 2560×1600
+- Al cambiar el nombre a uno que ya está en uso, Arke se comporta como el Explorador de archivos: a un archivo se le ofrece el siguiente número libre, a una carpeta se le ofrece combinarla con la existente, y al renombrar varios elementos se saltan los números ocupados. Cuando se rechaza un cambio de nombre, el cuadro de nombre vuelve con el nombre que escribiste (#2150)
+- Los cuadros de búsqueda y filtro ahora incluyen la sílaba coreana que aún se está componiendo, así que los resultados siguen cada tecla en lugar de ir una sílaba por detrás
+- Los resultados de búsqueda de «Este equipo» se actualizan solos: los archivos que se crean, eliminan, renombran o mueven mientras los resultados están abiertos aparecen o desaparecen sin actualizar, y la selección y la posición en la lista se mantienen (#2343)
+- En la vista de columnas, las carpetas superiores permanecen visibles al entrar en una carpeta, tantas como quepan en la ventana, en lugar de desplazarse fuera de la vista; también se mantienen junto a una carpeta vacía (#1836)
+- «Este equipo» ya no sigue diciendo que está creando el índice cuando ha terminado, ni después de excluir una carpeta de la búsqueda
+- En Linux, la búsqueda de «Este equipo» encuentra ahora archivos en /home y otras carpetas que son su propio subvolumen btrfs, como en la distribución predeterminada de CachyOS, Fedora y openSUSE (#2330)
+- En Linux, la búsqueda de «Este equipo» también incluye los discos fijos que la barra lateral no muestra, como una carpeta `/home` en su propia partición o un disco `/srv` o `/var` aparte. Las instantáneas, los recursos compartidos, los discos extraíbles y las carpetas propias del sistema quedan fuera
+- Al cambiar el nombre de un espacio de trabajo guardado, el botón Guardar ahora completa el cambio: ya no guarda las pestañas abiertas como otro espacio de trabajo ni pierde el nombre nuevo. (#2051)
+- Al activar la búsqueda en contenido, las carpetas ya no desaparecen antes de escribir qué buscar, y la lista conserva todos los elementos hasta entonces
+- Elegir en el menú Ordenar o en «Ordenar por» del menú contextual la columna por la que ya está ordenada la lista ahora invierte el orden, como en el Explorador de archivos
+- La búsqueda de todo el equipo también omite las carpetas de archivos temporales donde las variables TEMP y TMP las hayan movido (#2371)
+- Al mover una carpeta que contiene una carpeta oculta de sistema, la ubicación anterior deja de estar excluida de la búsqueda: los cambios en una carpeta normal creada allí se encuentran, y el contenido de la carpeta oculta movida sigue fuera
+- Ordenar una búsqueda de «Este equipo» por fecha o tamaño ahora tiene en cuenta todo lo que coincidió: buscar `.mp3` y ordenar por fecha podía omitir los archivos más recientes cuando coincidían más de 1.000. Una búsqueda solo con filtros también coloca los archivos de las unidades de red en su lugar entre los demás
+- En Windows 10 1809 (LTSC 2019), la ventana vuelve a poder cambiar de tamaño por sus bordes izquierdo, derecho e inferior y sus esquinas, no solo por el superior (#1868)
+- Escritorio, Descargas y las demás carpetas de usuario que moviste a otra unidad conservan sus nombres e iconos en la lista, la barra de ruta y los títulos de las pestañas (#1820)
+- El archivo de registro ya no guarda las carpetas que abres: los nombres personales de las rutas se ocultan al escribirse (#2027)
+- La Papelera de reciclaje abierta ahora sigue los archivos eliminados o restaurados desde el Explorador y otros programas, en todas las unidades, y Actualizar vuelve a listarla (#1881)
+- Al arrastrar archivos, pulsar o soltar Mayús, Ctrl o Ctrl+Mayús cambia al instante la línea de mover, copiar o acceso directo de la tarjeta de arrastre, sin mover el ratón (#1474)
+- Abrir de nuevo un acceso directo a una carpeta desde fuera de Arke ahora trae al frente la pestaña que ya muestra su destino, en lugar de abrir otra pestaña cada vez (#1891)
+- Elegir una opción de una lista desplegable en Configuración con el teclado ya no cierra Arke cuando la elección hace que la página se actualice
+- Con dos monitores, los menús contextuales y las listas desplegables se abren en el monitor en el que hiciste clic, y no de vez en cuando en el otro (#2180)
+- Un doble clic en la barra de título enviado por una macro o herramienta de ratón ahora maximiza y restaura la ventana, igual que uno real (#1754)
+- Abrir carpetas y recursos compartidos de red y mover o cambiar ventanas ya no escriben en el disco cada vez: las pestañas, la posición de las ventanas, las carpetas recientes y los recursos compartidos de red abiertos últimamente se guardan en un archivo propio junto a la configuración y se escriben solo cuando cambian, al cambiar a otro programa, cerrar una ventana, salir o cuando el PC se suspende o se apaga; el archivo de configuración solo se escribe cuando cambia un ajuste (#977)
+
 ## 0.14.1 (2026-12-22)
 
 ### Correcciones

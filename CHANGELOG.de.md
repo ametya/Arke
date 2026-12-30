@@ -2,6 +2,67 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.15.0 (2026-12-30)
+
+### Funktionen
+
+- Die Schaltfläche in der Taskleiste zeigt den Fortschritt laufender Dateivorgänge (#895)
+- Die Spaltenansicht hat jetzt für jede Ebene des Pfads eine Spalte, von den Laufwerken bis zum aktuellen Ordner: Seitlich scrollen zeigt die Ebenen darüber, und in jeder davon kann man klicken, ziehen oder ablegen (#247)
+- Ein FTP-Server kann als Netzwerkort hinzugefügt werden: durchsuchen, Dateien hinein- und herauskopieren, Ordner anlegen, umbenennen und löschen, mit Namen in UTF-8 oder GBK; Arke fragt vorher, bevor es das Kennwort und die Dateien unverschlüsselt sendet, meldet sich mit einem in `ftp://benutzer:kennwort@host` eingegebenen Kennwort nur für die Sitzung an und kommt auch mit Servern zurecht, die keine Anmeldung brauchen oder bei fehlenden Einträgen ungewöhnlich antworten (#1169)
+- Die Treemap zeichnet jetzt den ganzen Ordnerbaum auf einmal und verschachtelt den Inhalt jedes Ordners in seiner Kachel; die kleinsten Kacheln jeder Ebene werden unter „Andere“ zusammengefasst
+
+### Korrekturen
+
+- Der Neuaufbau des Suchindex stoppt, bevor er zu viel Arbeitsspeicher des Computers belegt: Der aktuelle Index bleibt in Betrieb, und der Neuaufbau wird eine Stunde später erneut versucht
+- Mit dem Suchdienst merkt sich „Diesen PC durchsuchen“ auch bei ausgelastetem Laufwerk weiter, wo es aufgehört hat: Beim nächsten Start holt es die Änderungen seit Arke geschlossen war von dort nach, statt jedes Mal vom selben alten Punkt (#1389)
+- Die Suche auf dem ganzen Computer funktioniert auch dann, wenn eines der Laufwerke nicht gelesen werden kann, etwa eine geschützte Systempartition: Die anderen Laufwerke werden wie gewohnt indiziert, und Arke startet nicht mehr ständig neu und belastet Prozessor und Festplatten dauerhaft (#1499)
+- Ein Ordner, in den gerade Dateien kopiert oder verschoben werden, kann erst nach Abschluss umbenannt werden; Arke sagt das jetzt, wo das Umbenennen früher zwei Ordner mit jeweils einem Teil der Dateien hinterließ
+- „Bis zum geöffneten Ordner erweitern“ öffnet jetzt auch den Seitenleisten-Baum auf zugeordneten Netzlaufwerken unter „Netzwerk“ (#1830)
+- Der Suchindex für den ganzen Computer speichert sich auf einem ausgelasteten Systemlaufwerk nicht mehr alle paar Sekunden neu (etwa 100 GB in 40 Minuten): Änderungen in Ordnern, die er auslässt, werden ignoriert, und der Rest wird in ruhigen Momenten eingefügt (#2009)
+- Mit aktiviertem „Diesen PC durchsuchen“ hält Arke nicht mehr ständig einen Teil eines CPU-Kerns beschäftigt, während nichts passiert (#2006)
+- Bei aktiviertem „Build-Ordner überspringen“ gelangen geänderte Dateien in den bin- und obj-Ordnern eines .NET-Projekts nicht mehr in den Suchindex für den ganzen Computer (#2007)
+- Einen Ordner von der Suche auf dem ganzen Computer auszuschließen, wieder hinzuzufügen oder „Build-Ordner überspringen“ einzuschalten, baut den gesamten Index nicht mehr neu auf: Nur dieser Ordner wird entfernt oder wieder aufgenommen, und Suchergebnisse zeigen keine seit dem letzten Speichern gelöschten Elemente mehr anstelle anderer an
+- Die Suche auf dem ganzen Computer lässt standardmäßig weg, was Windows und Programme ständig ändern und niemand sucht: temporäre Dateien, Caches und Browserprofile unter AppData und ProgramData sowie Windows' Ordner für Prefetch, Updates, Kompatibilität, Komponentenspeicher und Container und Arkes eigene Ordner für Einstellungen, Protokoll und Cache. Die Ordner selbst sind weiterhin auffindbar, und die Einstellungen listen sie unter „Standardausschlüsse des Systems“, wo jeder wieder hinzugefügt werden kann (#2009)
+- Die Einstellungen unter „Zuletzt am häufigsten aktualisierte Ordner“ listen die aktivsten Ordner jedes Laufwerks, verschieben sich nicht mehr, während man sie ansieht (neuere Zählerstände warten auf „Neueste anzeigen“), lassen mehrere Ordner zum gemeinsamen Ausschließen ankreuzen, zeigen die ausgeschlossenen getrennt und lassen aus, was bereits von den Standardausschlüssen des Systems abgedeckt ist
+- Der Neuaufbau des Index für den ganzen Computer durch die Ordner wird von selbst langsamer, während die Festplatte mit etwas anderem beschäftigt ist, statt sie bei 100 % zu halten (#1992)
+- „Build-Ordner überspringen“ auszuschalten baut den Index für den ganzen Computer nicht mehr neu auf, wenn der Suchdienst ihn erstellt hat: Nur die Build-Ordner werden erneut aufgenommen
+- Der Index der Computer-Suche speichert die verfolgten Änderungen, indem er nur die neuen an sein Protokoll anhängt, statt alle paar Minuten alle erneut zu schreiben; dadurch schreibt er weit weniger auf die Festplatte, und ein durch Stromausfall abgebrochenes Speichern behält alles davor (#2009)
+- Der Index der Computer-Suche wächst nicht mehr mit den Namen längst gelöschter Dateien weiter: Beim Zusammenführen der Änderungen werden Namen verworfen, die nichts mehr verwendet
+- Der Index der Computer-Suche hält Änderungen seit dem Speichern in viel weniger Arbeitsspeicher und durchsucht sie genauso schnell wie den Rest; Ordner, deren Inhalt sich geändert hat, werden für ihre Größe weiterhin aus dem Index berechnet, statt erneut durchsucht zu werden (#2009)
+- Wenn der Index der Computer-Suche seine Änderungen zusammenführt, schreibt er den neuen Index beim Erstellen, statt zuerst eine zweite Kopie im Speicher anzulegen; dadurch steigt der Speicherbedarf nicht mehr jedes Mal um die Größe des Index
+- Der Index der Computer-Suche speichert nun eine Datei pro Laufwerk: Ein neu hinzugekommenes Laufwerk wird allein indiziert, ein eine Zeit lang abgezogenes Laufwerk findet seinen Index wieder, und Änderungen auf einem Laufwerk schreiben die Indizes der anderen nicht mehr um. Ein von einer älteren Version gespeicherter Index wird unverändert verwendet und beim nächsten Zusammenführen seiner Änderungen aufgeteilt
+- Das Entfernen eines Elements trägt nicht mehr immer wieder dieselbe Entfernung in den Suchindex ein, sodass seine Änderungsliste kleiner bleibt
+- Das Umbenennen oder Verschieben eines großen Ordners lässt die Computer-Suche ihn nicht mehr erneut lesen oder den Index neu aufbauen: Seine Dateien erscheinen sofort am neuen Ort
+- Ordner, die von der Suche auf dem ganzen Computer ausgeschlossen werden, während der Index noch startet, werden jetzt sofort weggelassen statt erst nach einem Neustart
+- Die Suche auf diesem PC indiziert WebDAV-Laufwerke (etwa eine SharePoint-Bibliothek) nicht mehr von selbst, sodass diese Laufwerke nicht mehr getrennt werden; du kannst eines weiterhin von Hand zur Suche hinzufügen (#1592)
+- Arke gibt mehr Speicher zurück, während es ohne Fenster im Infobereich wartet und wenn Windows knapp an Speicher ist. Was ein sichtbares Fenster zeigt, bleibt erhalten, und minimierte Fenster geben ihren Grafikspeicher bis zum Wiederherstellen zurück
+- Bleibt nur das Infobereichssymbol und läuft keine Kopie, gibt Arke die Grafikkarte frei, sobald Sie weg sind (gesperrt, Bildschirm aus oder Ruhezustand), gibt den Speicher und die Threads zurück, die der Grafiktreiber dafür hielt, und nimmt sie zurück, sobald Sie zurückkehren (#966)
+- Die Suche in den Unterordnern eines Ordners durchsucht jedes Element darunter, egal wie viele, braucht weit weniger Speicher und gibt ihn frei, sobald Sie die Suche verlassen (#1912)
+- Jedes offene Fenster belegt weniger Grafikspeicher, bei einem Fenster mit 2560×1600 etwa 16 MB weniger
+- Beim Umbenennen auf einen bereits vergebenen Namen verhält sich Arke wie der Datei-Explorer: Bei einer Datei wird die nächste freie Nummer angeboten, bei einem Ordner das Zusammenführen mit dem vorhandenen Ordner, und beim Umbenennen mehrerer Elemente werden belegte Nummern übersprungen. Wird ein Umbenennen abgelehnt, kommt das Umbenennen-Feld mit dem eingegebenen Namen zurück (#2150)
+- Such- und Filterfelder berücksichtigen jetzt auch die noch zusammengesetzte koreanische Silbe, sodass die Ergebnisse mit jedem Tastendruck folgen statt eine Silbe hinterherzuhinken
+- Die Suchergebnisse in „Dieser PC“ aktualisieren sich von selbst: Dateien, die bei geöffneten Ergebnissen erstellt, gelöscht, umbenannt oder verschoben werden, erscheinen oder verschwinden ohne Aktualisierung, und Auswahl sowie Position in der Liste bleiben erhalten (#2343)
+- In der Spaltenansicht bleiben die übergeordneten Ordner beim Wechsel in einen Ordner sichtbar, so viele wie ins Fenster passen, statt weggescrollt zu werden; das gilt auch für einen leeren Ordner (#1836)
+- „Dieser PC“ meldet nach dem Aufbau des Index oder nach dem Ausschließen eines Ordners von der Suche nicht mehr weiter, dass der Index gerade aufgebaut wird
+- Unter Linux findet die Suche in „Dieser PC“ jetzt Dateien in /home und anderen Ordnern, die ein eigenes btrfs-Subvolume sind, wie in der Standardaufteilung von CachyOS, Fedora und openSUSE (#2330)
+- Unter Linux umfasst die Suche in „Dieser PC“ jetzt auch feste Datenträger, die die Seitenleiste nicht auflistet, etwa ein `/home` auf einer eigenen Partition oder eine separate `/srv`- oder `/var`-Festplatte. Snapshots, Freigaben, Wechseldatenträger und die eigenen Ordner des Systems bleiben außen vor
+- Beim Umbenennen eines gespeicherten Arbeitsbereichs schließt die Schaltfläche „Speichern“ das Umbenennen jetzt ab: Die offenen Registerkarten werden nicht mehr als weiterer Arbeitsbereich gespeichert und der neue Name geht nicht verloren. (#2051)
+- Mit eingeschalteter Inhaltssuche verschwinden Ordner nicht mehr, bevor du eingegeben hast, wonach du suchst; bis dahin bleibt die ganze Liste sichtbar
+- Wählst du im Sortiermenü oder unter „Sortieren nach“ im Kontextmenü die Spalte, nach der bereits sortiert wird, kehrt sich die Reihenfolge jetzt um – wie im Datei-Explorer
+- Die Suche auf dem ganzen Computer lässt auch die Ordner für temporäre Dateien weg, an die die Variablen TEMP und TMP sie verschoben haben (#2371)
+- Wird ein Ordner mit einem versteckten Systemordner darin verschoben, bleibt der alte Ort nicht mehr von der Suche ausgeschlossen: Änderungen in einem dort neu angelegten normalen Ordner werden gefunden, der Inhalt des verschobenen versteckten Ordners bleibt außen vor
+- Die Sortierung einer „Dieser PC“-Suche nach Datum oder Größe berücksichtigt jetzt alle Treffer: Eine Suche nach `.mp3` mit anschließender Sortierung nach Datum konnte bei mehr als 1.000 Treffern die neuesten Dateien auslassen. Eine Suche nur mit Filtern ordnet Dateien auf Netzlaufwerken jetzt ebenfalls an ihren richtigen Platz unter den anderen ein
+- Unter Windows 10 1809 (LTSC 2019) lässt sich das Fenster wieder an der linken, rechten und unteren Kante sowie an den Ecken vergrößern oder verkleinern, nicht nur an der Oberkante (#1868)
+- Desktop, Downloads und die anderen Benutzerordner, die du auf ein anderes Laufwerk verschoben hast, behalten ihre Namen und Symbole in der Liste, der Pfadleiste und den Tab-Titeln (#1820)
+- Die Protokolldatei enthält nicht mehr die von dir geöffneten Ordner: Persönliche Namen in Pfaden werden schon beim Schreiben verdeckt (#2027)
+- Ein geöffneter Papierkorb folgt jetzt Dateien, die im Explorer oder in anderen Programmen gelöscht oder wiederhergestellt wurden, auf jedem Laufwerk, und Aktualisieren listet den Papierkorb erneut auf (#1881)
+- Beim Ziehen von Dateien ändert Drücken oder Loslassen von Umschalt, Strg oder Strg+Umschalt die Zeile „Verschieben“, „Kopieren“ oder „Verknüpfung“ auf der Ziehkarte sofort, ohne die Maus zu bewegen (#1474)
+- Das erneute Öffnen einer Ordnerverknüpfung von außerhalb von Arke bringt jetzt den Tab nach vorn, der ihr Ziel bereits zeigt, statt jedes Mal einen neuen Tab zu öffnen (#1891)
+- Wird in den Einstellungen mit der Tastatur eine Option aus einer Auswahlliste gewählt und die Seite aktualisiert sich dadurch, schließt Arke nicht mehr
+- Bei zwei Monitoren öffnen sich Kontextmenüs und Auswahllisten auf dem angeklickten Monitor und nicht mehr gelegentlich auf dem anderen (#2180)
+- Ein von einem Makro oder Mauswerkzeug gesendeter Doppelklick auf die Titelleiste maximiert und stellt das Fenster jetzt wieder her wie ein echter Doppelklick (#1754)
+- Das Öffnen von Ordnern und Netzwerkfreigaben sowie das Verschieben oder Wechseln von Fenstern schreibt nicht mehr jedes Mal auf die Festplatte: Tabs, Fensterpositionen, zuletzt besuchte Ordner und zuletzt geöffnete Netzwerkfreigaben werden in einer eigenen Datei neben den Einstellungen aufbewahrt und nur dann gespeichert, wenn sie sich geändert haben – beim Wechsel zu einem anderen Programm, beim Schließen eines Fensters, beim Beenden oder wenn der PC in den Ruhezustand geht oder heruntergefahren wird; die Einstellungsdatei wird nur geschrieben, wenn sich eine Einstellung ändert (#977)
+
 ## 0.14.1 (2026-12-22)
 
 ### Korrekturen

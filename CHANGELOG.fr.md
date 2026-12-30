@@ -2,6 +2,67 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.15.0 (2026-12-30)
+
+### Nouveautés
+
+- Le bouton de la barre des tâches affiche la progression des opérations de fichiers en cours (#895)
+- La vue Colonnes comporte désormais une colonne pour chaque niveau du chemin, des lecteurs jusqu'au dossier actuel : faites défiler horizontalement pour voir les niveaux supérieurs, et cliquez, glissez ou déposez dans chacune d'elles (#247)
+- Un serveur FTP peut être ajouté comme emplacement réseau : parcourir, copier des fichiers dans les deux sens, créer des dossiers, renommer et supprimer, avec des noms en UTF-8 ou GBK ; Arke demande avant d'envoyer le mot de passe et les fichiers sans chiffrement, se connecte avec un mot de passe saisi dans `ftp://utilisateur:motdepasse@hôte` pour la session seulement, et prend en charge les serveurs qui ne demandent pas de connexion ou répondent étrangement pour un élément absent (#1169)
+- Le Treemap dessine désormais toute l'arborescence d'un coup, en imbriquant le contenu de chaque dossier dans sa tuile, et regroupe les plus petites tuiles de chaque niveau dans « Autres »
+
+### Corrections
+
+- La reconstruction de l'index de recherche s'arrête avant de prendre trop de mémoire de l'ordinateur : l'index actuel continue de servir et la reconstruction est retentée une heure plus tard
+- Avec le service de recherche, « Rechercher sur cet ordinateur » continue d'enregistrer où il en était même lorsque le disque est occupé : au démarrage suivant, il rattrape depuis là les changements faits pendant qu'Arke était fermé, au lieu de repartir chaque fois du même ancien point (#1389)
+- La recherche sur tout l'ordinateur fonctionne même lorsqu'un de ses lecteurs est illisible, comme une partition système protégée : les autres lecteurs sont indexés normalement et Arke ne recommence plus sans cesse, en monopolisant le processeur et les disques (#1499)
+- Un dossier dans lequel des fichiers sont encore en cours de copie ou de déplacement ne peut pas être renommé avant la fin ; Arke le signale désormais, alors que le renommer laissait auparavant deux dossiers contenant chacun une partie des fichiers
+- « Développer jusqu'au dossier ouvert » ouvre désormais aussi l'arborescence de la barre latérale sur les lecteurs réseau mappés listés sous Réseau (#1830)
+- L'index de recherche de tout l'ordinateur ne se réenregistre plus toutes les quelques secondes sur un disque système occupé (environ 100 Go en 40 minutes) : les changements dans les dossiers qu'il laisse de côté sont ignorés, et le reste est intégré aux moments calmes (#2009)
+- Avec « Rechercher sur cet ordinateur » activé, Arke n'occupe plus en permanence une partie d'un cœur de processeur quand rien ne se passe (#2006)
+- Avec « Ignorer les dossiers de compilation » activé, les fichiers modifiés dans les dossiers bin et obj d'un projet .NET n'entrent plus dans l'index de tout l'ordinateur (#2007)
+- Exclure un dossier de la recherche sur tout l'ordinateur, le réintégrer ou activer « Ignorer les dossiers de compilation » ne reconstruit plus tout l'index : seul ce dossier est retiré ou de nouveau listé, et la recherche ne renvoie plus d'éléments supprimés depuis le dernier enregistrement à la place d'autres
+- La recherche sur tout l'ordinateur laisse désormais de côté par défaut ce que Windows et les programmes modifient sans cesse et que personne ne recherche : fichiers temporaires, caches et profils de navigateur sous AppData et ProgramData, ainsi que les dossiers Windows Prefetch, mises à jour, compatibilité, magasin de composants et conteneurs, et les dossiers propres à Arke pour ses paramètres, son journal et son cache. Les dossiers eux-mêmes restent trouvables, et les Paramètres les listent sous « Exclusions système par défaut », où chacun peut être réintégré (#2009)
+- « Dossiers les plus mis à jour dans la dernière heure » dans les Paramètres liste les dossiers les plus actifs de chaque lecteur, ne bouge plus pendant la consultation (les nouveaux compteurs attendent « Afficher les dernières »), permet d'en cocher plusieurs et de les exclure d'un coup, garde à part ceux déjà exclus et omet ce que les exclusions système par défaut couvrent déjà
+- La reconstruction de l'index de tout l'ordinateur en parcourant les dossiers ralentit d'elle-même lorsque le disque est occupé par autre chose, au lieu de le maintenir à 100 % (#1992)
+- Désactiver « Ignorer les dossiers de compilation » ne reconstruit plus l'index de tout l'ordinateur quand le service de recherche l'a créé : seuls les dossiers de compilation sont de nouveau listés
+- L'index de la recherche sur tout l'ordinateur enregistre les modifications qu'il suit en ajoutant seulement les nouvelles à son journal, au lieu de les réécrire toutes toutes les quelques minutes, ce qui écrit bien moins sur le disque ; un enregistrement interrompu par une coupure de courant conserve tout ce qui précède (#2009)
+- L'index de la recherche sur tout l'ordinateur ne grossit plus avec les noms de fichiers supprimés depuis longtemps : lorsqu'il intègre les modifications, il retire les noms que plus rien n'utilise
+- L'index de la recherche sur tout l'ordinateur garde les modifications depuis son enregistrement dans bien moins de mémoire et les recherche aussi vite que le reste ; les dossiers dont le contenu a changé sont toujours dimensionnés à partir de l'index au lieu d'être reparcourus (#2009)
+- Lorsque l'index de la recherche sur tout l'ordinateur intègre ses modifications, il écrit le nouvel index au fur et à mesure au lieu d'en créer d'abord une seconde copie en mémoire ; la mémoire n'augmente donc plus à chaque fois de la taille de l'index
+- L'index de la recherche sur tout l'ordinateur conserve désormais un fichier par lecteur : ajouter un lecteur n'indexe que celui-ci, un lecteur débranché un moment retrouve son index à son retour et les modifications sur un lecteur ne réécrivent plus l'index des autres. Un index enregistré par une version précédente est utilisé tel quel puis réparti la prochaine fois qu'il intègre ses modifications
+- Supprimer un élément n'enregistre plus sans cesse la même suppression dans l'index de recherche, ce qui garde sa liste de changements plus petite
+- Renommer ou déplacer un gros dossier ne fait plus relire celui-ci par la recherche sur tout l'ordinateur ni reconstruire l'index : ses fichiers apparaissent immédiatement au nouvel emplacement
+- Les dossiers exclus de la recherche sur tout l'ordinateur pendant le démarrage de l'index sont désormais écartés tout de suite, au lieu de seulement après un redémarrage
+- La recherche sur cet ordinateur n'indexe plus d'elle-même les lecteurs WebDAV (comme une bibliothèque SharePoint), ces lecteurs ne se déconnectent donc plus ; vous pouvez toujours en ajouter un à la recherche à la main (#1592)
+- Arke rend davantage de mémoire lorsqu'il attend dans la zone de notification sans fenêtre ouverte et lorsque Windows manque de mémoire. Ce qu'affiche une fenêtre visible est conservé, et les fenêtres réduites rendent leur mémoire graphique jusqu'à leur restauration
+- Lorsqu'il ne reste que l'icône de la zone de notification et qu'aucune copie n'est en cours, Arke libère la carte graphique quand vous êtes absent (verrouillé, écran éteint ou veille), rend la mémoire et les threads que le pilote graphique gardait pour elle, et la reprend à votre retour (#966)
+- Rechercher dans les sous-dossiers d'un dossier parcourt chaque élément en dessous, quel qu'en soit le nombre, utilise bien moins de mémoire et la libère dès que vous quittez la recherche (#1912)
+- Chaque fenêtre ouverte occupe moins de mémoire graphique, environ 16 Mo de moins pour une fenêtre de 2560×1600
+- Lorsqu'on renomme vers un nom déjà utilisé, Arke se comporte comme l'Explorateur de fichiers : un fichier se voit proposer le prochain numéro libre, un dossier la fusion avec celui qui existe, et le renommage de plusieurs éléments saute les numéros déjà pris. Quand un renommage est refusé, le champ de renommage revient avec le nom saisi (#2150)
+- Les champs de recherche et de filtre incluent désormais la syllabe coréenne encore en cours de composition, si bien que les résultats suivent chaque touche au lieu d'avoir une syllabe de retard
+- Les résultats de recherche de « Ce PC » se mettent à jour tout seuls : les fichiers créés, supprimés, renommés ou déplacés pendant que les résultats sont ouverts apparaissent ou disparaissent sans actualisation, et la sélection ainsi que la position dans la liste restent en place (#2343)
+- Dans la vue Colonnes, les dossiers parents restent visibles lorsqu'on entre dans un dossier, autant que la fenêtre peut en contenir, au lieu de défiler hors de la vue ; ils restent aussi à côté d'un dossier vide (#1836)
+- « Ce PC » n'indique plus que l'index est en cours de construction une fois terminé, ni après avoir exclu un dossier de la recherche
+- Sous Linux, la recherche de « Ce PC » trouve désormais les fichiers dans /home et les autres dossiers qui sont leur propre sous-volume btrfs, comme dans la disposition par défaut de CachyOS, Fedora et openSUSE (#2330)
+- Sous Linux, la recherche de « Ce PC » couvre désormais aussi les disques fixes que la barre latérale n'affiche pas, comme un dossier `/home` sur sa propre partition ou un disque `/srv` ou `/var` distinct. Les instantanés, les partages, les disques amovibles et les dossiers propres au système sont exclus
+- Lorsqu'on renomme un espace de travail enregistré, le bouton Enregistrer termine désormais le renommage : les onglets ouverts ne sont plus enregistrés comme un autre espace de travail et le nouveau nom n'est plus perdu. (#2051)
+- En activant la recherche dans le contenu, les dossiers ne disparaissent plus avant que vous ayez tapé ce que vous cherchez, et la liste garde tous ses éléments jusque-là
+- Choisir dans le menu Trier ou dans « Trier par » du menu contextuel la colonne selon laquelle la liste est déjà triée inverse désormais l'ordre, comme dans l'Explorateur de fichiers
+- La recherche sur tout l'ordinateur ignore aussi les dossiers de fichiers temporaires là où les variables TEMP et TMP les ont déplacés (#2371)
+- Lorsqu'un dossier contenant un dossier système caché est déplacé, l'ancien emplacement n'est plus exclu de la recherche : les modifications dans un dossier normal recréé là sont trouvées, et le contenu du dossier caché déplacé reste ignoré
+- Trier une recherche de « Ce PC » par date ou taille passe désormais par tout ce qui correspondait : rechercher `.mp3` puis trier par date pouvait laisser de côté les fichiers les plus récents lorsque plus de 1 000 correspondaient. Une recherche avec uniquement des filtres replace aussi les fichiers des lecteurs réseau à leur place parmi les autres
+- Sous Windows 10 1809 (LTSC 2019), la fenêtre peut de nouveau être redimensionnée par ses bords gauche, droit et inférieur ainsi que par ses coins, et pas seulement par le bord supérieur (#1868)
+- Le Bureau, les Téléchargements et les autres dossiers utilisateur que vous avez déplacés vers un autre lecteur conservent leurs noms et icônes dans la liste, la barre de chemin et les titres des onglets (#1820)
+- Le fichier journal ne contient plus les dossiers que vous ouvrez : les noms personnels dans les chemins sont masqués dès l'écriture (#2027)
+- La Corbeille ouverte suit désormais les fichiers supprimés ou restaurés par l'Explorateur et d'autres programmes, sur tous les lecteurs, et Actualiser recharge la corbeille (#1881)
+- En glissant des fichiers, appuyer ou relâcher Maj, Ctrl ou Ctrl+Maj change aussitôt la ligne déplacer, copier ou raccourci de la carte de glissement, sans déplacer la souris (#1474)
+- Rouvrir un raccourci de dossier depuis l'extérieur d'Arke ramène désormais l'onglet qui affiche déjà sa cible au lieu d'ouvrir un nouvel onglet à chaque fois (#1891)
+- Choisir une option dans une liste déroulante des paramètres au clavier ne ferme plus Arke lorsque ce choix fait se mettre à jour la page
+- Avec deux écrans, les menus contextuels et les listes déroulantes s'ouvrent sur l'écran où vous avez cliqué, et non de temps en temps sur l'autre (#2180)
+- Un double-clic sur la barre de titre envoyé par une macro ou un outil de souris maximise et restaure désormais la fenêtre, comme un vrai double-clic (#1754)
+- L'ouverture de dossiers et de partages réseau et le déplacement ou le changement de fenêtres n'écrivent plus sur le disque à chaque fois : les onglets, la position des fenêtres, les dossiers récents et les partages réseau ouverts récemment sont conservés dans un fichier distinct à côté des paramètres et enregistrés uniquement lorsqu'ils changent, lorsque vous passez à un autre programme, fermez une fenêtre, quittez ou que le PC se met en veille ou s'arrête ; le fichier de paramètres n'est écrit que lorsqu'un paramètre change (#977)
+
 ## 0.14.1 (2026-12-22)
 
 ### Corrections
