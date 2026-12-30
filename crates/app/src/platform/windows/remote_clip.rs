@@ -495,14 +495,17 @@ impl Position {
             // shows on the next read).
             let _ = download.fill();
         }
-        if download.ended
-            && download.at == download.piece.len()
-            && !source.listing.was_read(source.index)
-        {
-            source.listing.mark_read(source.index);
-            log::debug!(target: LOG, "read in full by another program: {}", source.url);
-            if source.listing.moved_out() {
-                delete_moved(&source.items, source.listing.take_fully_read());
+        if download.ended && download.at == download.piece.len() {
+            if source.size.is_some_and(|size| download.offset < size) {
+                // A cut's original may go only once all of its bytes came.
+                return Err(STG_E_READFAULT);
+            }
+            if !source.listing.was_read(source.index) {
+                source.listing.mark_read(source.index);
+                log::debug!(target: LOG, "read in full by another program: {}", source.url);
+                if source.listing.moved_out() {
+                    delete_moved(&source.items, source.listing.take_fully_read());
+                }
             }
         }
         Ok(filled)

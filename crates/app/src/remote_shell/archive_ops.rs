@@ -27,8 +27,8 @@ use arke_remote::hub::local_name;
 
 use super::unpack::{Meter, place_of};
 use super::{
-    RemoteShell, Sink, StageGuard, download_tree, free_name, kept_for_links, outcome, remote,
-    stage_dir,
+    RemoteShell, Sink, StageGuard, download_tree, download_whole, free_name, kept_for_links,
+    outcome, remote, stage_dir,
 };
 use crate::shell::{
     FileOp, Found, ItemFailure, Landing, OpOutcome, OpProgress, Placed, PutBack, Seen, SettledOp,
@@ -439,7 +439,7 @@ impl<'a> Work<'a> {
             .map(|item| item.source.as_path())
             .collect();
         // Kept until the zip has them.
-        let staged = self.stage(&outside)?;
+        let staged = self.stage(&outside, is_move)?;
         let mut copies = staged.paths.iter();
         let mut incoming = Vec::with_capacity(op.items.len());
         for item in &op.items {
@@ -609,7 +609,7 @@ impl<'a> Work<'a> {
         let sources: Vec<PathBuf> = items.iter().map(|item| item.source.clone()).collect();
         let paths: Vec<&Path> = sources.iter().map(PathBuf::as_path).collect();
         // Kept until the server has them.
-        let staged = self.stage(&paths)?;
+        let staged = self.stage(&paths, false)?;
         for (item, copy) in items.iter_mut().zip(&staged.paths) {
             item.source.clone_from(copy);
         }
@@ -762,8 +762,9 @@ impl<'a> Work<'a> {
     }
 
     /// `sources` as files on the disk, which a zip can be given: what isn't there is brought to a
-    /// staging folder, each in one of its own, so none loses its name.
-    fn stage(&self, sources: &[&Path]) -> Result<Brought, ShellError> {
+    /// staging folder, each in one of its own, so none loses its name. With `checked`, a move
+    /// off a device checks each file's size before the original may go.
+    fn stage(&self, sources: &[&Path], checked: bool) -> Result<Brought, ShellError> {
         let mut brought = Brought::default();
         let mut packed = Vec::new();
         for (n, source) in sources.iter().enumerate() {
@@ -793,7 +794,12 @@ impl<'a> Work<'a> {
                     sink.add_total(entry.size);
                 }
                 let to = own.join(local_name(&entry.name));
-                if !download_tree(&self.shell.remotes, &url, &entry, &to, &sink)? {
+                let whole = if checked && url.scheme.is_mtp() {
+                    download_whole(&self.shell.remotes, &url, &entry, &to, &sink)?
+                } else {
+                    download_tree(&self.shell.remotes, &url, &entry, &to, &sink)?
+                };
+                if !whole {
                     brought.partly.insert(source.to_path_buf());
                 }
                 brought.paths.push(to);

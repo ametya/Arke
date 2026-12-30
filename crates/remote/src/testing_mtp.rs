@@ -376,16 +376,28 @@ impl Portable for FakeDevices {
 
     fn access(&self, device: &str, path: &str) -> RemoteResult<Access> {
         self.with(device, |fake| {
-            Ok(if storage_of(path).is_some() {
-                fake.access
-            } else {
-                Access::default()
-            })
+            let Some(storage) = storage_of(path) else {
+                return Ok(Access::default());
+            };
+            match fake.root {
+                Node::Folder(ref items)
+                    if items
+                        .get(storage)
+                        .is_some_and(|node| matches!(node, Node::Folder(_))) =>
+                {
+                    Ok(fake.access)
+                }
+                _ => Err(RemoteError::NotFound),
+            }
         })
     }
 
     fn create_folder(&self, device: &str, path: &str) -> RemoteResult<()> {
         let (folder, name) = parent_and_name(path).ok_or(RemoteError::ReadOnly)?;
+        if folder == "/" {
+            // A storage isn't made.
+            return Err(RemoteError::ReadOnly);
+        }
         self.with(device, |fake| {
             if !fake.access.create {
                 return Err(RemoteError::ReadOnly);
@@ -410,10 +422,12 @@ impl Portable for FakeDevices {
         file: NewFile,
         sink: &dyn TransferSink,
     ) -> Result<u64, WriteFailure> {
-        self.dates.lock().push((path.to_owned(), file.modified));
         let Some((folder, name)) = parent_and_name(path) else {
             return Err(WriteFailure::before(RemoteError::ReadOnly));
         };
+        if folder == "/" {
+            return Err(WriteFailure::before(RemoteError::ReadOnly));
+        }
         // The file is announced first, as MTP does: from here on part of it may stay.
         self.with(device, |fake| {
             if !fake.access.create {
@@ -428,6 +442,7 @@ impl Portable for FakeDevices {
             Ok(())
         })
         .map_err(WriteFailure::before)?;
+        self.dates.lock().push((path.to_owned(), file.modified));
         self.note(format!("write {path}"));
         let mut buf = [0u8; 4];
         loop {
@@ -461,6 +476,10 @@ impl Portable for FakeDevices {
     }
 
     fn delete(&self, device: &str, path: &str) -> RemoteResult<()> {
+        if segments(path).len() < 2 {
+            // A storage, or the device itself.
+            return Err(RemoteError::ReadOnly);
+        }
         let (folder, name) = parent_and_name(path).ok_or(RemoteError::ReadOnly)?;
         self.with(device, |fake| {
             if !fake.access.delete {
@@ -489,6 +508,10 @@ impl Portable for FakeDevices {
 
     fn rename(&self, device: &str, path: &str, name: &str) -> RemoteResult<()> {
         let (folder, old) = parent_and_name(path).ok_or(RemoteError::ReadOnly)?;
+        if folder == "/" {
+            // A storage isn't renamed.
+            return Err(RemoteError::ReadOnly);
+        }
         self.with(device, |fake| {
             if !fake.access.rename {
                 return Err(RemoteError::ReadOnly);
@@ -507,6 +530,10 @@ impl Portable for FakeDevices {
     }
 
     fn move_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
+        if segments(path).len() < 2 || segments(folder).is_empty() {
+            // A storage isn't moved, and nothing moves to the device's top.
+            return Err(RemoteError::ReadOnly);
+        }
         let (from, name) = parent_and_name(path).ok_or(RemoteError::ReadOnly)?;
         self.with(device, |fake| {
             if !fake.access.moves {
@@ -1018,6 +1045,49 @@ mod tests {
             Err(RemoteError::ReadOnly)
         ));
         assert!(devices.journal().is_empty());
+    }
+
+    /// A device's top holds only its storages, and its storages are not items to make, delete,
+    /// rename or move; a storage that isn't there is not found.
+    #[test]
+    fn a_fake_device_keeps_its_storages_immutable() {
+        let (devices, _remotes) = phone();
+        let storage = "/Internal shared storage";
+        assert!(matches!(
+            devices.create_folder(PHONE, "/NewStorage"),
+            Err(RemoteError::ReadOnly)
+        ));
+        let mut reader = &b"x"[..];
+        let result = devices.write(
+            PHONE,
+            "/top.txt",
+            &mut reader,
+            NewFile {
+                len: 1,
+                modified: None,
+            },
+            &NoProgress,
+        );
+        assert!(
+            matches!(result, Err(failure) if matches!(failure.error, RemoteError::ReadOnly) && !failure.begun)
+        );
+        assert!(matches!(
+            devices.delete(PHONE, storage),
+            Err(RemoteError::ReadOnly)
+        ));
+        assert!(matches!(
+            devices.rename(PHONE, storage, "Other"),
+            Err(RemoteError::ReadOnly)
+        ));
+        assert!(matches!(
+            devices.move_into(PHONE, storage, &format!("{storage}/DCIM")),
+            Err(RemoteError::ReadOnly)
+        ));
+        assert!(matches!(
+            devices.access(PHONE, "/Missing"),
+            Err(RemoteError::NotFound)
+        ));
+        assert!(devices.journal().is_empty(), "{:?}", devices.journal());
     }
 
     /// A locked phone and a pulled cable say what happened.

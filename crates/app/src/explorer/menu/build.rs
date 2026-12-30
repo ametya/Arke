@@ -337,7 +337,7 @@ impl Explorer {
             archive_menu(entries, fixed)
         } else if off_disk {
             let remotes = &self.services.remotes;
-            let allows = place.and_then(|place| crate::remote_shell::device_allows(remotes, place));
+            let allows = place.and_then(|place| crate::remote_shell::item_allows(remotes, place));
             phone_menu(remote_menu(entries), allows)
         } else {
             self.without_empty_more_options(entries, &targets)

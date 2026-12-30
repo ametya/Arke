@@ -480,6 +480,405 @@ fn unknown_free_space_is_tried_and_a_full_device_says_so() {
     assert_eq!(devices.free(PHONE), Some(5), "the part goes again");
 }
 
+/// A device's storages, and the device itself, are not items to delete, rename or move; copying
+/// and making folders in a storage still works.
+#[test]
+fn storage_roots_are_not_items_to_change() {
+    let (devices, _local, shell, dir) = phone();
+    let storage = PathBuf::from("mtp://phone/Internal");
+    let photo = PathBuf::from(DCIM).join("a.jpg");
+    assert!(
+        shell
+            .refuses(&FileOp::Delete {
+                paths: vec![storage.clone()],
+                recycle: false,
+            })
+            .is_some()
+    );
+    assert!(
+        shell
+            .refuses(&FileOp::Rename {
+                path: storage.clone(),
+                new_name: "Other".into(),
+            })
+            .is_some()
+    );
+    assert!(
+        shell
+            .refuses(&FileOp::Move {
+                sources: vec![storage.clone()],
+                dest: dir.path().to_path_buf(),
+            })
+            .is_some()
+    );
+    assert!(
+        shell
+            .refuses(&FileOp::Delete {
+                paths: vec![PathBuf::from("mtp://phone")],
+                recycle: false,
+            })
+            .is_some()
+    );
+    assert!(
+        shell
+            .refuses(&FileOp::Copy {
+                sources: vec![photo],
+                dest: storage.clone(),
+            })
+            .is_none()
+    );
+    assert!(
+        shell
+            .refuses(&FileOp::NewFolder {
+                parent: storage,
+                name: "new".into(),
+            })
+            .is_none()
+    );
+    assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+}
+
+/// Replacing a file on a device that cannot delete is refused before anything is written or
+/// deleted, and the old file stays as it was.
+#[test]
+fn replacing_on_a_device_that_cannot_delete_is_refused() {
+    use crate::shell::{Landing, Placed, Seen, SettledOp};
+    let devices = plugged();
+    devices.set_undated(PHONE);
+    devices.set_access(
+        PHONE,
+        Access {
+            delete: false,
+            ..Access::ALL
+        },
+    );
+    let dir = tempfile::Builder::new()
+        .prefix("arke-app-phone-")
+        .tempdir()
+        .unwrap();
+    let remotes = crate::remote_shell::test_remotes_with(
+        Arc::clone(&devices) as Arc<dyn Portable>,
+        dir.path().join("cache"),
+    );
+    let shell = RemoteShell::new(
+        Arc::new(FakeShell::default()) as Arc<dyn Shell>,
+        Arc::clone(&remotes),
+    );
+    let folder = arke_core::remote::RemoteUrl::from_path(Path::new(DCIM)).unwrap();
+    remotes.list(&folder).unwrap();
+    let source = local_file(&dir, "a.jpg", "new photo");
+    let target = PathBuf::from(DCIM).join("a.jpg");
+    let op = FileOp::Copy {
+        sources: vec![source.clone()],
+        dest: PathBuf::from(DCIM),
+    };
+    let seen = Seen {
+        path: target,
+        size: b"jpeg bytes".len() as u64,
+        modified: None,
+    };
+    let agreed = SettledOp {
+        items: vec![Placed {
+            source,
+            folder: PathBuf::from(DCIM),
+            landing: Landing::Replaces,
+        }],
+        replaced: vec![seen],
+        ..SettledOp::plain(op)
+    };
+    let result = shell
+        .file_op_settled(&agreed, None, &Arc::new(OpProgress::default()))
+        .0;
+    assert!(
+        matches!(result, Err(ShellError::Remote(RemoteError::ReadOnly))),
+        "{result:?}"
+    );
+    let photo = devices.node(PHONE, "/Internal/DCIM/a.jpg").unwrap();
+    assert_eq!(photo.bytes(), Some(&b"jpeg bytes"[..]));
+    assert_eq!(
+        devices.node(PHONE, "/Internal/DCIM").unwrap().names(),
+        ["a.jpg"]
+    );
+    assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+}
+
+/// Moving over a file on a device that cannot rename deletes the old file first and moves the
+/// original into its place; one that cannot delete refuses before anything moves.
+#[test]
+fn replacing_by_a_move_on_a_device_without_rename_or_delete() {
+    use crate::shell::{Landing, Placed, Seen, SettledOp};
+    for delete in [true, false] {
+        let devices = plugged();
+        devices.set_access(
+            PHONE,
+            Access {
+                rename: false,
+                delete,
+                ..Access::ALL
+            },
+        );
+        let mut reader = &b"old photo"[..];
+        devices
+            .write(
+                PHONE,
+                "/Internal/Download/a.jpg",
+                &mut reader,
+                NewFile {
+                    len: 9,
+                    modified: None,
+                },
+                &arke_remote::NoProgress,
+            )
+            .unwrap();
+        let before = devices.journal().len();
+        let dir = tempfile::Builder::new()
+            .prefix("arke-app-phone-")
+            .tempdir()
+            .unwrap();
+        let remotes = crate::remote_shell::test_remotes_with(
+            Arc::clone(&devices) as Arc<dyn Portable>,
+            dir.path().join("cache"),
+        );
+        let shell = RemoteShell::new(
+            Arc::new(FakeShell::default()) as Arc<dyn Shell>,
+            Arc::clone(&remotes),
+        );
+        let source = PathBuf::from(DCIM).join("a.jpg");
+        let target = PathBuf::from(DOWNLOAD).join("a.jpg");
+        let found = remotes
+            .stat(&arke_core::remote::RemoteUrl::from_path(&target).unwrap())
+            .unwrap();
+        let seen = Seen {
+            path: target,
+            size: found.size,
+            modified: found.modified,
+        };
+        let op = FileOp::Move {
+            sources: vec![source.clone()],
+            dest: PathBuf::from(DOWNLOAD),
+        };
+        let agreed = SettledOp {
+            items: vec![Placed {
+                source,
+                folder: PathBuf::from(DOWNLOAD),
+                landing: Landing::Replaces,
+            }],
+            replaced: vec![seen],
+            ..SettledOp::plain(op)
+        };
+        let result = shell
+            .file_op_settled(&agreed, None, &Arc::new(OpProgress::default()))
+            .0;
+        if delete {
+            assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
+            let moved = devices.node(PHONE, "/Internal/Download/a.jpg").unwrap();
+            assert_eq!(moved.bytes(), Some(&b"jpeg bytes"[..]));
+            assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_none());
+            assert!(
+                devices
+                    .journal()
+                    .iter()
+                    .any(|line| line == "delete /Internal/Download/a.jpg"),
+                "{:?}",
+                devices.journal()
+            );
+        } else {
+            assert!(
+                matches!(result, Err(ShellError::Remote(RemoteError::ReadOnly))),
+                "{result:?}"
+            );
+            let old = devices.node(PHONE, "/Internal/Download/a.jpg").unwrap();
+            assert_eq!(old.bytes(), Some(&b"old photo"[..]));
+            assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_some());
+            assert_eq!(devices.journal().len(), before, "{:?}", devices.journal());
+        }
+    }
+}
+
+/// A folder copied from another device counts every file in it against the destination's free
+/// space before anything is staged or written.
+#[test]
+fn a_folder_from_another_device_counts_against_free_space() {
+    let devices = Arc::new(FakeDevices::default());
+    devices.plug(
+        "source",
+        "Source",
+        Node::folder([(
+            "Internal",
+            Node::folder([("DCIM", Node::folder([("big.bin", Node::file(&[b'x'; 10]))]))]),
+        )]),
+    );
+    devices.plug(
+        "dest",
+        "Dest",
+        Node::folder([("Internal", Node::folder([("Download", Node::folder([]))]))]),
+    );
+    devices.set_access(
+        "dest",
+        Access {
+            free: Some(5),
+            ..Access::ALL
+        },
+    );
+    let dir = tempfile::Builder::new()
+        .prefix("arke-app-phone-")
+        .tempdir()
+        .unwrap();
+    let remotes = crate::remote_shell::test_remotes_with(
+        Arc::clone(&devices) as Arc<dyn Portable>,
+        dir.path().join("cache"),
+    );
+    let shell = RemoteShell::new(Arc::new(FakeShell::default()) as Arc<dyn Shell>, remotes);
+    let op = FileOp::Copy {
+        sources: vec![PathBuf::from("mtp://source/Internal/DCIM")],
+        dest: PathBuf::from("mtp://dest/Internal/Download"),
+    };
+    let result = run(&shell, &op);
+    assert!(
+        matches!(result, Err(ShellError::Remote(RemoteError::NoSpace))),
+        "{result:?}"
+    );
+    assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+}
+
+/// A folder in an archive counts every file in it against the destination phone's free space
+/// before anything is staged or written.
+#[test]
+fn a_folder_from_an_archive_counts_against_free_space() {
+    use arke_core::archive_service::{ArchiveConfig, Archives};
+    use std::io::Write as _;
+    let devices = plugged();
+    devices.set_access(
+        PHONE,
+        Access {
+            free: Some(5),
+            ..Access::ALL
+        },
+    );
+    let dir = tempfile::Builder::new()
+        .prefix("arke-app-phone-")
+        .tempdir()
+        .unwrap();
+    let remotes = crate::remote_shell::test_remotes_with(
+        Arc::clone(&devices) as Arc<dyn Portable>,
+        dir.path().join("cache"),
+    );
+    let zip_path = dir.path().join("pack.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+    zip.start_file("big.bin", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&[b'x'; 10]).unwrap();
+    zip.finish().unwrap();
+    let archives = Archives::new(ArchiveConfig {
+        cache_dir: dir.path().join("archive-cache"),
+        decode_legacy: Box::new(|bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned()),
+        local_time: Box::new(|_| None),
+        keep_for: Duration::from_secs(600),
+    });
+    let shell = RemoteShell::new(Arc::new(FakeShell::default()) as Arc<dyn Shell>, remotes)
+        .with_archives(archives);
+    let root = arke_core::archive_path::ArchivePath::new(&zip_path, "")
+        .unwrap()
+        .to_path();
+    let op = FileOp::Copy {
+        sources: vec![root],
+        dest: PathBuf::from(DOWNLOAD),
+    };
+    let result = run(&shell, &op);
+    assert!(
+        matches!(result, Err(ShellError::Remote(RemoteError::NoSpace))),
+        "{result:?}"
+    );
+    assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+}
+
+/// Moving a phone file into a zip checks the copy out of the phone first: one that comes out
+/// short leaves the phone's file and the zip as they were.
+#[test]
+fn a_short_move_into_a_zip_keeps_the_phone_file_and_leaves_the_zip_unchanged() {
+    use arke_core::archive_service::{ArchiveConfig, Archives};
+    let devices = plugged();
+    let dir = tempfile::Builder::new()
+        .prefix("arke-app-phone-")
+        .tempdir()
+        .unwrap();
+    let remotes = crate::remote_shell::test_remotes_with(
+        Arc::new(ShortReads(Arc::clone(&devices))),
+        dir.path().join("cache"),
+    );
+    let zip_path = dir.path().join("pack.zip");
+    let zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+    zip.finish().unwrap();
+    let archives = Archives::new(ArchiveConfig {
+        cache_dir: dir.path().join("archive-cache"),
+        decode_legacy: Box::new(|bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned()),
+        local_time: Box::new(|_| None),
+        keep_for: Duration::from_secs(600),
+    });
+    let shell = RemoteShell::new(Arc::new(FakeShell::default()) as Arc<dyn Shell>, remotes)
+        .with_archives(archives);
+    let root = arke_core::archive_path::ArchivePath::new(&zip_path, "")
+        .unwrap()
+        .to_path();
+    let op = FileOp::Move {
+        sources: vec![PathBuf::from(DCIM).join("a.jpg")],
+        dest: root,
+    };
+    let result = run(&shell, &op);
+    assert!(
+        matches!(result, Err(ShellError::Remote(RemoteError::Incomplete))),
+        "{result:?}"
+    );
+    assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_some());
+}
+
+/// Moving a short read from a phone onto an existing local file removes the short copy and
+/// keeps the old file as it was.
+#[test]
+fn a_short_move_onto_an_existing_local_file_keeps_it() {
+    use crate::shell::{Landing, Placed, Seen, SettledOp};
+    let devices = plugged();
+    let dir = tempfile::Builder::new()
+        .prefix("arke-app-phone-")
+        .tempdir()
+        .unwrap();
+    let old = dir.path().join("a.jpg");
+    std::fs::write(&old, b"old photo").unwrap();
+    let seen = Seen {
+        path: old.clone(),
+        size: 9,
+        modified: std::fs::metadata(&old).unwrap().modified().ok(),
+    };
+    let remotes = crate::remote_shell::test_remotes_with(
+        Arc::new(ShortReads(Arc::clone(&devices))),
+        dir.path().join("cache"),
+    );
+    let shell = RemoteShell::new(Arc::new(FakeShell::default()) as Arc<dyn Shell>, remotes);
+    let source = PathBuf::from(DCIM).join("a.jpg");
+    let op = FileOp::Move {
+        sources: vec![source.clone()],
+        dest: dir.path().to_path_buf(),
+    };
+    let agreed = SettledOp {
+        items: vec![Placed {
+            source,
+            folder: dir.path().to_path_buf(),
+            landing: Landing::Replaces,
+        }],
+        replaced: vec![seen],
+        ..SettledOp::plain(op)
+    };
+    let result = shell
+        .file_op_settled(&agreed, None, &Arc::new(OpProgress::default()))
+        .0;
+    assert!(
+        matches!(result, Err(ShellError::Remote(RemoteError::Incomplete))),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read(&old).unwrap(), b"old photo");
+    assert!(devices.node(PHONE, "/Internal/DCIM/a.jpg").is_some());
+}
+
 /// A selection with one item on a storage that won't let it go is refused whole, before anything
 /// is asked or written.
 #[test]

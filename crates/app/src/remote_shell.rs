@@ -25,7 +25,7 @@ mod unpack;
 mod unpacking;
 
 pub(crate) use archive_ops::barred;
-pub(crate) use phone::{device_allows, phone_access};
+pub(crate) use phone::{device_allows, is_storage_root, item_allows, phone_access};
 pub(crate) use unpack::{Staged, start as start_archives};
 
 use std::collections::{HashMap, HashSet};
@@ -129,6 +129,27 @@ fn local_size(path: &Path) -> u64 {
     }
 }
 
+/// Bytes in a file or folder on a server or in an archive, all the way down; `None` when it
+/// can't be read.
+fn tree_size(sites: Sites<'_>, item: &Origin) -> Option<u64> {
+    let entry = sites.stat(item).ok()?;
+    tree_bytes(sites, item, &entry)
+}
+
+fn tree_bytes(sites: Sites<'_>, item: &Origin, entry: &Entry) -> Option<u64> {
+    match entry.kind {
+        EntryKind::Dir => {
+            let mut total = 0u64;
+            for child in sites.list(item).ok()? {
+                total = total.saturating_add(tree_bytes(sites, &item.join(&child.name), &child)?);
+            }
+            Some(total)
+        }
+        EntryKind::Link { is_dir: true } => Some(0),
+        EntryKind::File | EntryKind::Link { is_dir: false } => Some(entry.size),
+    }
+}
+
 /// Copies a local file or folder to `url` (which must not exist yet). Whether nothing was left
 /// out: folder links aren't followed, so what they are in must not be deleted after a move.
 fn upload_tree(
@@ -223,9 +244,10 @@ fn fetch_tree(
         // A folder link on the server is not followed (it may loop).
         EntryKind::Link { is_dir: true } => return Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
-            remotes.download_file(url, local, sink)?;
             if checked {
-                same_size(local, entry.size)?;
+                download_checked(remotes, url, entry.size, local, sink)?;
+            } else {
+                remotes.download_file(url, local, sink)?;
             }
         }
     }
@@ -233,13 +255,39 @@ fn fetch_tree(
     Ok(whole)
 }
 
-/// Removes the copy `local` that didn't come out of `size` bytes, and says so.
-fn same_size(local: &Path, size: u64) -> Result<(), RemoteError> {
-    if std::fs::metadata(local).is_ok_and(|meta| meta.len() == size) {
-        return Ok(());
+/// Downloads a file that must come out of `size` bytes into a place of its own first, and only
+/// then puts it at `local`: a short copy is removed, leaving what was at `local` as it was.
+fn download_checked(
+    remotes: &Remotes,
+    url: &RemoteUrl,
+    size: u64,
+    local: &Path,
+    sink: &Sink<'_>,
+) -> Result<(), RemoteError> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let part = loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let part = local.with_file_name(format!(".arke-check-{}-{n}.tmp", std::process::id()));
+        if std::fs::symlink_metadata(&part).is_err() {
+            break part;
+        }
+    };
+    let result = remotes.download_file(url, &part, sink).and_then(|()| {
+        if std::fs::metadata(&part).is_ok_and(|meta| meta.len() == size) {
+            Ok(())
+        } else {
+            Err(RemoteError::Incomplete)
+        }
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+        return result;
     }
-    let _ = std::fs::remove_file(local);
-    Err(RemoteError::Incomplete)
+    if let Err(err) = std::fs::rename(&part, local) {
+        let _ = std::fs::remove_file(&part);
+        return Err(err.into());
+    }
+    Ok(())
 }
 
 /// Where the server's `entry` goes in the local folder `dir`: under a Windows name that isn't in
@@ -297,9 +345,10 @@ fn copy_between(
         EntryKind::Link { is_dir: true } => Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
             let local = stage.join("file");
-            remotes.download_file(from, &local, sink)?;
             if checked {
-                same_size(&local, entry.size)?;
+                download_checked(remotes, from, entry.size, &local, sink)?;
+            } else {
+                remotes.download_file(from, &local, sink)?;
             }
             let whole = upload_tree(remotes, &local, to, sink)?;
             std::fs::remove_file(&local)?;
@@ -331,7 +380,17 @@ fn swap_in(remotes: &Remotes, new: &RemoteUrl, url: &RemoteUrl) -> Result<(), Re
         return Err(e);
     }
     // Not stopped by a cancel: half of the old folder would stay under its odd name.
-    remotes.delete(&old, &arke_remote::hub::NoProgress)
+    if let Err(e) = remotes.delete(&old, &arke_remote::hub::NoProgress) {
+        // Put the old one back where it was, and the new one aside, if the device lets us.
+        if let Err(back) = remotes
+            .rename(url, new)
+            .and_then(|()| remotes.rename(&old, url))
+        {
+            log::error!("{url} could not be put back, it is now {old}: {back}");
+        }
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Writes to `url` with `put`; with something there to replace (`replace`), to a name beside it
@@ -345,15 +404,18 @@ fn put_remote(
     if !replace {
         return put(url);
     }
-    // A device that can't rename has no way to put a file beside the old one and swap them: the
-    // old one is deleted, then the new one written (#2281).
-    if url.scheme.is_mtp()
-        && remotes
-            .phone_access(url)
-            .is_some_and(|access| !access.rename)
-    {
-        remotes.delete(url, &arke_remote::hub::NoProgress)?;
-        return put(url);
+    if url.scheme.is_mtp() {
+        let access = phone::access_now(remotes, url)?;
+        // Replacing needs room for the new file and the old one gone.
+        if !access.create || !access.delete {
+            return Err(RemoteError::ReadOnly);
+        }
+        // A device that can't rename has no way to put a file beside the old one and swap them:
+        // the old one is deleted, then the new one written (#2281).
+        if !access.rename {
+            remotes.delete(url, &arke_remote::hub::NoProgress)?;
+            return put(url);
+        }
     }
     let part = beside(url, "new")?;
     let result = put(&part).and_then(|whole| swap_in(remotes, &part, url).map(|()| whole));
@@ -1353,21 +1415,43 @@ impl RemoteShell {
             .iter()
             .cloned()
             .partition(|item| remote(&item.source).is_none() && remote(&item.folder).is_none());
+        if is_move
+            && items
+                .iter()
+                .any(|item| phone::is_storage_root(&item.source))
+        {
+            // A storage, or the device itself, never leaves.
+            return Err(RemoteError::ReadOnly.into());
+        }
         // Totals first, so the progress bar is right from the start, and what goes onto a device
         // is known to fit before anything is written.
         let mut going = Vec::new();
+        let sites = Sites {
+            remotes,
+            archives: self.archives.as_deref(),
+        };
         for item in &items {
-            let size = match remote(&item.source) {
-                None => Some(local_size(&item.source)),
-                Some(url) => remotes
-                    .stat(&url)
-                    .ok()
-                    .filter(|e| e.kind == EntryKind::File)
-                    .map(|e| e.size),
+            let to_phone = remote(&item.folder).is_some_and(|url| url.scheme.is_mtp());
+            let native_move = is_move && phone::moves_within(remotes, &item.source, &item.folder);
+            let weigh_tree = to_phone && !native_move && phone::reports_free(remotes, &item.folder);
+            let size = if weigh_tree {
+                match Origin::of(&item.source) {
+                    Some(origin) => tree_size(sites, &origin),
+                    None => Some(local_size(&item.source)),
+                }
+            } else {
+                match remote(&item.source) {
+                    None => Some(local_size(&item.source)),
+                    Some(url) => remotes
+                        .stat(&url)
+                        .ok()
+                        .filter(|e| e.kind == EntryKind::File)
+                        .map(|e| e.size),
+                }
             };
             if let Some(size) = size {
                 sink.add_total(size);
-                if !(is_move && phone::moves_within(remotes, &item.source, &item.folder)) {
+                if !native_move {
                     going.push((item.folder.clone(), size));
                 }
             }
@@ -1447,7 +1531,21 @@ impl RemoteShell {
                     // On one server, or on a device that moves between its folders itself.
                     if is_move && from.same_origin(&folder) && remotes.moves_on_device(&from)? {
                         if replace {
-                            swap_in(remotes, &from, &url)?;
+                            if from.scheme.is_mtp() {
+                                let access = phone::access_now(remotes, &url)?;
+                                if !access.delete {
+                                    return Err(RemoteError::ReadOnly.into());
+                                }
+                                if access.rename {
+                                    swap_in(remotes, &from, &url)?;
+                                } else {
+                                    // No rename: the old one goes, then the move.
+                                    remotes.delete(&url, &arke_remote::hub::NoProgress)?;
+                                    remotes.rename(&from, &url)?;
+                                }
+                            } else {
+                                swap_in(remotes, &from, &url)?;
+                            }
                         } else {
                             remotes.rename(&from, &url)?;
                         }

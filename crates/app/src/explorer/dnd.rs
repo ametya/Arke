@@ -1180,10 +1180,11 @@ impl FileDrag {
         // the move then says.)
         let fixed = |path: &PathBuf| {
             super::facts::fixed_by_path(path).is_some()
+                || crate::remote_shell::is_storage_root(path)
                 || crate::remote_shell::phone_access(path).is_some_and(|access| !access.delete)
         };
         let allowed = Allowed {
-            moves: !paths.first().is_some_and(fixed),
+            moves: !paths.iter().any(fixed),
             ..Allowed::ALL
         };
         Some(Self {
