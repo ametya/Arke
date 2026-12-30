@@ -43,6 +43,8 @@ Los archivos comprimidos también se pueden abrir como carpetas, editar como car
 
 Los teléfonos y otros dispositivos USB se pueden modificar hasta donde lo permitan cada dispositivo y almacenamiento: copiar, mover, renombrar, eliminar y crear carpetas y archivos. Los almacenamientos de solo lectura rechazan los cambios de antemano, eliminar es permanente y pregunta antes, se comprueba el espacio libre cuando el dispositivo lo indica, las escrituras incompletas se limpian y un original movido solo se elimina cuando su copia está completa.
 
+Configuración › Menú contextual › Personalizar orden del menú es una página propia: cambia de tipo de menú, reordena filas arrastrando o con el teclado, oculta elementos en una bandeja, deshaz o restablece y gestiona los comandos de Windows anclados y los programas «Abrir con». Las carpetas de la barra lateral siguen el mismo orden y los mismos elementos ocultos.
+
 - **Búsqueda y organización:** búsqueda de duplicados en tres fases (tamaño → primeros 64 KiB → SHA-256), etiquetas de siete colores con carpetas inteligentes y búsquedas guardadas para «Este equipo» o una carpeta y sus subcarpetas, con nombre propio.
 - **Visualización del disco:** barras de tamaño en Detalles y un Treemap con exploración desde el menú contextual que muestra todo el árbol de carpetas como mosaicos proporcionales anidados.
 - **Extensiones y nube:** plugins Lua 5.4 y `.wasm` (con `wasmi` integrado, sin runtime externo) y paneles de solo lectura; detección de Google Drive montado (`My Drive` / `Shared drives`) y Dropbox (`info.json`).

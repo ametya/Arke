@@ -632,6 +632,12 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     assert!(request.patterns.contains("*.png"), "{request:?}");
 
     settings_category(cx, &t!("settings.context_menu"));
+    cx.run_until_parked();
+    let edit = cx
+        .debug_bounds("menu-order-edit")
+        .expect("the menu order card is drawn");
+    cx.simulate_click(edit.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
     browse(cx, Some(r"C:\tools\editor.exe"));
     assert_eq!(
         settings(cx).open_with_extra,

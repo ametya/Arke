@@ -1205,6 +1205,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.context_menu",
         context_menu::draw,
     )
+    .words(&["menu order", "pinned", "open with", "hide", "reorder"])
     .holds(Holds::UserData),
     Row::new(
         (P::Plugins, G::Plugins, 10),

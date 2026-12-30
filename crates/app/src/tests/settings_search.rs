@@ -295,7 +295,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.search_history",
             ],
         ),
-        (7, &["openwith.title"]),
+        (7, &["menuorder.title"]),
         (8, &["settings.plugins"]),
         (9, &["settings.shortcuts"]),
         (

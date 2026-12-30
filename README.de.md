@@ -43,6 +43,8 @@ Archive lassen sich auch als Ordner öffnen, Zips wie Ordner bearbeiten und übe
 
 Telefone und andere USB-Geräte lassen sich so weit beschreiben, wie es Gerät und Speicher erlauben: kopieren, verschieben, umbenennen, löschen sowie Ordner und Dateien anlegen. Schreibgeschützte Speicher lehnen Änderungen vorab ab, Löschen ist endgültig und fragt vorher, freier Speicher wird geprüft, wenn das Gerät ihn meldet, unvollständige Schreibvorgänge werden bereinigt, und ein verschobenes Original geht erst weg, wenn seine Kopie vollständig ist.
 
+Einstellungen › Kontextmenü › „Menüreihenfolge anpassen“ ist eine eigene Seite: Menüarten wechseln, Zeilen per Ziehen oder Tastatur umordnen, Einträge in einen Ablagebereich ausblenden, rückgängig machen oder zurücksetzen sowie angeheftete Windows-Befehle und „Öffnen mit“-Programme verwalten. Ordner in der Seitenleiste folgen derselben Reihenfolge und denselben ausgeblendeten Einträgen.
+
 - **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
 - **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
 - **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit schreibgeschützten Panels; Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).

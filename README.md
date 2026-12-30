@@ -59,6 +59,8 @@ Archives can also be opened as folders, edited like folders when they are zip fi
 
 Phones and other USB devices can be written to as far as each device and storage allows: copy, move, rename, delete, and make folders and files. Read-only storages refuse changes up front, deleting is permanent and asks first, free space is checked when the device reports it, partial writes are cleaned up, and a moved original leaves only once its copy is complete.
 
+Settings › Context menu › Customize menu order is a page of its own: switch menu kinds, drag or keyboard-reorder rows, hide entries into a tray, undo or reset, and manage pinned Windows commands and Open with programs. Sidebar folders follow the same order and hidden entries.
+
 ## Key features added in Arke+
 
 ### Search and organization

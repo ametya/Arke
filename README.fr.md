@@ -43,6 +43,8 @@ Les archives peuvent aussi être ouvertes comme des dossiers, modifiées comme d
 
 Les téléphones et autres appareils USB peuvent être modifiés dans la limite de ce que permettent chaque appareil et stockage : copier, déplacer, renommer, supprimer et créer dossiers et fichiers. Les stockages en lecture seule refusent les modifications d’avance, la suppression est définitive et demande confirmation, l’espace libre est vérifié quand l’appareil l’indique, les écritures incomplètes sont nettoyées et un original déplacé ne part qu’une fois sa copie complète.
 
+Paramètres › Menu contextuel › Personnaliser l’ordre du menu est une page à part : changez de type de menu, réorganisez les lignes par glisser-déposer ou au clavier, masquez des éléments dans un bac, annulez ou réinitialisez, et gérez les commandes Windows épinglées et les programmes « Ouvrir avec ». Les dossiers de la barre latérale suivent le même ordre et les mêmes éléments masqués.
+
 - **Recherche et organisation :** recherche de doublons en trois étapes (taille → 64 premiers Kio → SHA-256), étiquettes de sept couleurs avec dossiers intelligents et recherches enregistrées pour « Ce PC » ou un dossier et ses sous-dossiers, avec un nom personnalisé.
 - **Visualisation du disque :** barres de taille dans Détails et un Treemap avec exploration depuis le menu contextuel qui affiche toute l’arborescence en tuiles proportionnelles imbriquées.
 - **Extensions et cloud :** plugins Lua 5.4 et `.wasm` (avec `wasmi` intégré, aucun runtime externe) et panneaux en lecture seule ; détection de Google Drive monté (`My Drive` / `Shared drives`) et Dropbox (`info.json`).
