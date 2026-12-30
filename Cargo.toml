@@ -111,6 +111,8 @@ log = "0.4"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Percent-encoding of URLs and WebDAV paths; already in the build through url
 percent-encoding = "2"
+# Random bytes for OAuth PKCE verifiers and state
+getrandom = "0.4"
 env_logger = "0.11"
 unicode-segmentation = "1"
 # Locks without poisoning (no std::sync::Mutex/RwLock/Condvar: `disallowed-types` in clippy.toml)
