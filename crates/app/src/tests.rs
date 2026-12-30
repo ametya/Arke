@@ -29,6 +29,7 @@ use crate::shell::{
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
 mod a11y_tree;
+mod archive_admin;
 mod archive_in;
 mod archive_out;
 mod archive_password;
@@ -158,6 +159,23 @@ mod tabs_and_panes;
 mod thumbnails;
 
 type OpHook = Box<dyn Fn(&FileOp) + Send + Sync>;
+
+/// Where a test puts its hook for what an elevated operation does.
+#[derive(Default)]
+struct HookSlot(Mutex<Option<OpHook>>);
+
+impl HookSlot {
+    fn lock(&self) -> parking_lot::MutexGuard<'_, Option<OpHook>> {
+        self.0.lock()
+    }
+
+    fn call(&self, op: &FileOp) {
+        if let Some(hook) = self.0.lock().as_ref() {
+            hook(op);
+        }
+    }
+}
+
 /// A PDF page render request: path, page, box.
 type PdfRenderCall = (PathBuf, u32, (u32, u32));
 
@@ -300,6 +318,9 @@ impl FakeVideoHost {
         self.commands.lock().clone()
     }
 }
+
+/// A folder followed for what programs tell the shell of its items, and what hears them.
+type MarkNotices = (PathBuf, Box<dyn Fn() + Send>);
 
 #[derive(Default)]
 struct FakeShell {
@@ -470,6 +491,16 @@ struct FakeShell {
     /// What `cloud_scan` reports, and the folders and items it was asked about.
     cloud: Mutex<crate::shell::CloudScan>,
     cloud_scans: Mutex<Vec<(PathBuf, Vec<Arc<str>>)>>,
+    /// The programs that mark files, each with what the names of the files it marks start with;
+    /// `None`: it hangs.
+    #[allow(dead_code)]
+    mark_programs: Mutex<Vec<(crate::shell::MarkSource, Option<&'static str>)>>,
+    /// What each program was asked about.
+    #[allow(dead_code)]
+    mark_questions: Mutex<Vec<(usize, Vec<Arc<str>>)>>,
+    /// The folder followed for the programs' notices, and what hears them.
+    #[allow(dead_code)]
+    mark_notices: Mutex<Option<MarkNotices>>,
     /// Items `cloud_verify` finds to be placeholders although they listed as plain ones.
     cloud_placeholders: Mutex<Vec<Arc<str>>>,
     /// What panes told the shell they show (`None`: left), and the last visit's callbacks.
@@ -556,6 +587,10 @@ struct FakeShell {
     unsettled: Mutex<Vec<FileOp>>,
     /// Asking for administrator permission can help (`Shell::can_elevate`).
     elevation: std::sync::atomic::AtomicBool,
+    /// Folders the user may make no files in, and whether folders either (`Shell::refuses_new`).
+    locked_folders: Mutex<Vec<(PathBuf, bool)>>,
+    /// Does what an operation run as administrator does, where a test needs it.
+    on_elevated: HookSlot,
     /// While set, a file operation waits for a message on it before it does anything.
     op_gate: Mutex<Option<flume::Receiver<()>>>,
     /// While set, an operation run as administrator reports its first item done and waits for a
@@ -797,6 +832,18 @@ impl Shell for FakeShell {
         self.elevation.load(Ordering::Relaxed)
     }
 
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "refuses_new called on the UI thread"
+        );
+        self.locked_folders
+            .lock()
+            .iter()
+            .any(|(locked, folders_too)| locked == folder && (files || (folders && *folders_too)))
+            .then(|| std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+
     fn file_op_elevated(
         &self,
         op: &crate::shell::SettledOp,
@@ -826,6 +873,7 @@ impl Shell for FakeShell {
             progress.done.store(1, Ordering::Relaxed);
         }
         self.elevated.lock().push(op.clone());
+        self.on_elevated.call(&op.op);
         if let Some(gate) = gate {
             // The next item waits on the cancel, as the sink's does.
             loop {

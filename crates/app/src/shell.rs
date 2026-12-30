@@ -680,7 +680,7 @@ pub(crate) enum CloudPin {
 }
 
 /// Known folder kind; picks the sidebar icon.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum KnownFolder {
     Profile,
     Desktop,
@@ -689,6 +689,19 @@ pub(crate) enum KnownFolder {
     Pictures,
     Music,
     Videos,
+}
+
+/// What an icon of the system's own is of ([`Shell::system_icon`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[allow(dead_code)]
+pub(crate) enum SystemIcon {
+    /// An ordinary folder.
+    Folder,
+    Known(KnownFolder),
+    /// Files with this extension (lowercase, no dot; empty for none).
+    Type(String),
+    /// The drive with this root.
+    Drive(PathBuf),
 }
 
 /// The operation that redoes `op` once its undo `undo` has run: it replays what actually completed
@@ -906,6 +919,16 @@ fn cloud_link_item(entries: &[ShellMenuEntry]) -> Option<u32> {
     })
 }
 
+/// A program that marks files with something of its own ([`Shell::mark_sources`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) struct MarkSource {
+    /// What the program is called, "Google Drive".
+    pub(crate) name: gpui::SharedString,
+    /// Its marks are Git's or Subversion's, which Arke reads itself in a working copy.
+    pub(crate) versions: bool,
+}
+
 pub(crate) trait Shell: Send + Sync + 'static {
     /// Last access time and space on disk of an item. Reads attributes only: a cloud file that is
     /// not on this device is never downloaded. Background thread.
@@ -1047,6 +1070,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn can_elevate(&self, paths: &[PathBuf]) -> bool {
         let _ = paths;
         false
+    }
+    /// Why the user may not make a new file (`files`) or a new folder (`folders`) in `folder`, when
+    /// its permissions say so; `None` when they may, or when it can't be told. Writes nothing.
+    /// Background thread.
+    fn refuses_new(&self, folder: &Path, files: bool, folders: bool) -> Option<std::io::Error> {
+        let _ = (folder, files, folders);
+        None
     }
     /// Runs `op` as administrator: the system asks for permission (UAC), and that is the only
     /// window. Progress goes to `progress`, and setting `progress.cancel` stops it before the next

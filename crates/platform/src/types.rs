@@ -773,6 +773,14 @@ pub struct OpProgress {
 }
 
 impl OpProgress {
+    /// Clears the work counters, for a job that starts over on another thread.
+    pub fn reset_work(&self) {
+        use std::sync::atomic::Ordering;
+        self.work_done.store(0, Ordering::Relaxed);
+        self.work_total.store(0, Ordering::Relaxed);
+        self.work_in_bytes.store(false, Ordering::Relaxed);
+    }
+
     /// Waits here while the operation is paused, until it is resumed or cancelled. Called where
     /// the operation already looks at `cancel` (before each item, between the chunks of a big
     /// file), and costs one atomic load when it isn't paused. Background thread.

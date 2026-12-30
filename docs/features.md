@@ -226,8 +226,15 @@ done.
   again. What goes into a zip with a password gets the same password. Other formats, split or
   signed zips and archives in archives say why they can't be changed, and don't offer it.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
-  and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
-  libarchive built into it; 23H2 and later reads them all).
+  and RAR, compress to zip. Files out of a downloaded archive keep its mark of the web, as in
+  File Explorer, whichever way they come out. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
+  libarchive built into it; 23H2 and later reads them all). The format is told by the file's first
+  bytes, the extension only when they say nothing, so a compressed tar called `.tar` opens too.
+  Where only administrators may write, compressing, extracting and copying or moving out of an archive
+  ask for permission before they start; the archive itself is read and written without it, and only
+  the result is put in place with it. A move takes out of the archive only what got there.
+  Extracting into the folder itself asks about files whose names are taken there (Keep both,
+  Replace, Skip), as a copy does; the rest comes out without asking.
 
 ## Windows
 

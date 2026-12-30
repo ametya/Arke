@@ -864,6 +864,11 @@ impl JobEnv {
         Ok(settled)
     }
 
+    /// Tells the pane it runs for. Background thread.
+    pub(super) fn tell(&self, event: AppEvent) {
+        let _ = self.asks.send(event);
+    }
+
     fn run_job(&self, op: &FileOp, progress: &Arc<OpProgress>) -> JobOutcome {
         if changes_share_list(op) {
             let refused = std::io::Error::other(t!("error.share_list").into_owned());
@@ -1032,7 +1037,7 @@ impl JobEnv {
     /// a copy or move settles its name conflicts with the user first, without asking again about
     /// those the user answered when it ran without permission (`earlier`). Also returns, for a
     /// copy or move, the names its items landed under. Background thread.
-    fn run_elevated(
+    pub(super) fn run_elevated(
         &self,
         op: &FileOp,
         progress: &Arc<OpProgress>,
@@ -1507,6 +1512,22 @@ fn op_paths(op: &FileOp) -> Vec<PathBuf> {
     }
 }
 
+/// Paths `op` would need permission for as administrator: a copy or move out of an archive only
+/// needs it for where it goes, since the items are taken out, and leave the archive, as the user.
+/// Not a move with other items in it too.
+fn admin_paths(op: &FileOp) -> Vec<PathBuf> {
+    let mut paths = op_paths(op);
+    let dest = match op {
+        FileOp::Copy { dest, .. } => Some(dest),
+        FileOp::Move { sources, dest } if sources.iter().all(|p| in_archive(p)) => Some(dest),
+        _ => None,
+    };
+    if let Some(dest) = dest {
+        paths.retain(|path| path == dest || !in_archive(path));
+    }
+    paths
+}
+
 /// Which copy belongs to which source. The copy engine reports the top-level copies in the order
 /// it was given the sources, so when the counts match they pair up in order (this also covers
 /// "x - Copy" renames); otherwise by name. `None`: no copy found.
@@ -1609,7 +1630,7 @@ fn external_copy(line: &str) -> Option<crate::external::Command> {
 impl Explorer {
     /// Settings for a job thread. `transfer`: a copy or move the user started, which may go to
     /// the external copy program (undo and redo never do).
-    fn job_env(&self, transfer: bool, cx: &mut App) -> JobEnv {
+    pub(super) fn job_env(&self, transfer: bool, cx: &mut App) -> JobEnv {
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
         JobEnv {
             shell: Arc::clone(&self.services.shell),
@@ -3336,7 +3357,7 @@ impl Explorer {
         }
         let elevate = op
             .and_then(|op| super::elevate::elevation_of(op, error))
-            .filter(|op| self.services.shell.can_elevate(&op_paths(op)));
+            .filter(|op| self.services.shell.can_elevate(&admin_paths(op)));
         let rest;
         let (error, list) = match elevate {
             Some(elevate) => {
@@ -3345,7 +3366,7 @@ impl Explorer {
                     (Some(job), Some(op)) => {
                         let done = crate::op_center::item_count(op)
                             .saturating_sub(super::elevate::failed_items(op, error));
-                        crate::op_center::OpCenter::ask_admin(cx, job, elevate, done, pane);
+                        crate::op_center::OpCenter::ask_admin(cx, job, elevate, None, done, pane);
                     }
                     _ => self.admin_ask = Some(elevate),
                 }

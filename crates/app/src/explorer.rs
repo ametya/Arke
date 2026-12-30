@@ -41,6 +41,7 @@ pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 pub(crate) mod enter;
 mod events;
+mod extract_undo;
 mod facts;
 mod filters;
 mod fold;
@@ -98,7 +99,7 @@ pub(crate) use dnd::{
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use icons::IconSize;
 pub(crate) use layout::{SharedPreview, shared_preview};
-pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
+pub(crate) use menu::{Pack, app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
 pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
@@ -459,12 +460,18 @@ pub(crate) enum AppEvent {
         result: Result<arke_core::archive::CompressSummary, arke_core::archive::ArchiveError>,
         name: String,
         dest: PathBuf,
+        placed: menu::Placed,
     },
     ExtractDone {
         job: u64,
         result: Result<arke_core::archive::ExtractSummary, arke_core::archive::ArchiveError>,
         folder: Option<String>,
+        placed: menu::Placed,
+        undo: extract_undo::ExtractUndo,
     },
+    /// The extraction or compression with this id made all of it, and asks the system for the
+    /// permission to move it to its folder.
+    ArchiveJobPlacing(u64),
     /// The queued extraction or compression with this id was cancelled before it started.
     ArchiveJobDropped(u64),
     /// The password of an archive that is open as a folder was given where one was missing.
@@ -1212,6 +1219,23 @@ impl DisplayPrefs {
             bar: crate::layout::Bar::of(settings),
         }
     }
+
+    /// Takes over what `settings` say of what only has to be drawn again. Changes that need more
+    /// than that are made where they are found (`on_settings_changed`).
+    #[allow(dead_code)]
+    fn follow(&mut self, settings: &crate::settings::Settings) {
+        self.density = settings.density;
+        self.preview_pane = settings.preview_pane;
+        self.search_in_path = top_bar::tabs_in_title_bar_of(settings);
+        self.show_extensions = settings.show_extensions;
+        self.show_checkboxes = settings.show_checkboxes;
+        self.status_chip = settings.status_chip;
+        self.show_thumbnails = settings.show_thumbnails;
+        self.network_thumbnails = settings.network_thumbnails;
+        if self.place_names != settings.place_names {
+            self.place_names = settings.place_names.clone();
+        }
+    }
 }
 
 /// What presses and clicks on items leave for the handlers that run after them, and for the
@@ -1320,7 +1344,8 @@ impl Explorer {
             // Quick Look is a transient overlay: switching to another window closes it, so it's
             // never found still open (and taking over clicks) on return.
             cx.observe_window_activation(window, |this, window, cx| {
-                if !window.is_window_active() {
+                if window.is_window_active() {
+                } else {
                     this.close_quick_look(cx);
                 }
             }),
@@ -1556,7 +1581,6 @@ impl Explorer {
                         .set_key_file(&url, place.key_file.clone());
                 }
             }
-            self.display.density = settings.density;
             if settings.preview_pane && !self.display.preview_pane {
                 self.preview_cue.fire();
             }
