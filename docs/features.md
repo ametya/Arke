@@ -7,9 +7,10 @@ What Arke does, in more detail than the [README](../README.md). What changed whe
 used. Feedback in [issues](https://github.com/ametya/Arke/issues) is welcome.
 
 This fork adds color tags and tag smart folders, duplicate search, Size-column bars and a treemap
-window, saved searches with a folder scope and custom names, Lua/Wasm plugins with read-only panels,
-Dropbox/Google Drive detection, and writing to phones and other USB devices as far as each allows;
-[fork status](fork-status.md) says exactly what is and isn't done.
+window, saved searches across this PC, one folder or several chosen folders with custom names,
+Lua/Wasm plugins with read-only panels, Dropbox/Google Drive detection, and writing to phones and
+other USB devices as far as each allows; [fork status](fork-status.md) says exactly what is and
+isn't done.
 
 ## Browse
 
@@ -36,9 +37,9 @@ Dropbox/Google Drive detection, and writing to phones and other USB devices as f
 - Color tags: mark files and folders from the context menu with one of seven colors. The dot
   follows the item across folders, and every color in use gets a smart folder in the sidebar with
   everything tagged with it, wherever it is.
-- Save a search from the search options panel, in this PC or a folder scope. It appears under
-  Saved searches in Favorites, reopens in that scope, and can be renamed from its row (F2 or
-  Rename).
+- Save a search from the search options panel, in this PC, one folder's subfolders, or several
+  chosen folders. It appears under Saved searches in Favorites, reopens in that scope with its
+  chosen folders, and can be renamed from its row (F2 or Rename).
 - Each folder remembers its view and sort.
 - The columns view has a column for every level of the path, from the drives down, with the folder
   you went into marked in each, then the current folder and the preview. The levels above stay in
@@ -108,8 +109,10 @@ Dropbox/Google Drive detection, and writing to phones and other USB devices as f
 
 ## Search
 
-- As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
-  for type, size and date ([search syntax](search.md)).
+- As you type, in this folder, its subfolders, several chosen folders or the whole computer, with
+  fuzzy matching and filters for type, size and date ([search syntax](search.md)).
+- Chosen folders are added from the search options panel (Alt+↓) and searched together with their
+  subfolders; results show their full paths, and a saved search keeps the folder list.
 - Whole-computer results keep up by themselves: a file made, deleted, renamed or moved anywhere it
   covers comes or goes within a moment, and the list, the selection and the cursor stay where they
   are.

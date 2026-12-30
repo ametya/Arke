@@ -63,6 +63,8 @@ Settings › Context menu › Customize menu order is a page of its own: switch 
 
 Settings › Cloud accounts connects Dropbox or Google Drive with OAuth 2.0 PKCE using your own app credentials, so Copy cloud link creates share links through their official APIs for paths under the selected local folders. Disconnected accounts, unselected roots and API errors fall back to the provider's Windows copy-link command; OneDrive stays on the shell. Secrets and tokens live in the system secret store, never in settings.json. Setup: [docs/cloud.md](docs/cloud.md).
 
+Saved searches can now span several chosen folders: pick Folders in the search options, add the folder shown or others, and search them together with their subfolders. The search saves with its folder list and reopens from Favorites with full paths.
+
 ## Key features added in Arke+
 
 ### Search and organization
@@ -71,8 +73,9 @@ Settings › Cloud accounts connects Dropbox or Google Drive with OAuth 2.0 PKCE
   SHA-256) with a safe, read-only results window.
 - **Color tags and smart folders:** mark files with seven colors and browse them across folders
   through tag-based smart folders.
-- **Saved searches with scope and names:** save a query for **This PC** or for a folder and its
-  subfolders. It reopens in that scope, and `F2` or Rename gives it a name of its own.
+- **Saved searches with scope and names:** save a query for **This PC**, a folder and its
+  subfolders, or several chosen folders. It reopens in that scope, and `F2` or Rename gives it a
+  name of its own.
 
 ### Visual disk analysis
 

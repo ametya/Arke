@@ -11,6 +11,7 @@ fn is_search_box_name(name: &str) -> bool {
     let plain = [
         t!("filter.placeholder"),
         t!("filter.search_placeholder"),
+        t!("filter.folders_placeholder"),
         t!("filter.computer_placeholder"),
     ];
     if plain.iter().any(|message| message == name) {
@@ -130,6 +131,8 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
         PanelItem::ClearFilters => t!("filter.clear_all").into_owned(),
         PanelItem::Contents => t!("filter.contents_tip").into_owned(),
         PanelItem::SaveSearch => t!("search.save_search").into_owned(),
+        PanelItem::AddFolder => t!("search.add_folder").into_owned(),
+        PanelItem::RemoveFolder(_) => t!("search.remove_folder", name = HOLE).into_owned(),
         PanelItem::IndexService | PanelItem::IndexRebuild => {
             panic!("the index buttons aren't named here")
         }
@@ -627,6 +630,178 @@ fn saved_folder_search_reopens_in_its_folder(cx: &mut TestAppContext) {
     );
 }
 
+/// Chosen folders: add the folder shown, add another, search both (full paths), save the search,
+/// and reopen it from its sidebar row after changing scope and folder. The panel's keyboard and
+/// screen reader reach the folder controls too.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one end-to-end flow: add folders, search, save, reopen and use the panel keys"
+)]
+fn cross_folder_saved_search_adds_folders_runs_and_reopens(cx: &mut TestAppContext) {
+    use crate::explorer::scope::{PanelItem, Scope};
+    use crate::settings::SettingsStore;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\one", vec![file("report-one.txt", 1)]);
+    fs.insert_dir(r"C:\two", vec![file("report-two.txt", 1)]);
+    fs.insert_dir(r"C:\other", vec![file("other.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\one");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load one", loaded(r"C:\one"));
+    // The chosen folders as the Folders panel lists them (their Remove rows).
+    let chosen = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                v.panel_rows(cx)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|item| match item {
+                        PanelItem::RemoveFolder(ix) => Some(ix),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+    };
+
+    // Into the panel and to the Folders scope; add the folder shown.
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-down right right");
+    cx.run_until_parked();
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Folders));
+    let add = cx
+        .debug_bounds("add-search-folder")
+        .expect("the Folders panel has Add this folder");
+    cx.simulate_click(add.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), [0]);
+
+    // Navigate to the second folder (leaving search mode keeps the chosen folders) and add it.
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\two"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load two", loaded(r"C:\two"));
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-down right right");
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), [0], "the first chosen folder stayed");
+    let add = cx
+        .debug_bounds("add-search-folder")
+        .expect("the Folders panel has Add this folder");
+    cx.simulate_click(add.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), [0, 1]);
+    // Adding the folder shown again doesn't add it twice.
+    cx.simulate_click(add.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), [0, 1]);
+
+    // Typing searches both folders; hits carry their full paths.
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| v.keep_filter_focus(window, cx));
+    });
+    cx.simulate_input("report");
+    wait_until(cx, &view, "both folders searched", |v| {
+        let mut hits = final_hits(v);
+        hits.sort();
+        hits == [r"C:\one\report-one.txt", r"C:\two\report-two.txt"]
+    });
+    view.update(cx, |v, _| {
+        assert_eq!(v.scope(), Scope::Folders);
+        let results = v.search.results.as_ref().unwrap();
+        assert_eq!(results.root, PathBuf::new());
+        assert_eq!(results.hits.len(), 2);
+    });
+
+    // Save it; the entry names both folders and its row key includes the folder set.
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let save = cx
+        .debug_bounds("save-search")
+        .expect("a folders search can be saved");
+    cx.simulate_click(save.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let saved = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.saved_searches());
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].scope, Scope::Folders);
+    assert_eq!(saved[0].query, "report");
+    assert_eq!(saved[0].folder, None);
+    assert_eq!(
+        saved[0].folders,
+        [PathBuf::from(r"C:\one"), PathBuf::from(r"C:\two")]
+    );
+    let key = saved[0].key();
+    assert!(key.starts_with("report|folders|"), "{key}");
+    assert!(key.contains(r"c:\one"), "{key}");
+    assert!(key.contains(r"c:\two"), "{key}");
+
+    // Leave search, change folder and scope, then reopen the saved search from its sidebar row.
+    cx.simulate_keystrokes("escape escape");
+    cx.run_until_parked();
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\other"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load other", loaded(r"C:\other"));
+    view.update(cx, |v, cx| v.set_scope(Scope::Computer, cx));
+    let row_id: &'static str = Box::leak(format!("saved-search:{key}").into_boxed_str());
+    let row = cx
+        .debug_bounds(row_id)
+        .expect("the saved folders search is in Favorites");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    wait_until(cx, &view, "reopened folders search", |v| {
+        let mut hits = final_hits(v);
+        hits.sort();
+        hits == [r"C:\one\report-one.txt", r"C:\two\report-two.txt"]
+    });
+    view.update(cx, |v, _| {
+        assert_eq!(v.query, "report");
+        assert_eq!(v.scope(), Scope::Folders);
+        assert_eq!(v.search.results.as_ref().unwrap().root, PathBuf::new());
+    });
+    assert_eq!(chosen(cx), [0, 1], "both saved folders reopened");
+
+    // The panel's keyboard and screen reader reach Add this folder and Remove.
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let on = |item| (true, Some(panel_name(item)), None);
+    assert_eq!(panel_read(cx), on(PanelItem::Scope(Scope::Folders)));
+    cx.simulate_keystrokes("down");
+    assert_eq!(panel_read(cx), on(PanelItem::AddFolder));
+    cx.simulate_keystrokes("down");
+    assert_eq!(
+        panel_read(cx),
+        (
+            true,
+            Some(t!("search.remove_folder", name = r"C:\one").into_owned()),
+            None
+        )
+    );
+    // Enter on Add this folder adds the folder shown now (C:\other).
+    cx.simulate_keystrokes("up enter");
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), [0, 1, 2]);
+    // Enter on Remove removes the first chosen folder and searches the rest again.
+    cx.simulate_keystrokes("down");
+    assert_eq!(
+        panel_read(cx),
+        (
+            true,
+            Some(t!("search.remove_folder", name = r"C:\one").into_owned()),
+            None
+        )
+    );
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "one folder left", |v| {
+        final_hits(v) == [r"C:\two\report-two.txt"]
+    });
+    assert_eq!(chosen(cx), [0, 1]);
+}
+
 /// #388: Ctrl+F from this PC or subfolders with the cursor in the box (and the scope strip open)
 /// returns to this folder; from the list it only focuses the box and the scope stays.
 #[gpui::test]
@@ -859,14 +1034,20 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
     view.update(cx, |v, _| assert!(final_hits(v).is_empty()));
     cx.simulate_keystrokes("right");
     view.update(cx, |v, _| {
+        assert_eq!(v.scope(), Scope::Folders);
+        assert_eq!(v.query, "quarterly");
+    });
+    cx.simulate_keystrokes("right");
+    view.update(cx, |v, _| {
         assert_eq!(v.scope(), Scope::Computer);
         assert_eq!(v.query, "quarterly");
         assert!(v.search.results.is_none(), "index not enabled yet");
     });
     // Left goes back, Right forward again; typing goes on into the box, Esc closes the panel.
     cx.simulate_keystrokes("left");
-    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Subfolders));
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Folders));
     cx.simulate_keystrokes("right");
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Computer));
     cx.simulate_keystrokes("escape");
 
     // Enabled: results appear on their own once the index is built (full paths).

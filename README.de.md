@@ -47,7 +47,9 @@ Einstellungen › Kontextmenü › „Menüreihenfolge anpassen“ ist eine eige
 
 Einstellungen › Cloud-Konten verbindet Dropbox oder Google Drive mit OAuth 2.0 PKCE und eigenen App-Zugangsdaten, sodass „Cloud-Link kopieren“ für Pfade unter den ausgewählten lokalen Ordnern Freigabelinks über die offiziellen APIs erstellt. Getrennte Konten, nicht ausgewählte Stammordner und API-Fehler fallen auf den Windows-Befehl „Link kopieren“ des Anbieters zurück; OneDrive bleibt bei der Shell-Erweiterung. Geheimnisse und Tokens liegen im System-Geheimnisspeicher, nie in settings.json. Einrichtung: docs/cloud.md.
 
-- **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
+Gespeicherte Suchen können jetzt mehrere gewählte Ordner umfassen: Wählen Sie in den Suchoptionen „Ordner“, fügen Sie den angezeigten oder andere Ordner hinzu und durchsuchen Sie sie samt Unterordnern gemeinsam. Die Suche wird mit ihrer Ordnerliste gespeichert und öffnet sich aus Favoriten wieder mit vollständigen Pfaden.
+
+- **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“, einen Ordner oder mehrere gewählte Ordner samt Unterordnern mit eigenen Namen.
 - **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
 - **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit Panels mit Text, bearbeitbaren Text-/Schalterfeldern und Aktionsschaltflächen (Werte in settings.json, nicht im Geheimnisspeicher); Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).
 - **Leistung und Upstream:** Zeilenaufbau für 100.000 Einträge von 0,15 ms auf 0,14 ms verbessert, Bildtakt unverändert; enthält Upstream-`main`-Verbesserungen wie Linux-Vorschau, schnellere Miniaturansichten und HDD-Indexierung.

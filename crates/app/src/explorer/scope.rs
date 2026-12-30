@@ -1,5 +1,5 @@
 //! Search box scope: **this folder** (live filter), **subfolders** (background walk),
-//! **this PC** (index).
+//! **folders** (chosen folders and their subfolders), **this PC** (index).
 //!
 //! This is the only place to find files; scopes differ only in reach (Ctrl+T is just "go to").
 //! While the box has focus the search panel shows below it: where to search, the filters
@@ -95,6 +95,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanelItem {
     Scope(Scope),
+    /// "Folders": add the folder shown to the search.
+    AddFolder,
+    /// "Folders": remove the chosen folder at this index.
+    RemoveFolder(usize),
     /// "This PC": live updates (background service).
     IndexService,
     /// "This PC": rebuild the index.
@@ -225,23 +229,25 @@ pub(crate) enum Scope {
     #[default]
     Here,
     Subfolders,
+    Folders,
     Computer,
 }
 
 impl Scope {
-    const ALL: [Self; 3] = [Self::Here, Self::Subfolders, Self::Computer];
+    const ALL: [Self; 4] = [Self::Here, Self::Subfolders, Self::Folders, Self::Computer];
 
     pub(crate) fn label(self) -> Cow<'static, str> {
         match self {
             Self::Here => t!("scope.here"),
             Self::Subfolders => t!("scope.subfolders"),
+            Self::Folders => t!("scope.folders"),
             Self::Computer => t!("scope.computer"),
         }
     }
 
     pub(crate) const fn icon(self) -> Icon {
         match self {
-            Self::Here => Icon::Folder,
+            Self::Here | Self::Folders => Icon::Folder,
             Self::Subfolders => Icon::Subfolders,
             Self::Computer => Icon::Drive,
         }
@@ -376,6 +382,15 @@ impl Explorer {
                 self.search.within = None;
                 self.set_scope(Scope::Computer, cx);
             }
+            Scope::Folders => {
+                self.search.within = None;
+                self.search.root = None;
+                self.search.folders_root = None;
+                self.search.folders = super::search::search_folders(&search.folders);
+                self.set_scope(Scope::Folders, cx);
+                self.search.folders_mode = true;
+                self.refresh_placeholders(&rust_i18n::locale(), cx);
+            }
             Scope::Subfolders => {
                 if let Some(folder) = search.folder {
                     self.search_in_folder(folder, window, cx);
@@ -411,9 +426,20 @@ impl Explorer {
         } else {
             None
         };
+        let folders = if scope == Scope::Folders {
+            super::search::search_folders(&self.search.folders)
+        } else {
+            Vec::new()
+        };
+        if scope == Scope::Folders && folders.is_empty() {
+            return;
+        }
         let query = self.query.trim().to_owned();
         crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(|settings| settings.save_search(query, scope, folder), cx);
+            store.update(
+                |settings| settings.save_search(query, scope, folder, folders),
+                cx,
+            );
         });
     }
 
@@ -427,10 +453,15 @@ impl Explorer {
 
     /// The scope searched right now: `Here` while a chosen scope waits for something to search.
     pub(crate) const fn active_scope(&self) -> Scope {
-        match (self.search.mode, self.search.global) {
-            (false, _) => Scope::Here,
-            (true, false) => Scope::Subfolders,
-            (true, true) => Scope::Computer,
+        match (
+            self.search.mode,
+            self.search.global,
+            self.search.folders_mode,
+        ) {
+            (false, _, _) => Scope::Here,
+            (true, true, _) => Scope::Computer,
+            (true, false, true) => Scope::Folders,
+            (true, false, false) => Scope::Subfolders,
         }
     }
 
@@ -463,19 +494,26 @@ impl Explorer {
             return;
         }
         let global = scope == Scope::Computer;
+        let folders = scope == Scope::Folders;
+        if folders {
+            self.search.within = None;
+        }
         // Similar results open (or shown because nothing matched as typed) in one scope stay
         // closed in another until asked for there.
         self.similar.close();
-        if self.search.mode && global != self.search.global {
-            // Subfolders <-> this PC: old results can't stay.
+        if self.search.mode && (global != self.search.global || folders != self.search.folders_mode)
+        {
+            // Subfolders, chosen folders and this PC: old results can't stay.
             self.search.service.stop();
             self.search.root = None;
+            self.search.folders_root = None;
             self.search.results = None;
             self.search.cursor = None;
             self.reset_search_pick();
             self.pc_query.close();
         }
         self.search.global = global;
+        self.search.folders_mode = folders;
         if scope == Scope::Here {
             self.set_search_mode(false, cx);
         } else if self.search.mode {
@@ -500,6 +538,8 @@ impl Explorer {
         self.search.within = (!here).then_some(dir);
         // Walk again from the new root.
         self.search.root = None;
+        self.search.folders_root = None;
+        self.search.folders_mode = false;
         if self.active_scope() == Scope::Subfolders {
             self.refresh_placeholders(&rust_i18n::locale(), cx);
             self.update_search(cx);
@@ -573,6 +613,10 @@ impl Explorer {
                 rows.push(controls);
             }
         }
+        if self.scope() == Scope::Folders {
+            rows.push(vec![PanelItem::AddFolder]);
+            rows.extend((0..self.search.folders.len()).map(|ix| vec![PanelItem::RemoveFolder(ix)]));
+        }
         let mut filters: Vec<PanelItem> = super::filters::FACETS.map(PanelItem::Filter).to_vec();
         if self.any_filter() {
             filters.push(PanelItem::ClearFilters);
@@ -582,6 +626,7 @@ impl Explorer {
         if self.scope() != Scope::Here
             && !self.query.trim().is_empty()
             && !iq::has_content_term(&self.query)
+            && (self.scope() != Scope::Folders || !self.search.folders.is_empty())
         {
             rows.push(vec![PanelItem::SaveSearch]);
         }
@@ -684,6 +729,8 @@ impl Explorer {
         let rows = self.panel_rows(cx);
         match self.panel_at(&rows) {
             PanelItem::Scope(scope) => self.set_scope(scope, cx),
+            PanelItem::AddFolder => self.add_search_folder(cx),
+            PanelItem::RemoveFolder(ix) => self.remove_search_folder(ix, cx),
             PanelItem::Filter(facet) => self.toggle_filter_menu(facet, true, window, cx),
             PanelItem::ClearFilters => {
                 self.clear_filters(window, cx);
@@ -729,6 +776,49 @@ impl Explorer {
         {
             self.set_facet(facet, None, window, cx);
         }
+    }
+
+    /// Adds the folder shown to the `Folders` search (once: by [`arke_core::path::same`]) and
+    /// reruns the search when there is a query.
+    pub(crate) fn add_search_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.current_path().map(std::path::Path::to_path_buf) else {
+            return;
+        };
+        if arke_core::archive_path::in_archive(&folder)
+            || self
+                .search
+                .folders
+                .iter()
+                .any(|other| arke_core::path::same(other, &folder))
+        {
+            return;
+        }
+        self.search.folders.push(folder);
+        self.search.root = None;
+        self.search.folders_root = None;
+        self.refresh_placeholders(&rust_i18n::locale(), cx);
+        if self.search.mode && !self.nothing_to_search() {
+            self.update_search(cx);
+        }
+        cx.notify();
+    }
+
+    /// Removes chosen folder `ix` from the `Folders` search and reruns it when there is a query.
+    pub(crate) fn remove_search_folder(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix >= self.search.folders.len() {
+            return;
+        }
+        self.search.folders.remove(ix);
+        if matches!(self.panel.cursor, PanelItem::RemoveFolder(_)) {
+            self.panel.cursor = PanelItem::AddFolder;
+        }
+        self.search.root = None;
+        self.search.folders_root = None;
+        self.refresh_placeholders(&rust_i18n::locale(), cx);
+        if self.search.mode && !self.nothing_to_search() {
+            self.update_search(cx);
+        }
+        cx.notify();
     }
 
     /// A character typed while the panel has focus goes on into the box.
@@ -1149,7 +1239,9 @@ impl Explorer {
                     t!("scope.widen_computer"),
                 ),
             ],
-            Scope::Subfolders => &[(
+            // Chosen folders can search contents; only names widen to the whole PC.
+            Scope::Folders if iq::has_content_term(&self.query) => return None,
+            Scope::Subfolders | Scope::Folders => &[(
                 Scope::Computer,
                 "widen-computer",
                 t!("scope.widen_computer"),
@@ -1188,10 +1280,21 @@ impl Explorer {
     /// subfolders), or "This PC".
     pub(super) fn scope_chip_label(&self) -> String {
         let scope = self.scope();
+        if scope == Scope::Folders {
+            return match self.search.folders.as_slice() {
+                [] => scope.label().into_owned(),
+                [folder] => self
+                    .place_name(folder)
+                    .unwrap_or_else(|| arke_core::path::shown_name(folder)),
+                folders => {
+                    t!("scope.folders_count", count = format_count(folders.len())).into_owned()
+                }
+            };
+        }
         let folder = match scope {
             Scope::Here => self.folder_label(),
             Scope::Subfolders => self.search_in_name(),
-            Scope::Computer => None,
+            Scope::Folders | Scope::Computer => None,
         };
         folder.unwrap_or_else(|| scope.label().to_string())
     }
@@ -1205,6 +1308,7 @@ impl Explorer {
         }
         Some(match self.scope() {
             Scope::Computer => Scope::Computer.label().into_owned(),
+            Scope::Folders => self.scope_chip_label(),
             Scope::Here | Scope::Subfolders => self
                 .search_in_name()
                 .unwrap_or_else(|| self.folder_title().to_string()),
@@ -1237,14 +1341,17 @@ impl Explorer {
     /// "Search <folder> (Ctrl+F)", "Search subfolders of <folder>", "Search this PC". `short`
     /// drops the folder's name, for a box too narrow for it.
     pub(crate) fn filter_placeholder(&self, locale: &str, short: bool) -> String {
+        let scope = self.scope();
         let name = if short {
             None
-        } else if self.scope() == Scope::Subfolders {
+        } else if scope == Scope::Subfolders {
             self.search_in_name().or_else(|| self.folder_label())
-        } else {
+        } else if scope == Scope::Here {
             self.folder_label()
+        } else {
+            None
         };
-        match (self.scope(), name) {
+        match (scope, name) {
             (Scope::Here, None) => t!("filter.placeholder", locale = locale),
             (Scope::Here, Some(folder)) => {
                 t!("filter.placeholder_in", folder = folder, locale = locale)
@@ -1253,6 +1360,7 @@ impl Explorer {
             (Scope::Subfolders, Some(name)) => {
                 t!("filter.search_in_placeholder", name = name, locale = locale)
             }
+            (Scope::Folders, _) => t!("filter.folders_placeholder", locale = locale),
             (Scope::Computer, _) => t!("filter.computer_placeholder", locale = locale),
         }
         .into_owned()
@@ -1344,12 +1452,15 @@ impl Explorer {
 
     /// One segment of the scope row; `at`: the keyboard is on it.
     fn scope_segment(scope: Scope, on: bool, at: bool, cx: &mut Context<Self>) -> AnyElement {
+        let id = match scope {
+            Scope::Here => "scope-here",
+            Scope::Subfolders => "scope-subfolders",
+            Scope::Folders => "scope-folders",
+            Scope::Computer => "scope-computer",
+        };
         div()
-            .id(match scope {
-                Scope::Here => "scope-here",
-                Scope::Subfolders => "scope-subfolders",
-                Scope::Computer => "scope-computer",
-            })
+            .id(id)
+            .debug_selector(move || id.to_owned())
             .a11y_lazy(gpui::Role::RadioButton, || scope.label().to_string())
             .aria_toggled(crate::a11y::toggled(on))
             .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
@@ -1398,6 +1509,111 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// The chosen folders of the `Folders` scope in the panel: add the folder shown, remove a
+    /// chosen one, or a hint while none is chosen.
+    fn render_folders_section(
+        &self,
+        cursor: Option<PanelItem>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let add = div()
+            .id("add-search-folder")
+            .debug_selector(|| "add-search-folder".to_owned())
+            .a11y(gpui::Role::Button, t!("search.add_folder").into_owned())
+            .when(cursor == Some(PanelItem::AddFolder), |d| {
+                d.aria_active_descendant().shadow(theme::focus_ring())
+            })
+            .px(theme::s_8())
+            .h(theme::h_ctl_sm())
+            .flex()
+            .items_center()
+            .gap(theme::s_6())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .text_size(theme::fs_12())
+            .text_color(theme::signal())
+            .hover(|d| d.bg(theme::wash()))
+            .child(
+                svg()
+                    .path(Icon::Plus.path())
+                    .size(theme::icon_sm())
+                    .flex_none()
+                    .text_color(theme::signal()),
+            )
+            .child(t!("search.add_folder").to_string())
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.add_search_folder(cx);
+            }));
+        let mut list = div().flex().flex_col().gap(theme::s_4());
+        if self.search.folders.is_empty() {
+            list = list.child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(t!("search.folders_empty").to_string()),
+            );
+        } else {
+            for (ix, folder) in self.search.folders.iter().enumerate() {
+                let name = arke_core::path::shown_text(folder);
+                let row = div()
+                    .id(("search-folder", ix))
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_6())
+                    .min_h(theme::h_ctl_sm())
+                    .child(
+                        svg()
+                            .path(Icon::Folder.path())
+                            .size(theme::icon_sm())
+                            .flex_none()
+                            .text_color(theme::text_muted()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(theme::fs_12())
+                            .child(name.clone()),
+                    )
+                    .child(
+                        div()
+                            .id(("remove-search-folder", ix))
+                            .debug_selector(move || format!("remove-search-folder:{ix}"))
+                            .a11y(
+                                gpui::Role::Button,
+                                t!("search.remove_folder", name = name).into_owned(),
+                            )
+                            .when(cursor == Some(PanelItem::RemoveFolder(ix)), |d| {
+                                d.aria_active_descendant().shadow(theme::focus_ring())
+                            })
+                            .rounded(theme::r_4())
+                            .p(theme::s_4())
+                            .cursor_pointer()
+                            .hover(|d| d.bg(theme::wash_strong()))
+                            .child(
+                                svg()
+                                    .path(Icon::Close.path())
+                                    .size(theme::icon_sm())
+                                    .text_color(theme::text_muted()),
+                            )
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.remove_search_folder(ix, cx);
+                            })),
+                    );
+                list = list.child(row);
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .child(panel_heading(t!("search.folders_title"), None))
+            .child(add)
+            .child(list)
+            .into_any_element()
+    }
+
     /// The search panel below the focused box (floats over the content): where to search, what
     /// that scope does (index status for "this PC"), the filters, and a keyboard hint.
     #[expect(
@@ -1436,6 +1652,7 @@ impl Explorer {
                     || t!("scope.subfolders_hint").to_string(),
                     |name| t!("scope.search_in_hint", name = name).to_string(),
                 ),
+                Scope::Folders => t!("scope.folders_hint").to_string(),
                 Scope::Computer => {
                     index_status_text(cx).unwrap_or_else(|| t!("scope.computer_off").into_owned())
                 }
@@ -1492,11 +1709,15 @@ impl Explorer {
                     )
                     .child(status),
             )
+            .when(current == Scope::Folders, |d| {
+                d.child(self.render_folders_section(cursor, cx))
+            })
             .child(self.render_filter_section(cursor, cx))
             .when(
                 current != Scope::Here
                     && !self.query.trim().is_empty()
-                    && !iq::has_content_term(&self.query),
+                    && !iq::has_content_term(&self.query)
+                    && (current != Scope::Folders || !self.search.folders.is_empty()),
                 |d| {
                     d.child(
                         div()
@@ -1790,6 +2011,14 @@ mod tests {
             Some(PanelItem::Scope(Scope::Subfolders))
         );
         assert_eq!(
+            step(&rows, PanelItem::Scope(Scope::Subfolders), Move::Right),
+            Some(PanelItem::Scope(Scope::Folders))
+        );
+        assert_eq!(
+            step(&rows, PanelItem::Scope(Scope::Folders), Move::Right),
+            Some(computer)
+        );
+        assert_eq!(
             step(&rows, here, Move::Left),
             Some(here),
             "stops at the start"
@@ -1801,7 +2030,7 @@ mod tests {
         );
         assert_eq!(step(&rows, here, Move::End), Some(computer));
         // Down keeps the column; a shorter row takes its last item.
-        assert_eq!(step(&rows, computer, Move::Down), Some(Filter(Facet::Date)));
+        assert_eq!(step(&rows, computer, Move::Down), Some(ClearFilters));
         assert_eq!(step(&rows, ClearFilters, Move::Down), Some(Contents));
         assert_eq!(step(&rows, Contents, Move::Down), Some(Contents));
         assert_eq!(step(&rows, Contents, Move::Up), Some(Filter(Facet::Type)));

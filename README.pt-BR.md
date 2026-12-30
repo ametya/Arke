@@ -47,7 +47,9 @@ Configurações › Menu de contexto › Personalizar ordem do menu é uma pági
 
 Configurações › Contas na nuvem conecta o Dropbox ou o Google Drive com OAuth 2.0 PKCE usando suas próprias credenciais de aplicativo, para que Copiar link na nuvem crie links de compartilhamento pelas APIs oficiais em caminhos dentro das pastas locais selecionadas. Contas desconectadas, raízes não selecionadas e erros da API usam o comando Copiar link do Windows do provedor; o OneDrive continua com a extensão do shell. Segredos e tokens ficam no armazenamento de segredos do sistema, nunca em settings.json. Configuração: docs/cloud.md.
 
-- **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC” ou uma pasta e suas subpastas, com nome personalizado.
+As buscas salvas agora podem abranger várias pastas escolhidas: escolha Pastas nas opções de pesquisa, adicione a pasta atual ou outras e pesquise todas com suas subpastas. A busca é salva com a lista de pastas e reaberta em Favoritos com caminhos completos.
+
+- **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC”, uma pasta ou várias pastas escolhidas e suas subpastas, com nome personalizado.
 - **Visualização do disco:** barras de tamanho em Detalhes e um Treemap com drill-down no menu de contexto que mostra toda a árvore de pastas como blocos proporcionais aninhados.
 - **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis com texto, campos editáveis de texto/interruptor e botões de ação (valores em settings.json, não no armazenamento de segredos); detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).
 - **Desempenho e upstream:** a montagem de linhas de 100.000 itens caiu de 0,15 ms para 0,14 ms, sem mudar o ritmo dos quadros; inclui melhorias do upstream `main`, como a prévia Linux, miniaturas e indexação de HDD mais rápidas.

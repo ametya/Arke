@@ -981,10 +981,10 @@ fn location_of(pane: &PaneInput<'_>) -> Location {
     }
 }
 
-/// What a search searches: `None` for the whole PC.
+/// What a search searches: `None` for the whole PC or several chosen folders.
 fn search_root(explorer: &Explorer) -> Option<&Path> {
     match explorer.active_scope() {
-        Scope::Computer => None,
+        Scope::Computer | Scope::Folders => None,
         Scope::Here | Scope::Subfolders => explorer
             .search
             .results

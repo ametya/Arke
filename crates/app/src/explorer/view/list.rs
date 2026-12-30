@@ -215,13 +215,17 @@ impl Explorer {
     /// Screen reader name of the file list: the folder shown, or the search.
     fn list_a11y_label(&self) -> String {
         if self.search.mode {
-            return if self.scope() == super::super::scope::Scope::Computer {
-                t!("filter.computer_placeholder").into_owned()
-            } else {
-                self.search_in_name().map_or_else(
+            return match self.scope() {
+                super::super::scope::Scope::Computer => {
+                    t!("filter.computer_placeholder").into_owned()
+                }
+                super::super::scope::Scope::Folders => {
+                    t!("filter.folders_placeholder").into_owned()
+                }
+                _ => self.search_in_name().map_or_else(
                     || t!("filter.search_placeholder").into_owned(),
                     |name| t!("filter.search_in_placeholder", name = name).into_owned(),
-                )
+                ),
             };
         }
         self.display_path()
@@ -1302,8 +1306,28 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// Empty `Folders` search with no folder chosen yet: how to add folders.
+    fn folders_empty_state() -> AnyElement {
+        Self::empty_state(
+            svg()
+                .path(Icon::Folder.path())
+                .size(theme::icon_empty())
+                .text_color(theme::text_subtle())
+                .into_any_element(),
+            t!("scope.folders_prompt").into_owned(),
+            Some(t!("scope.folders_prompt_hint").into_owned()),
+        )
+    }
+
     /// Empty subfolder search: what typing will search.
     fn search_prompt(&self) -> String {
+        if self.scope() == super::super::scope::Scope::Folders {
+            return if self.search.folders.is_empty() {
+                t!("scope.folders_prompt").into_owned()
+            } else {
+                t!("filter.folders_placeholder").into_owned()
+            };
+        }
         self.search_in_name().map_or_else(
             || t!("list.search_prompt").into_owned(),
             |name| t!("list.search_in_prompt", name = name).into_owned(),
@@ -1476,6 +1500,10 @@ impl Explorer {
     }
 
     /// List content: rows, tiles, search results, or the empty/loading state.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the list's states, in order, in one place"
+    )]
     fn list_body(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let message = |text: SharedString| {
             div()
@@ -1493,6 +1521,11 @@ impl Explorer {
             return placeholder;
         }
         if self.search.mode {
+            if self.active_scope() == super::super::scope::Scope::Folders
+                && self.search.folders.is_empty()
+            {
+                return Self::folders_empty_state();
+            }
             match &self.search.results {
                 _ if self.nothing_to_search() => message(self.search_prompt().into()),
                 Some(r) if r.hits.is_empty() && !r.searching => {

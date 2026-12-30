@@ -847,12 +847,15 @@ pub(crate) struct SavedSearch {
     pub(crate) name: String,
     /// Everything-search query syntax.
     pub(crate) query: String,
-    /// Where the query runs: this PC, or one folder and its subfolders.
+    /// Where the query runs: this PC, one folder and its subfolders, or chosen folders.
     #[serde(default = "whole_pc_scope")]
     pub(crate) scope: crate::explorer::scope::Scope,
     /// The folder a subfolder search started in; `None` for this PC or the folder shown.
     #[serde(default)]
     pub(crate) folder: Option<PathBuf>,
+    /// The chosen folders of a `Folders` search, each with its subfolders.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) folders: Vec<PathBuf>,
 }
 
 /// Searches saved before scopes were added ran on this PC.
@@ -860,10 +863,35 @@ const fn whole_pc_scope() -> crate::explorer::scope::Scope {
     crate::explorer::scope::Scope::Computer
 }
 
+/// Whether two folder lists hold the same folders, in any order.
+fn same_folder_set(a: &[PathBuf], b: &[PathBuf]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .all(|folder| b.iter().any(|other| arke_core::path::same(folder, other)))
+}
+
+/// `folders` without duplicates (by [`arke_core::path::same`]), keeping their order.
+fn dedup_folders(folders: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for folder in folders {
+        if !out
+            .iter()
+            .any(|other| arke_core::path::same(other, &folder))
+        {
+            out.push(folder);
+        }
+    }
+    out
+}
+
 impl SavedSearch {
-    /// Whether two entries are the same saved search: the query, scope and folder, not the name.
+    /// Whether two entries are the same saved search: the query, scope, folder and chosen
+    /// folders, not the name.
     pub(crate) fn same_place(&self, other: &Self) -> bool {
-        self.query == other.query && self.scope == other.scope && self.folder == other.folder
+        self.query == other.query
+            && self.scope == other.scope
+            && self.folder == other.folder
+            && same_folder_set(&self.folders, &other.folders)
     }
 
     /// A stable id for the row (the name can change without moving it).
@@ -877,6 +905,16 @@ impl SavedSearch {
                     .as_ref()
                     .map_or_else(String::new, |p| p.display().to_string())
             ),
+            crate::explorer::scope::Scope::Folders => {
+                let mut keys: Vec<String> = self
+                    .folders
+                    .iter()
+                    .map(|folder| arke_core::path::key(folder))
+                    .collect();
+                keys.sort();
+                keys.dedup();
+                format!("{}|folders|{}", self.query, keys.join("|"))
+            }
             crate::explorer::scope::Scope::Here => format!("{}|here", self.query),
         }
     }
@@ -1418,25 +1456,39 @@ impl Settings {
             .unwrap_or_default()
     }
 
-    /// Adds a search, keeping one entry per query, scope and folder, and moving it to the front.
+    /// Adds a search, keeping one entry per query, scope, folder and chosen folders, and moving
+    /// it to the front.
     pub(crate) fn save_search(
         &mut self,
         query: String,
         scope: crate::explorer::scope::Scope,
         folder: Option<PathBuf>,
+        folders: Vec<PathBuf>,
     ) {
+        use crate::explorer::scope::Scope;
         let query = query.trim().to_owned();
-        if query.is_empty() || scope == crate::explorer::scope::Scope::Here {
+        if query.is_empty() || scope == Scope::Here {
             return;
         }
-        let folder = if scope == crate::explorer::scope::Scope::Subfolders {
+        let folder = if scope == Scope::Subfolders {
             folder
         } else {
             None
         };
+        let folders = if scope == Scope::Folders {
+            dedup_folders(folders)
+        } else {
+            Vec::new()
+        };
+        if scope == Scope::Folders && folders.is_empty() {
+            return;
+        }
         let mut saved_searches = self.saved_searches();
         saved_searches.retain(|saved| {
-            !(saved.query == query && saved.scope == scope && saved.folder == folder)
+            !(saved.query == query
+                && saved.scope == scope
+                && saved.folder == folder
+                && same_folder_set(&saved.folders, &folders))
         });
         saved_searches.insert(
             0,
@@ -1445,6 +1497,7 @@ impl Settings {
                 query,
                 scope,
                 folder,
+                folders,
             },
         );
         saved_searches.truncate(50);
@@ -2536,13 +2589,14 @@ mod tests {
     fn saved_searches_round_trip_deduplicate_and_remove() {
         use crate::explorer::scope::Scope;
         let mut settings = Settings::default();
-        settings.save_search("type:image summer".into(), Scope::Computer, None);
-        settings.save_search("type:image summer".into(), Scope::Computer, None);
-        settings.save_search("size:>1gb".into(), Scope::Computer, None);
+        settings.save_search("type:image summer".into(), Scope::Computer, None, vec![]);
+        settings.save_search("type:image summer".into(), Scope::Computer, None, vec![]);
+        settings.save_search("size:>1gb".into(), Scope::Computer, None, vec![]);
         settings.save_search(
             "report".into(),
             Scope::Subfolders,
             Some(PathBuf::from(r"C:\Work")),
+            vec![],
         );
         assert_eq!(
             settings.saved_searches(),
@@ -2552,18 +2606,21 @@ mod tests {
                     query: "report".into(),
                     scope: Scope::Subfolders,
                     folder: Some(PathBuf::from(r"C:\Work")),
+                    folders: vec![],
                 },
                 SavedSearch {
                     name: "size:>1gb".into(),
                     query: "size:>1gb".into(),
                     scope: Scope::Computer,
                     folder: None,
+                    folders: vec![],
                 },
                 SavedSearch {
                     name: "type:image summer".into(),
                     query: "type:image summer".into(),
                     scope: Scope::Computer,
                     folder: None,
+                    folders: vec![],
                 }
             ]
         );
@@ -2584,16 +2641,93 @@ mod tests {
     }
 
     #[test]
+    fn saved_folder_set_searches_round_trip_deduplicate_and_rename() {
+        use crate::explorer::scope::Scope;
+        let mut settings = Settings::default();
+        let a = PathBuf::from(r"C:\Work");
+        let b = PathBuf::from(r"C:\Docs");
+        // Same folder set in another order, and a repeated folder: one entry.
+        settings.save_search(
+            "report".into(),
+            Scope::Folders,
+            None,
+            vec![a.clone(), b.clone()],
+        );
+        settings.save_search(
+            "report".into(),
+            Scope::Folders,
+            None,
+            vec![b.clone(), a.clone(), a.clone()],
+        );
+        assert_eq!(settings.saved_searches().len(), 1);
+        let saved = settings.saved_searches().remove(0);
+        assert_eq!(saved.scope, Scope::Folders);
+        assert_eq!(saved.folder, None);
+        assert_eq!(
+            saved.folders,
+            [b.clone(), a.clone()],
+            "the latest order is kept, with duplicates removed"
+        );
+        let key = saved.key();
+        assert!(key.starts_with("report|folders|"), "{key}");
+        assert_eq!(
+            key,
+            SavedSearch {
+                name: "other name".into(),
+                query: "report".into(),
+                scope: Scope::Folders,
+                folder: None,
+                folders: vec![b.clone(), a.clone()],
+            }
+            .key(),
+            "the row key doesn't depend on folder order or the name"
+        );
+        assert!(saved.same_place(&SavedSearch {
+            folders: vec![b, a.clone()],
+            ..saved.clone()
+        }));
+        assert!(!saved.same_place(&SavedSearch {
+            folders: vec![a.clone()],
+            ..saved.clone()
+        }));
+        // Same query with other folders is another saved search.
+        settings.save_search("report".into(), Scope::Folders, None, vec![a]);
+        assert_eq!(settings.saved_searches().len(), 2);
+        let saved = settings.saved_searches().remove(0);
+        settings.rename_search(&saved, "Work reports");
+        assert_eq!(settings.saved_searches()[0].name, "Work reports");
+        settings.forget_search(&saved);
+        assert_eq!(settings.saved_searches().len(), 1);
+
+        let json = serde_json::to_value(&settings).unwrap();
+        let loaded: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded.saved_searches(), settings.saved_searches());
+    }
+
+    #[test]
     fn saved_searches_from_before_scopes_are_whole_pc() {
         let mut settings = Settings::default();
         settings.other.insert(
             "saved_searches".into(),
-            serde_json::json!([{ "name": "old", "query": "old" }]),
+            serde_json::json!([
+                { "name": "old", "query": "old" },
+                { "name": "folder", "query": "report", "scope": "subfolders", "folder": r"C:\Work" },
+                { "name": "folders", "query": "report", "scope": "folders", "folders": [r"C:\Work", r"C:\Docs"] }
+            ]),
         );
         let saved = settings.saved_searches();
-        assert_eq!(saved.len(), 1);
+        assert_eq!(saved.len(), 3);
         assert_eq!(saved[0].scope, crate::explorer::scope::Scope::Computer);
         assert_eq!(saved[0].folder, None);
+        assert!(saved[0].folders.is_empty(), "old entries have no folders");
+        assert_eq!(saved[1].scope, crate::explorer::scope::Scope::Subfolders);
+        assert_eq!(saved[1].folder, Some(PathBuf::from(r"C:\Work")));
+        assert!(saved[1].folders.is_empty());
+        assert_eq!(saved[2].scope, crate::explorer::scope::Scope::Folders);
+        assert_eq!(
+            saved[2].folders,
+            [PathBuf::from(r"C:\Work"), PathBuf::from(r"C:\Docs")]
+        );
     }
 
     /// 0.10's enum: three variants, same rename rule. It must read what this version saves.

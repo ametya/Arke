@@ -446,6 +446,9 @@ impl Explorer {
         // folder" root.
         if self.search.waiting.take().is_some() {
             self.search.within = None;
+            self.search.root = None;
+            self.search.folders_root = None;
+            self.search.folders_mode = false;
             self.refresh_placeholders(&rust_i18n::locale(), cx);
         }
         self.set_search_mode(false, cx);

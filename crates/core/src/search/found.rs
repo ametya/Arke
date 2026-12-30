@@ -219,10 +219,12 @@ impl Found {
     }
 
     /// Keeps an item the index handed over: by its id when the index holds it as it is now
-    /// ([`TreeItem::kept`]), otherwise as [`Self::keep_listed`] keeps one.
-    pub(super) fn keep_indexed(&self, item: &TreeItem<'_>) -> Option<Kept> {
+    /// ([`TreeItem::kept`]), otherwise as [`Self::keep_listed`] keeps one. `prefix` is the path
+    /// of its folder with the separator after it (its path below the root, or its full path for
+    /// a multi-root search).
+    pub(super) fn keep_indexed(&self, item: &TreeItem<'_>, prefix: &str) -> Option<Kept> {
         let Some((index, id)) = item.kept else {
-            return self.keep_listed(item.folder_prefix(), &item.entry(), None);
+            return self.keep_listed(prefix, &item.entry(), None);
         };
         let mut store = self.store.write();
         if store.index.is_none() {
@@ -235,11 +237,11 @@ impl Found {
         if !same {
             // Another index than the one the ids are kept for (never within one pass).
             drop(store);
-            return self.keep_listed(item.folder_prefix(), &item.entry(), None);
+            return self.keep_listed(prefix, &item.entry(), None);
         }
         let at = store.indexed.len();
         let kept = Kept::at(at, true)?;
-        let folder = store.folder(item.folder_prefix())?;
+        let folder = store.folder(prefix)?;
         if store.runs.last().is_none_or(|&(_, last)| last != folder) {
             store.runs.push((u32::try_from(at).ok()?, folder));
         }

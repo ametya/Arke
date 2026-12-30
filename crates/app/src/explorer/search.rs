@@ -13,6 +13,21 @@ use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
 use super::search_select::Fresh;
 use super::{Explorer, similar};
 
+/// The folders a `Folders` search walks: archives aren't on the disk, and duplicates are walked
+/// once (by [`arke_core::path::same`]).
+pub(super) fn search_folders(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for folder in folders {
+        if arke_core::archive_path::in_archive(folder) {
+            continue;
+        }
+        if !out.iter().any(|other| arke_core::path::same(other, folder)) {
+            out.push(folder.clone());
+        }
+    }
+    out
+}
+
 /// A pane's search: its mode, the walk and what it found. The search ends with
 /// [`Search::end`], which drops all of it at once.
 pub(crate) struct Search {
@@ -26,9 +41,17 @@ pub(crate) struct Search {
     pub(crate) waiting: Option<super::scope::Scope>,
     /// Search scope is the whole PC (`mode` is also true; results come from the index).
     pub(super) global: bool,
+    /// Search scope is the chosen folders (`mode` is also true, `global` is false).
+    pub(super) folders_mode: bool,
     /// Root and include-hidden flag of the running walk. If neither changes, only the query is
     /// updated.
     pub(super) root: Option<(PathBuf, bool)>,
+    /// Chosen folders and include-hidden flag of the running multi-root walk. If neither
+    /// changes, only the query is updated.
+    pub(super) folders_root: Option<(Vec<PathBuf>, bool)>,
+    /// The folders the `Folders` scope searches, each with its subfolders. Kept when leaving
+    /// search mode, replaced when a saved folders search opens.
+    pub(super) folders: Vec<PathBuf>,
     /// "Search in this folder": the subfolder search walks this folder (below the one shown)
     /// instead of the folder shown. Cleared when search mode ends.
     pub(super) within: Option<PathBuf>,
@@ -57,7 +80,10 @@ impl Search {
             mode: false,
             waiting: None,
             global: false,
+            folders_mode: false,
             root: None,
+            folders_root: None,
+            folders: Vec::new(),
             within: None,
             results: None,
             sort: None,
@@ -73,6 +99,7 @@ impl Search {
     pub(super) fn end(&mut self) {
         self.service.stop();
         self.root = None;
+        self.folders_root = None;
         self.within = None;
         self.results = None;
         self.sort = None;
@@ -80,6 +107,7 @@ impl Search {
         self.gone.clear();
         self.cursor = None;
         self.global = false;
+        self.folders_mode = false;
     }
 }
 
@@ -115,12 +143,42 @@ impl Explorer {
             // No query means no walk; keep an existing walk so typing again doesn't restart it.
             self.search.results = None;
             self.search.cursor = None;
-            if self.search.root.is_some() {
+            if self.search.root.is_some() || self.search.folders_root.is_some() {
                 self.search
                     .service
                     .set_query("", crate::platform::sys::clock());
             }
             cx.notify();
+            return;
+        }
+        // Names as typed first; similar ones once asked for (#396, `explorer/similar.rs`).
+        let query = self.search_query();
+        if self.search.folders_mode {
+            let folders = search_folders(&self.search.folders);
+            if folders.is_empty() {
+                // Nothing to search yet: no walk, no results.
+                self.search.service.stop();
+                self.search.folders_root = None;
+                self.search.root = None;
+                self.search.results = None;
+                self.search.cursor = None;
+                cx.notify();
+                return;
+            }
+            let key = (folders.clone(), self.display.show_hidden);
+            if self.search.folders_root.as_ref() == Some(&key) {
+                self.search.service.set_parsed(query);
+            } else {
+                self.search
+                    .service
+                    .start_folders(folders, self.display.show_hidden, query);
+                self.search.folders_root = Some(key);
+                self.search.root = None;
+                self.search.gone.clear();
+            }
+            self.search.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.search.cursor = None;
+            self.similar.unfocus();
             return;
         }
         let Some(root) = self
@@ -139,8 +197,6 @@ impl Explorer {
             return;
         }
         let key = (root.clone(), self.display.show_hidden);
-        // Names as typed first; similar ones once asked for (#396, `explorer/similar.rs`).
-        let query = self.search_query();
         if self.search.root.as_ref() == Some(&key) {
             self.search.service.set_parsed(query);
         } else {

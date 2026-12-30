@@ -374,10 +374,18 @@ impl Explorer {
     /// Why Contents can't be used here: whole-PC search only knows names, and elsewhere see
     /// [`no_contents`].
     fn contents_unavailable(&self) -> Option<Cow<'static, str>> {
-        if self.scope() == Scope::Computer {
-            Some(t!("filter.contents_unavailable"))
-        } else {
-            self.display_path().and_then(no_contents)
+        match self.scope() {
+            Scope::Computer => Some(t!("filter.contents_unavailable")),
+            Scope::Folders => {
+                let folders = super::search::search_folders(&self.search.folders);
+                if !folders.is_empty() && folders.iter().all(|folder| no_contents(folder).is_some())
+                {
+                    folders.first().and_then(|folder| no_contents(folder))
+                } else {
+                    None
+                }
+            }
+            Scope::Here | Scope::Subfolders => self.display_path().and_then(no_contents),
         }
     }
 

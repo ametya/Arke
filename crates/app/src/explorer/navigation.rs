@@ -790,6 +790,7 @@ impl Explorer {
         if self.search.mode {
             // Refresh also rewalks subfolders.
             self.search.root = None;
+            self.search.folders_root = None;
             self.update_search(cx);
         }
     }

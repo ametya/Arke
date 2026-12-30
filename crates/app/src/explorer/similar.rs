@@ -292,7 +292,7 @@ impl Explorer {
                 self.similar.open = Some(self.query.clone());
                 if self.search.global {
                     self.run_global(cx);
-                } else if self.search.root.is_some() {
+                } else if self.search.root.is_some() || self.search.folders_root.is_some() {
                     self.search.service.set_parsed(self.search_query());
                 }
             }
@@ -301,7 +301,7 @@ impl Explorer {
                 self.drop_similar_hits();
                 if self.search.global {
                     self.pc_similar_closed(cx);
-                } else if self.search.root.is_some() {
+                } else if self.search.root.is_some() || self.search.folders_root.is_some() {
                     self.search.service.set_parsed(self.search_query());
                 }
             }

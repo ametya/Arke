@@ -227,6 +227,17 @@ filter.computer_placeholder:
   ru: "Поиск на этом компьютере"
   fr: "Rechercher dans ce PC"
   ko: "내 PC 검색"
+filter.folders_placeholder:
+  en: Search chosen folders
+  zh-TW: 搜尋所選資料夾
+  zh-CN: 搜索所选文件夹
+  de: Ausgewählte Ordner durchsuchen
+  es: Buscar en las carpetas elegidas
+  pt-BR: Pesquisar nas pastas escolhidas
+  ja: 選択したフォルダーを検索
+  ru: "Поиск в выбранных папках"
+  fr: "Rechercher dans les dossiers choisis"
+  ko: "선택한 폴더 검색"
 search.results_in:
   en: "Search results in %{place}"
   zh-TW: "「%{place}」的搜尋結果"
@@ -260,6 +271,61 @@ scope.subfolders:
   ru: "Подпапки"
   fr: "Sous-dossiers"
   ko: "하위 폴더"
+scope.folders:
+  en: Folders
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpetas
+  pt-BR: Pastas
+  ja: フォルダー
+  ru: "Папки"
+  fr: "Dossiers"
+  ko: "폴더"
+scope.folders_count:
+  en: "%{count} folders"
+  zh-TW: "%{count} 個資料夾"
+  zh-CN: "%{count} 个文件夹"
+  de: "%{count} Ordner"
+  es: "%{count} carpetas"
+  pt-BR: "%{count} pastas"
+  ja: "%{count} 個のフォルダー"
+  ru: "%{count} папок"
+  fr: "%{count} dossiers"
+  ko: "폴더 %{count}개"
+scope.folders_hint:
+  en: Searches the folders you choose
+  zh-TW: 搜尋你選擇的資料夾
+  zh-CN: 搜索你选择的文件夹
+  de: Durchsucht die Ordner, die Sie wählen
+  es: Busca en las carpetas que elija
+  pt-BR: Pesquisa nas pastas que você escolher
+  ja: 選択したフォルダーを検索します
+  ru: "Ищет в выбранных вами папках"
+  fr: "Recherche dans les dossiers que vous choisissez"
+  ko: "선택한 폴더를 검색합니다"
+scope.folders_prompt:
+  en: Choose folders to search
+  zh-TW: 選擇要搜尋的資料夾
+  zh-CN: 选择要搜索的文件夹
+  de: Ordner zum Durchsuchen wählen
+  es: Elija carpetas para buscar
+  pt-BR: Escolha pastas para pesquisar
+  ja: 検索するフォルダーを選択
+  ru: "Выберите папки для поиска"
+  fr: "Choisissez des dossiers à rechercher"
+  ko: "검색할 폴더를 선택하세요"
+scope.folders_prompt_hint:
+  en: "Open the search options (Alt+↓) and add folders."
+  zh-TW: "開啟搜尋選項（Alt+↓）並加入資料夾。"
+  zh-CN: "打开搜索选项（Alt+↓）并添加文件夹。"
+  de: "Öffnen Sie die Suchoptionen (Alt+↓) und fügen Sie Ordner hinzu."
+  es: "Abra las opciones de búsqueda (Alt+↓) y agregue carpetas."
+  pt-BR: "Abra as opções de pesquisa (Alt+↓) e adicione pastas."
+  ja: "検索オプション（Alt+↓）を開いてフォルダーを追加してください。"
+  ru: "Откройте параметры поиска (Alt+↓) и добавьте папки."
+  fr: "Ouvrez les options de recherche (Alt+↓) et ajoutez des dossiers."
+  ko: "검색 옵션(Alt+↓)을 열고 폴더를 추가하세요."
 scope.computer:
   en: This PC
   zh-TW: 整台電腦
@@ -359,6 +425,50 @@ search.save_search:
   ru: "Сохранить поиск"
   fr: "Enregistrer la recherche"
   ko: 검색 저장
+search.folders_title:
+  en: Folders to search
+  zh-TW: 要搜尋的資料夾
+  zh-CN: 要搜索的文件夹
+  de: Zu durchsuchende Ordner
+  es: Carpetas donde buscar
+  pt-BR: Pastas a pesquisar
+  ja: 検索するフォルダー
+  ru: "Папки для поиска"
+  fr: "Dossiers à rechercher"
+  ko: "검색할 폴더"
+search.folders_empty:
+  en: No folders chosen yet
+  zh-TW: 尚未選擇資料夾
+  zh-CN: 尚未选择文件夹
+  de: Noch keine Ordner gewählt
+  es: Aún no hay carpetas elegidas
+  pt-BR: Nenhuma pasta escolhida ainda
+  ja: フォルダーがまだ選択されていません
+  ru: "Папки еще не выбраны"
+  fr: "Aucun dossier choisi pour l'instant"
+  ko: "아직 선택한 폴더가 없습니다"
+search.add_folder:
+  en: Add this folder
+  zh-TW: 加入這個資料夾
+  zh-CN: 添加当前文件夹
+  de: Diesen Ordner hinzufügen
+  es: Agregar esta carpeta
+  pt-BR: Adicionar esta pasta
+  ja: このフォルダーを追加
+  ru: "Добавить эту папку"
+  fr: "Ajouter ce dossier"
+  ko: "이 폴더 추가"
+search.remove_folder:
+  en: "Remove %{name}"
+  zh-TW: "移除 %{name}"
+  zh-CN: "移除 %{name}"
+  de: "%{name} entfernen"
+  es: "Quitar %{name}"
+  pt-BR: "Remover %{name}"
+  ja: "%{name} を削除"
+  ru: "Удалить %{name}"
+  fr: "Retirer %{name}"
+  ko: "%{name} 제거"
 search.forget_search:
   en: Remove saved search
   zh-TW: 移除已儲存的搜尋

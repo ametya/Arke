@@ -35,7 +35,7 @@ use std::io;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use nucleo::pattern::{CaseMatching, Normalization};
@@ -115,7 +115,7 @@ pub type TreeSource =
 enum Cmd {
     Start {
         generation: Gen,
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         show_hidden: bool,
         query: Query,
     },
@@ -241,11 +241,19 @@ impl SearchService {
 
     /// [`Self::start`] with a parsed query (to choose how names match, [`Query::names`]).
     pub fn start_parsed(&self, root: PathBuf, show_hidden: bool, query: Query) -> Gen {
+        self.start_folders(vec![root], show_hidden, query)
+    }
+
+    /// Starts a new search across `roots` (fresh walk of each). One root behaves exactly like
+    /// [`Self::start_parsed`]: hits are relative to it and `SearchResults::root` is that root.
+    /// Several roots are walked together and report `SearchResults::root` empty, with each hit's
+    /// `rel` its full path. Returns immediately.
+    pub fn start_folders(&self, roots: Vec<PathBuf>, show_hidden: bool, query: Query) -> Gen {
         self.run();
         let generation = self.next_gen();
         let _ = self.cmd.send(Cmd::Start {
             generation,
-            root,
+            roots,
             show_hidden,
             query,
         });
@@ -304,7 +312,7 @@ struct Progress {
 
 struct Active {
     generation: Gen,
-    root: PathBuf,
+    roots: Vec<PathBuf>,
     show_hidden: bool,
     query: Query,
     walk: Walk,
@@ -398,18 +406,18 @@ impl Coordinator {
         match cmd {
             Cmd::Start {
                 generation,
-                root,
+                roots,
                 show_hidden,
                 query,
-            } => self.restart(generation, root, show_hidden, query),
+            } => self.restart(generation, roots, show_hidden, query),
             Cmd::Query { generation, query } => {
                 let Some(a) = self.active.as_mut() else {
                     return;
                 };
                 if !a.query.same_filters(&query) {
                     // Filters decide what the walk adds: walk again.
-                    let (root, show_hidden) = (a.root.clone(), a.show_hidden);
-                    self.restart(generation, root, show_hidden, query);
+                    let (roots, show_hidden) = (a.roots.clone(), a.show_hidden);
+                    self.restart(generation, roots, show_hidden, query);
                     return;
                 }
                 if let Some(nucleo) = self.nucleo.as_mut() {
@@ -443,8 +451,8 @@ impl Coordinator {
         }
     }
 
-    /// Fresh walk of `root` for `query`.
-    fn restart(&mut self, generation: Gen, root: PathBuf, show_hidden: bool, query: Query) {
+    /// Fresh walk of `roots` for `query`.
+    fn restart(&mut self, generation: Gen, roots: Vec<PathBuf>, show_hidden: bool, query: Query) {
         // Stop the old walk first (dropping Walk cancels it), then clear nucleo.
         drop(self.active.take());
         self.made.clear();
@@ -455,14 +463,21 @@ impl Coordinator {
         nucleo.restart(true);
         reparse(nucleo, &pattern_text(&query), false);
         let found = Arc::new(Found::new(Arc::clone(&self.footprint)));
-        let walk = spawn_walk(
-            Arc::clone(&self.fs),
-            WalkSpec {
-                root: root.clone(),
+        let multi = roots.len() > 1;
+        let specs = roots
+            .iter()
+            .cloned()
+            .map(|root| WalkSpec {
+                root,
                 show_hidden,
                 query: query.clone(),
                 index: self.index.clone(),
-            },
+                full_paths: multi,
+            })
+            .collect();
+        let walk = spawn_walks(
+            Arc::clone(&self.fs),
+            specs,
             Sink {
                 injector: nucleo.injector(),
                 found: Arc::clone(&found),
@@ -471,7 +486,7 @@ impl Coordinator {
         );
         self.active = Some(Active {
             generation,
-            root,
+            roots,
             show_hidden,
             query,
             walk,
@@ -627,9 +642,13 @@ fn snapshot(
         (hits, 0)
     };
     let p = &a.walk.progress;
+    let root = match a.roots.as_slice() {
+        [root] => root.clone(),
+        _ => PathBuf::new(),
+    };
     SearchResults {
         generation: a.generation,
-        root: a.root.clone(),
+        root,
         hits: Arc::new(hits),
         matched,
         scanned: p.scanned.load(Ordering::Relaxed),
@@ -649,51 +668,100 @@ struct WalkSpec {
     query: Query,
     /// Takes the place of the walk where it covers the root.
     index: Option<TreeSource>,
+    /// Several roots are searched together: each hit's path is its full path (the root joined
+    /// with its path below it) instead of a path relative to the root.
+    full_paths: bool,
 }
 
 /// Where a walk puts what it finds: kept in `found`, handed to nucleo by its handle.
+#[derive(Clone)]
 struct Sink {
     injector: Injector<Kept>,
     found: Arc<Found>,
 }
 
-fn spawn_walk(fs: Arc<dyn Fs>, spec: WalkSpec, sink: Sink, notify: Notify) -> Walk {
+fn spawn_walks(fs: Arc<dyn Fs>, specs: Vec<WalkSpec>, sink: Sink, notify: Notify) -> Walk {
     let cancel = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(Progress::default());
     let walk = Walk {
         cancel: Arc::clone(&cancel),
         progress: Arc::clone(&progress),
     };
-    let spawned = std::thread::Builder::new()
-        .name("search-walk".into())
-        .spawn(move || {
-            walk_tree(&fs, &spec, &sink, &cancel, &progress);
-            sink.found.settle();
-            progress.done.store(true, Ordering::Release);
-            notify();
-        });
-    if let Err(err) = spawned {
-        log::error!("failed to spawn search walker thread: {err}");
-        walk.progress.done.store(true, Ordering::Release);
+    if specs.is_empty() {
+        progress.done.store(true, Ordering::Release);
+        return walk;
+    }
+    let remaining = Arc::new(AtomicUsize::new(specs.len()));
+    for spec in specs {
+        let (
+            thread_fs,
+            thread_sink,
+            thread_notify,
+            thread_cancel,
+            thread_progress,
+            thread_remaining,
+        ) = (
+            Arc::clone(&fs),
+            sink.clone(),
+            Arc::clone(&notify),
+            Arc::clone(&cancel),
+            Arc::clone(&progress),
+            Arc::clone(&remaining),
+        );
+        let spawned = std::thread::Builder::new()
+            .name("search-walk".into())
+            .spawn(move || {
+                walk_tree(
+                    &thread_fs,
+                    &spec,
+                    &thread_sink,
+                    &thread_cancel,
+                    &thread_progress,
+                );
+                finish_walk(
+                    &thread_remaining,
+                    &thread_sink,
+                    &thread_progress,
+                    &thread_notify,
+                );
+            });
+        if let Err(err) = spawned {
+            log::error!("failed to spawn search walker thread: {err}");
+            finish_walk(&remaining, &sink, &progress, &notify);
+        }
     }
     walk
+}
+
+/// One root's walk ended: when the last does, the search is done and its results final.
+fn finish_walk(remaining: &AtomicUsize, sink: &Sink, progress: &Progress, notify: &Notify) {
+    if remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
+        sink.found.settle();
+        progress.done.store(true, Ordering::Release);
+        notify();
+    }
 }
 
 /// An item a search came across.
 #[derive(Clone, Copy)]
 enum Came<'a> {
     /// Listed from the disk, or in the pane's listing: in the folder `prefix` (its path below the
-    /// root with the separator after it; empty for the root).
+    /// root with the separator after it; empty for the root; the full folder path for a
+    /// multi-root search).
     Listed { prefix: &'a str, entry: &'a Entry },
-    /// Handed over by the index.
-    Indexed(&'a TreeItem<'a>),
+    /// Handed over by the index. `full_root` is the root it is below when several roots are
+    /// searched together, so its path is made full.
+    Indexed {
+        item: &'a TreeItem<'a>,
+        full_root: Option<&'a Path>,
+    },
 }
 
 impl Came<'_> {
     fn name(&self) -> &str {
         match self {
             Self::Listed { entry, .. } => &entry.name,
-            Self::Indexed(item) => item.name,
+            Self::Indexed { item, .. } => item.name,
         }
     }
 
@@ -702,11 +770,12 @@ impl Came<'_> {
     fn entry(&self) -> Cow<'_, Entry> {
         match self {
             Self::Listed { entry, .. } => Cow::Borrowed(*entry),
-            Self::Indexed(item) => Cow::Owned(item.entry()),
+            Self::Indexed { item, .. } => Cow::Owned(item.entry()),
         }
     }
 
-    /// Its path below the root: the index's, or made in `buf`.
+    /// Its path below the root (the full path for a multi-root search): the index's, or made in
+    /// `buf`.
     fn rel<'b>(&'b self, buf: &'b mut String) -> &'b str {
         match self {
             Self::Listed { prefix, entry } => {
@@ -715,7 +784,20 @@ impl Came<'_> {
                 buf.push_str(&entry.name);
                 buf.as_str()
             }
-            Self::Indexed(item) => item.rel,
+            Self::Indexed {
+                item,
+                full_root: None,
+            } => item.rel,
+            Self::Indexed {
+                item,
+                full_root: Some(root),
+            } => {
+                let prefix = full_folder_prefix(root, &rel_path(item.folder_prefix()));
+                buf.clear();
+                buf.push_str(&prefix);
+                buf.push_str(item.name);
+                buf.as_str()
+            }
         }
     }
 }
@@ -725,7 +807,14 @@ impl Came<'_> {
 fn keep(sink: &Sink, progress: &Progress, came: Came<'_>, buf: &mut String) -> ControlFlow<()> {
     let kept = match came {
         Came::Listed { prefix, entry } => sink.found.keep_listed(prefix, entry, None),
-        Came::Indexed(item) => sink.found.keep_indexed(item),
+        Came::Indexed { item, full_root } => {
+            if let Some(root) = full_root {
+                let prefix = full_folder_prefix(root, &rel_path(item.folder_prefix()));
+                sink.found.keep_indexed(item, &prefix)
+            } else {
+                sink.found.keep_indexed(item, item.folder_prefix())
+            }
+        }
     };
     let Some(kept) = kept else {
         return ControlFlow::Break(());
@@ -842,7 +931,11 @@ fn walk_tree(
                     if cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    let path = spec.root.join(&rel);
+                    let path = if spec.full_paths {
+                        PathBuf::from(&rel)
+                    } else {
+                        spec.root.join(&rel)
+                    };
                     let line = matcher.find_in(&**fs, &path, cancel);
                     progress.read.fetch_add(1, Ordering::Relaxed);
                     let Some(line) = line else {
@@ -931,6 +1024,21 @@ fn rel_path(key: &str) -> PathBuf {
     key.split('\\').filter(|part| !part.is_empty()).collect()
 }
 
+/// The full path of the folder `rel_dir` below `root`, with the separator after it (the root
+/// itself when `rel_dir` is empty). For a multi-root search, whose hits carry full paths.
+fn full_folder_prefix(root: &Path, rel_dir: &Path) -> String {
+    let path = if rel_dir.as_os_str().is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel_dir)
+    };
+    let mut text = path.to_string_lossy().into_owned();
+    if !text.chars().last().is_some_and(std::path::is_separator) {
+        text.push(std::path::MAIN_SEPARATOR);
+    }
+    text
+}
+
 /// What the index made of a search's root.
 enum FromIndex {
     /// It handed over what it has there; it doesn't enter these folders.
@@ -962,7 +1070,11 @@ fn from_index(
         progress.scanned.fetch_add(1, Ordering::Relaxed);
         // Only a filter needs the item's entry made.
         if (!filtered || entry_accepted(&spec.query, &item.entry()))
-            && found(Came::Indexed(item)).is_break()
+            && found(Came::Indexed {
+                item,
+                full_root: spec.full_paths.then_some(spec.root.as_path()),
+            })
+            .is_break()
         {
             progress.truncated.store(true, Ordering::Relaxed);
             stopped = true;
@@ -1022,8 +1134,10 @@ fn walk_items(
             continue;
         };
         // The folder's path below the root with the separator after it, made once for all its
-        // items.
-        let prefix = if rel_dir.as_os_str().is_empty() {
+        // items; the full folder path when several roots are searched together.
+        let prefix = if spec.full_paths {
+            full_folder_prefix(&spec.root, &rel_dir)
+        } else if rel_dir.as_os_str().is_empty() {
             String::new()
         } else {
             let mut prefix = rel_dir.to_string_lossy().into_owned();
@@ -1266,6 +1380,214 @@ mod tests {
         // Blank query shows nothing.
         let g = svc.set_query("", Clock::default());
         assert!(settle(&rx, g).hits.is_empty());
+    }
+
+    /// Several chosen folders are searched together: every hit carries its full path and
+    /// `SearchResults::root` is empty, so `root.join(rel)` is still the hit's path. Changing a
+    /// filter walks the same roots again, and path queries match the full path.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn multi_root_search_finds_files_in_each_root_with_full_paths() {
+        let fs = FakeFs::new();
+        fs.insert_dir(
+            r"C:\one",
+            vec![dir("sub"), file("report-one.txt"), file("other.txt")],
+        );
+        fs.insert_dir(r"C:\one\sub", vec![file("report-one.txt")]);
+        fs.insert_dir(r"C:\two", vec![file("report-two.txt"), dir("deep")]);
+        fs.insert_dir(r"C:\two\deep", vec![file("report-deep.md")]);
+        let (sink, rx) = collect();
+        let svc = SearchService::new(fs, sink);
+        let roots = || vec![PathBuf::from(r"C:\one"), PathBuf::from(r"C:\two")];
+        let g = svc.start_folders(roots(), false, Query::parse("report", Clock::default()));
+        let r = settle(&rx, g);
+        assert_eq!(r.root, PathBuf::new());
+        assert_eq!(
+            sorted(&r),
+            [
+                r"C:\one\report-one.txt",
+                r"C:\one\sub\report-one.txt",
+                r"C:\two\deep\report-deep.md",
+                r"C:\two\report-two.txt",
+            ]
+        );
+        assert_eq!(r.matched, 4);
+        assert_eq!(r.scanned, 7, "both roots' walks counted");
+
+        // Changing a filter walks the same roots again and keeps full paths.
+        let g = svc.set_query("report ext:txt", Clock::default());
+        let r = settle(&rx, g);
+        assert_eq!(r.root, PathBuf::new());
+        assert_eq!(
+            sorted(&r),
+            [
+                r"C:\one\report-one.txt",
+                r"C:\one\sub\report-one.txt",
+                r"C:\two\report-two.txt",
+            ]
+        );
+
+        // A path query matches the full path (including the root's folder name).
+        let g = svc.set_query(r"one\sub\report", Clock::default());
+        assert_eq!(rels(&settle(&rx, g)), [r"C:\one\sub\report-one.txt"]);
+    }
+
+    /// One root through `start_folders` keeps `start_parsed`'s behavior: paths relative to the
+    /// root and `SearchResults::root` set to it.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn single_root_start_folders_keeps_relative_paths() {
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\one", vec![dir("sub")]);
+        fs.insert_dir(r"C:\one\sub", vec![file("report.txt")]);
+        let (sink, rx) = collect();
+        let svc = SearchService::new(fs, sink);
+        let g = svc.start_folders(
+            vec![PathBuf::from(r"C:\one")],
+            false,
+            Query::parse("report", Clock::default()),
+        );
+        let r = settle(&rx, g);
+        assert_eq!(r.root, PathBuf::from(r"C:\one"));
+        assert_eq!(rels(&r), [r"sub\report.txt"]);
+    }
+
+    /// A content search reads files under each root and reports their full paths.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn multi_root_content_search_reads_each_root() {
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\a", vec![file("one.txt")]);
+        fs.insert_dir(r"C:\b", vec![dir("deep"), file("skip.txt")]);
+        fs.insert_dir(r"C:\b\deep", vec![file("two.txt")]);
+        fs.set_content(r"C:\a\one.txt", b"needle in a\n".to_vec());
+        fs.set_content(r"C:\b\deep\two.txt", b"needle in b\n".to_vec());
+        fs.set_content(r"C:\b\skip.txt", b"nothing here\n".to_vec());
+        let (sink, rx) = collect();
+        let svc = SearchService::new(fs, sink);
+        let g = svc.start_folders(
+            vec![PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")],
+            false,
+            Query::parse("content:needle", Clock::default()),
+        );
+        let r = settle(&rx, g);
+        assert!(r.contents);
+        assert_eq!(r.root, PathBuf::new());
+        let mut found: Vec<(String, String)> = r
+            .hits
+            .iter()
+            .map(|h| {
+                (
+                    h.rel.to_string(),
+                    h.snippet.as_deref().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (r"C:\a\one.txt".to_owned(), "needle in a".to_owned()),
+                (r"C:\b\deep\two.txt".to_owned(), "needle in b".to_owned()),
+            ]
+        );
+        assert_eq!(r.read, 3);
+    }
+
+    /// An index source covering each chosen root stands in for walking each of them.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn multi_root_index_source_covers_each_root() {
+        let fs = FakeFs::new();
+        let asked = Arc::new(AtomicU32::new(0));
+        let a = indexed(
+            r"C:\ia",
+            vec![("a-plan.txt", file("a-plan.txt"))],
+            &[],
+            &asked,
+        );
+        let b = indexed(
+            r"C:\ib",
+            vec![(r"deep\b-plan.txt", file("b-plan.txt"))],
+            &[],
+            &asked,
+        );
+        let source: TreeSource = Arc::new(
+            move |root: &Path, show_hidden: bool, cancel: &AtomicBool, found: &mut ItemSink<'_>| {
+                a(root, show_hidden, cancel, &mut *found)
+                    .or_else(|| b(root, show_hidden, cancel, found))
+            },
+        );
+        let (sink, rx) = collect();
+        let svc = SearchService::with_index(Arc::clone(&fs) as Arc<dyn Fs>, sink, Some(source));
+        let g = svc.start_folders(
+            vec![PathBuf::from(r"C:\ia"), PathBuf::from(r"C:\ib")],
+            false,
+            Query::parse("plan", Clock::default()),
+        );
+        let r = settle(&rx, g);
+        assert_eq!(r.root, PathBuf::new());
+        assert_eq!(sorted(&r), [r"C:\ia\a-plan.txt", r"C:\ib\deep\b-plan.txt"]);
+        assert_eq!(fs.read_dir_calls(), 0, "both roots came from the index");
+    }
+
+    /// Stopping a multi-root search cancels every root's walk.
+    #[test]
+    fn multi_root_stop_cancels_all_roots() {
+        let fs = FakeFs::new();
+        let (started_tx, started_rx) = flume::unbounded();
+        let (canceled_tx, canceled_rx) = flume::unbounded();
+        let source: TreeSource = Arc::new(
+            move |root: &Path, _: bool, cancel: &AtomicBool, found: &mut ItemSink<'_>| {
+                if root != Path::new(r"C:\a") && root != Path::new(r"C:\b") {
+                    return None;
+                }
+                let _ = started_tx.send(root.to_path_buf());
+                let mut i = 0u64;
+                loop {
+                    if cancel.load(Ordering::Relaxed) {
+                        let _ = canceled_tx.send(root.to_path_buf());
+                        return None;
+                    }
+                    let name = format!("f{i}.txt");
+                    let entry = file(&name);
+                    if found(&tree_item(&name, &entry)).is_break() {
+                        let _ = canceled_tx.send(root.to_path_buf());
+                        return None;
+                    }
+                    i += 1;
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            },
+        );
+        let (sink, _rx) = collect();
+        let svc = SearchService::with_index(fs, sink, Some(source));
+        let _g = svc.start_folders(
+            vec![PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")],
+            false,
+            Query::parse("f1", Clock::default()),
+        );
+        let mut started = Vec::new();
+        for _ in 0..2 {
+            started.push(
+                started_rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("both roots started"),
+            );
+        }
+        started.sort();
+        assert_eq!(started, [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")]);
+        svc.stop();
+        let mut canceled = Vec::new();
+        for _ in 0..2 {
+            canceled.push(
+                canceled_rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .expect("both roots stopped"),
+            );
+        }
+        canceled.sort();
+        assert_eq!(canceled, [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")]);
     }
 
     /// #217: Chinese names are found by their pinyin, full or initials, Simplified and
@@ -1802,6 +2124,7 @@ mod tests {
             show_hidden: false,
             query: Query::parse("x", Clock::default()),
             index: None,
+            full_paths: false,
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = flume::bounded(1);
