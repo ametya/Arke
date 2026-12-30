@@ -1369,6 +1369,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the shortcuts last applied; read when the settings change",
     ),
     (
+        "cloud_accounts.rs CloudAccounts",
+        "OAuth flows and status; the Cloud accounts settings page follows it once that page \
+         exists",
+    ),
+    (
         "explorer/dnd.rs DraggingOutside",
         "set and removed with a window refresh (`Workspace`'s hand-off to Windows)",
     ),

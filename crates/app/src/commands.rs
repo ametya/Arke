@@ -744,6 +744,7 @@ impl Global for Applied {}
 
 /// Binds the keys and keeps them in step with the settings: a change of shortcuts rebinds at once.
 pub(crate) fn init(store: &Entity<SettingsStore>, cx: &mut App) {
+    crate::cloud_accounts::CloudAccounts::install(cx);
     apply(store, cx);
     cx.observe(store, |store, cx| apply(&store, cx)).detach();
 }

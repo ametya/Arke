@@ -29,6 +29,12 @@ pub(super) fn links_for_paths(
     links_for_paths_in(transport, tokens, settings, provider, paths, &detected)
 }
 
+/// The provider's selected roots from Settings, limited to roots detected on this PC.
+pub(super) fn selected_roots(provider: CloudProvider, settings: &Settings) -> Vec<PathBuf> {
+    let detected = provider_roots(provider);
+    selected_roots_in(provider, settings, &detected)
+}
+
 /// [`links_for_paths`] with the detected roots given, so tests can use their own roots.
 fn links_for_paths_in(
     transport: &dyn Transport,
@@ -41,7 +47,7 @@ fn links_for_paths_in(
     if !provider_supported(provider) {
         return Err(CloudError::NotConfigured);
     }
-    let selected = selected_roots(provider, settings, detected);
+    let selected = selected_roots_in(provider, settings, detected);
     let mut links = Vec::with_capacity(paths.len());
     for path in paths {
         let root = root_for_path(&selected, path).ok_or_else(|| {
@@ -61,8 +67,8 @@ fn links_for_paths_in(
     Ok(links)
 }
 
-/// The provider's selected roots from Settings, limited to roots still detected on this PC.
-fn selected_roots(
+/// [`selected_roots`] with the detected roots given, so tests can use their own roots.
+fn selected_roots_in(
     provider: CloudProvider,
     settings: &Settings,
     detected: &[PathBuf],

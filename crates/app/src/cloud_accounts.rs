@@ -1,22 +1,33 @@
 //! Cloud account links: OAuth 2.0 PKCE for Dropbox and Google Drive, tokens in the platform
 //! secret store, and share-link creation. OneDrive stays on Windows' shell extension.
 
-#![expect(
-    dead_code,
-    reason = "cloud link APIs are wired into Settings and Copy cloud link next"
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "cloud accounts settings page and Copy cloud link integration follow"
+    )
 )]
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::io::{Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use arke_remote::creds::SecretStore;
 use arke_remote::dav::{Body, Request, Transport};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use parking_lot::Mutex;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::cloud_places::CloudProvider;
+use crate::cloud_places::{CloudProvider, root_for_path};
+use crate::settings::Settings;
 
 mod share;
 
@@ -177,6 +188,12 @@ pub(crate) fn pkce_pair() -> Result<(String, String), CloudError> {
 /// `base64url(SHA-256(verifier))` without padding (RFC 7636 S256).
 pub(crate) fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+fn random_state() -> Result<String, CloudError> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|err| CloudError::Network(err.to_string()))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 /// The provider's authorization URL for the browser.
@@ -516,10 +533,460 @@ pub(crate) fn ensure_fresh(
     }
 }
 
+/// The app-level cloud accounts service: owns OAuth flows, status and token access.
+#[derive(Clone)]
+pub(crate) struct CloudAccounts(Arc<Inner>);
+
+impl gpui::Global for CloudAccounts {}
+
+struct Inner {
+    transport: Option<Arc<dyn Transport>>,
+    secrets: Arc<dyn SecretStore>,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    statuses: HashMap<CloudProvider, CloudStatus>,
+    flows: HashMap<CloudProvider, Flow>,
+    next_flow: u64,
+}
+
+struct Flow {
+    id: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+struct FlowJob {
+    provider: CloudProvider,
+    app: CloudAppConfig,
+    redirect_uri: String,
+    verifier: String,
+    state: String,
+    listener: TcpListener,
+    id: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+const FLOW_TIMEOUT: Duration = Duration::from_secs(300);
+const SUCCESS_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Arke</title></head><body><p>You can close this tab and return to Arke.</p></body></html>";
+const ERROR_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Arke</title></head><body><p>Arke could not connect the account. You can close this tab and try again.</p></body></html>";
+
+impl CloudAccounts {
+    /// A service using `transport` for API calls and `secrets` for tokens and app secrets.
+    pub(crate) fn new(
+        transport: Option<Arc<dyn Transport>>,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            transport,
+            secrets,
+            state: Mutex::new(State::default()),
+        }))
+    }
+
+    /// Installs the app's global service once, using the platform HTTP transport and secret store.
+    pub(crate) fn install(cx: &mut gpui::App) {
+        if cx.try_global::<Self>().is_some() {
+            return;
+        }
+        let transport = crate::platform::sys::webdav_transport();
+        let secrets = Arc::new(crate::platform::sys::SystemSecrets);
+        cx.set_global(Self::new(transport, secrets));
+    }
+
+    /// The connection state of `provider`.
+    pub(crate) fn status(&self, provider: CloudProvider) -> CloudStatus {
+        let cached = self.0.state.lock().statuses.get(&provider).cloned();
+        if let Some(status) = cached {
+            return status;
+        }
+        let loaded = provider_supported(provider)
+            && load_tokens(self.0.secrets.as_ref(), provider).is_some();
+        let mut state = self.0.state.lock();
+        if let Some(status) = state.statuses.get(&provider).cloned() {
+            return status;
+        }
+        let status = if loaded {
+            CloudStatus::Connected
+        } else {
+            CloudStatus::NotConnected
+        };
+        state.statuses.insert(provider, status.clone());
+        status
+    }
+
+    fn set_status(&self, provider: CloudProvider, status: CloudStatus) {
+        self.0.state.lock().statuses.insert(provider, status);
+    }
+
+    /// The saved app/client secret for `provider`.
+    pub(crate) fn app_secret(&self, provider: CloudProvider) -> Option<String> {
+        self.0
+            .secrets
+            .load_named(secret_key(provider))
+            .filter(|secret| !secret.trim().is_empty())
+    }
+
+    /// Saves or forgets the app/client secret for `provider`, checking it reads back.
+    pub(crate) fn save_app_secret(
+        &self,
+        provider: CloudProvider,
+        secret: Option<&str>,
+    ) -> Result<(), CloudError> {
+        if !provider_supported(provider) {
+            return Err(CloudError::NotConfigured);
+        }
+        if let Some(secret) = secret.map(str::trim).filter(|secret| !secret.is_empty()) {
+            save_named_verified(self.0.secrets.as_ref(), secret_key(provider), secret)
+        } else {
+            self.0.secrets.forget_named(secret_key(provider));
+            Ok(())
+        }
+    }
+
+    /// Starts the OAuth flow for `provider` and returns the browser URL. The flow keeps running
+    /// in the background until the callback, Cancel, or timeout.
+    pub(crate) fn begin_connect(
+        &self,
+        provider: CloudProvider,
+        app: CloudAppConfig,
+    ) -> Result<String, CloudError> {
+        if !provider_supported(provider) {
+            return Err(CloudError::NotConfigured);
+        }
+        if app.client_id.trim().is_empty() {
+            return Err(CloudError::NotConfigured);
+        }
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|err| CloudError::Network(format!("cannot listen on 127.0.0.1: {err}")))?;
+        let port = listener
+            .local_addr()
+            .map_err(|err| CloudError::Network(err.to_string()))?
+            .port();
+        let redirect_uri = format!("http://127.0.0.1:{port}/callback");
+        let (verifier, challenge) = pkce_pair()?;
+        let oauth_state = random_state()?;
+        let url = auth_url(provider, &app, &redirect_uri, &oauth_state, &challenge)?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flow_id = {
+            let mut state = self.0.state.lock();
+            state.next_flow = state.next_flow.wrapping_add(1);
+            let id = state.next_flow;
+            if let Some(previous) = state.flows.remove(&provider) {
+                previous.cancel.store(true, Ordering::SeqCst);
+            }
+            state.flows.insert(
+                provider,
+                Flow {
+                    id,
+                    cancel: Arc::clone(&cancel),
+                },
+            );
+            state.statuses.insert(provider, CloudStatus::Waiting);
+            id
+        };
+        let inner = Arc::clone(&self.0);
+        let job = FlowJob {
+            provider,
+            app,
+            redirect_uri,
+            verifier,
+            state: oauth_state,
+            listener,
+            id: flow_id,
+            cancel,
+        };
+        let spawned = std::thread::Builder::new()
+            .name("cloud-oauth".into())
+            .spawn(move || run_flow(inner, job));
+        if let Err(err) = spawned {
+            let mut state = self.0.state.lock();
+            if state
+                .flows
+                .get(&provider)
+                .is_some_and(|flow| flow.id == flow_id)
+            {
+                state.flows.remove(&provider);
+                state.statuses.insert(
+                    provider,
+                    CloudStatus::Error(format!("cannot start OAuth thread: {err}")),
+                );
+            }
+            drop(state);
+            return Err(CloudError::Network(format!(
+                "cannot start OAuth thread: {err}"
+            )));
+        }
+        Ok(url)
+    }
+
+    /// Stops the waiting OAuth flow for `provider` and closes its listener.
+    pub(crate) fn cancel(&self, provider: CloudProvider) {
+        let mut state = self.0.state.lock();
+        if let Some(flow) = state.flows.remove(&provider) {
+            flow.cancel.store(true, Ordering::SeqCst);
+        }
+        state.statuses.insert(provider, CloudStatus::NotConnected);
+    }
+
+    /// Forgets the stored tokens for `provider` and stops any waiting flow.
+    pub(crate) fn disconnect(&self, provider: CloudProvider) {
+        let mut state = self.0.state.lock();
+        if let Some(flow) = state.flows.remove(&provider) {
+            flow.cancel.store(true, Ordering::SeqCst);
+        }
+        state.statuses.insert(provider, CloudStatus::NotConnected);
+        drop(state);
+        forget_tokens(self.0.secrets.as_ref(), provider);
+    }
+
+    /// Creates share links for `paths` through the connected provider API, refreshing tokens
+    /// when near expiry or rejected once with 401.
+    pub(crate) fn share_links(
+        &self,
+        settings: &Settings,
+        paths: &[PathBuf],
+    ) -> Result<Vec<String>, CloudError> {
+        let provider = provider_for_paths(settings, paths)?;
+        let transport = self
+            .0
+            .transport
+            .as_deref()
+            .ok_or_else(|| CloudError::Network("HTTP is unavailable".into()))?;
+        let client_id = match provider {
+            CloudProvider::Dropbox => settings.cloud_dropbox_app_key.trim().to_owned(),
+            CloudProvider::GoogleDrive => settings.cloud_google_client_id.trim().to_owned(),
+            CloudProvider::OneDrive => String::new(),
+        };
+        let app = CloudAppConfig {
+            client_id,
+            client_secret: self.app_secret(provider),
+        };
+        let tokens = match ensure_fresh(transport, self.0.secrets.as_ref(), provider, &app) {
+            Ok(tokens) => tokens,
+            Err(err) => {
+                self.note_share_error(provider, &err);
+                return Err(err);
+            }
+        };
+        match share::links_for_paths(transport, &tokens, settings, provider, paths) {
+            Ok(links) => {
+                self.set_status(provider, CloudStatus::Connected);
+                Ok(links)
+            }
+            Err(err) if is_unauthorized(&err) => {
+                let updated = match refresh_tokens(transport, provider, &app, &tokens) {
+                    Ok(updated) => updated,
+                    Err(err) => {
+                        self.note_share_error(provider, &err);
+                        return Err(err);
+                    }
+                };
+                if let Err(err) = save_tokens(self.0.secrets.as_ref(), provider, &updated) {
+                    self.note_share_error(provider, &err);
+                    return Err(err);
+                }
+                match share::links_for_paths(transport, &updated, settings, provider, paths) {
+                    Ok(links) => {
+                        self.set_status(provider, CloudStatus::Connected);
+                        Ok(links)
+                    }
+                    Err(err) => {
+                        self.note_share_error(provider, &err);
+                        Err(err)
+                    }
+                }
+            }
+            Err(err) => {
+                self.note_share_error(provider, &err);
+                Err(err)
+            }
+        }
+    }
+
+    fn note_share_error(&self, provider: CloudProvider, err: &CloudError) {
+        match err {
+            CloudError::Reconnect => {
+                forget_tokens(self.0.secrets.as_ref(), provider);
+                self.set_status(provider, CloudStatus::Reconnect);
+            }
+            CloudError::NotConnected => self.set_status(provider, CloudStatus::NotConnected),
+            _ => {}
+        }
+    }
+}
+
+fn is_unauthorized(err: &CloudError) -> bool {
+    matches!(err, CloudError::Provider(message) if message.starts_with("HTTP 401"))
+}
+
+fn provider_for_paths(settings: &Settings, paths: &[PathBuf]) -> Result<CloudProvider, CloudError> {
+    let mut found: Option<CloudProvider> = None;
+    for path in paths {
+        let mut matching = [CloudProvider::Dropbox, CloudProvider::GoogleDrive]
+            .into_iter()
+            .filter(|provider| {
+                root_for_path(&share::selected_roots(*provider, settings), path).is_some()
+            });
+        let provider = matching.next().ok_or_else(|| {
+            CloudError::Mapping(format!(
+                "{} is not under a selected cloud root",
+                path.display()
+            ))
+        })?;
+        if matching.next().is_some() {
+            return Err(CloudError::Mapping(format!(
+                "{} matches more than one cloud provider",
+                path.display()
+            )));
+        }
+        match found {
+            None => found = Some(provider),
+            Some(seen) if seen == provider => {}
+            Some(_) => {
+                return Err(CloudError::Mapping(
+                    "paths are in different cloud providers".into(),
+                ));
+            }
+        }
+    }
+    found.ok_or_else(|| CloudError::Mapping("no paths to share".into()))
+}
+
+fn run_flow(inner: Arc<Inner>, job: FlowJob) {
+    let FlowJob {
+        provider,
+        app,
+        redirect_uri,
+        verifier,
+        state,
+        listener,
+        id,
+        cancel,
+    } = job;
+    let result = (|| -> Result<(), CloudError> {
+        let callback = accept_callback(&listener, &state, &cancel, FLOW_TIMEOUT)?;
+        drop(listener);
+        if cancel.load(Ordering::SeqCst) {
+            return Err(CloudError::Cancelled);
+        }
+        let transport = inner
+            .transport
+            .as_deref()
+            .ok_or_else(|| CloudError::Network("HTTP is unavailable".into()))?;
+        let tokens = exchange_code(
+            transport,
+            provider,
+            &app,
+            &redirect_uri,
+            &callback.code,
+            &verifier,
+        )?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err(CloudError::Cancelled);
+        }
+        save_tokens(inner.secrets.as_ref(), provider, &tokens).inspect_err(|_| {
+            forget_tokens(inner.secrets.as_ref(), provider);
+        })
+    })();
+    let mut current = inner.state.lock();
+    if current
+        .flows
+        .get(&provider)
+        .is_some_and(|flow| flow.id == id)
+    {
+        current.flows.remove(&provider);
+        let status = match result {
+            Ok(()) => CloudStatus::Connected,
+            Err(CloudError::Cancelled) => CloudStatus::NotConnected,
+            Err(CloudError::Reconnect) => CloudStatus::Reconnect,
+            Err(err) => CloudStatus::Error(err.to_string()),
+        };
+        current.statuses.insert(provider, status);
+    }
+}
+
+fn accept_callback(
+    listener: &TcpListener,
+    expected_state: &str,
+    cancel: &AtomicBool,
+    timeout: Duration,
+) -> Result<Callback, CloudError> {
+    listener
+        .set_nonblocking(true)
+        .map_err(|err| CloudError::Network(err.to_string()))?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(CloudError::Cancelled);
+        }
+        if Instant::now() >= deadline {
+            return Err(CloudError::Network("timed out waiting for browser".into()));
+        }
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 1024];
+                loop {
+                    match stream.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => {
+                            request.extend_from_slice(&buffer[..read]);
+                            if request.windows(4).any(|window| window == b"\r\n\r\n")
+                                || request.len() > 16 * 1024
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+                let text = String::from_utf8_lossy(&request);
+                let first_line = text.lines().next().unwrap_or_default();
+                let target = first_line.split_whitespace().nth(1).unwrap_or_default();
+                let (path, query) = target
+                    .split_once('?')
+                    .map_or((target, ""), |(path, query)| (path, query));
+                if path != "/callback" {
+                    let _ = respond(&mut stream, 404, "Not Found", ERROR_PAGE);
+                    continue;
+                }
+                match parse_callback(query, expected_state) {
+                    Ok(callback) => {
+                        let _ = respond(&mut stream, 200, "OK", SUCCESS_PAGE);
+                        return Ok(callback);
+                    }
+                    Err(err) => {
+                        let _ = respond(&mut stream, 400, "Bad Request", ERROR_PAGE);
+                        return Err(err);
+                    }
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(err) => return Err(CloudError::Network(err.to_string())),
+        }
+    }
+}
+
+fn respond(stream: &mut TcpStream, status: u16, reason: &str, body: &str) -> std::io::Result<()> {
+    let response = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes())?;
+    stream.flush()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, VecDeque};
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
 
     use arke_core::remote::RemoteUrl;
     use arke_remote::RemoteError;
@@ -527,6 +994,7 @@ mod tests {
     use parking_lot::Mutex;
 
     use super::*;
+    use crate::cloud_places::provider_roots;
 
     #[derive(Clone, Debug)]
     struct Recorded {
@@ -900,5 +1368,489 @@ mod tests {
         assert_eq!(fresh.refresh_token.as_deref(), Some("refresh-1"));
         assert!(fresh.expires_at.unwrap() > now_unix() + 60);
         assert_eq!(load_tokens(&store, CloudProvider::Dropbox), Some(fresh));
+    }
+
+    fn header<'a>(request: &'a Recorded, name: &str) -> Option<&'a str> {
+        request
+            .headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn port_from_redirect(url: &str) -> u16 {
+        let params = query_params(url);
+        let redirect = params["redirect_uri"].as_str();
+        redirect
+            .strip_prefix("http://127.0.0.1:")
+            .expect("loopback redirect")
+            .split('/')
+            .next()
+            .expect("port")
+            .parse()
+            .expect("port number")
+    }
+
+    fn http_get(port: u16, path: &str) -> String {
+        let mut stream =
+            std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect to loopback");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+    }
+
+    fn as_transport(fake: &Arc<FakeTransport>) -> Arc<dyn Transport> {
+        let cloned: Arc<FakeTransport> = Arc::clone(fake);
+        cloned
+    }
+
+    fn as_secrets(store: &Arc<FakeStore>) -> Arc<dyn SecretStore> {
+        let cloned: Arc<FakeStore> = Arc::clone(store);
+        cloned
+    }
+
+    fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if condition() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    fn dropbox_root_and_path() -> (PathBuf, PathBuf) {
+        let root = provider_roots(CloudProvider::Dropbox)
+            .into_iter()
+            .next()
+            .expect("a detected Dropbox root");
+        let path = root.join("Photos").join("a.jpg");
+        (root, path)
+    }
+
+    fn google_my_drive_root_and_path() -> (PathBuf, PathBuf) {
+        let root = provider_roots(CloudProvider::GoogleDrive)
+            .into_iter()
+            .find(|root| {
+                root.file_name()
+                    .and_then(std::ffi::OsStr::to_str)
+                    .is_some_and(|name| {
+                        name.eq_ignore_ascii_case("My Drive")
+                            || name
+                                .get(..10)
+                                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("My Drive ("))
+                    })
+            })
+            .expect("a detected My Drive root");
+        let path = root.join("Docs").join("a.txt");
+        (root, path)
+    }
+
+    #[test]
+    fn begin_connect_opens_listener_and_completes() {
+        let fake = Arc::new(FakeTransport::new(vec![Reply::Status(
+            200,
+            r#"{"access_token":"access-1","refresh_token":"refresh-1","expires_in":3600}"#,
+        )]));
+        let transport = as_transport(&fake);
+        let store = Arc::new(FakeStore::default());
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        let url = accounts
+            .begin_connect(
+                CloudProvider::Dropbox,
+                CloudAppConfig {
+                    client_id: "cid".into(),
+                    client_secret: Some("sec".into()),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Waiting
+        );
+        let params = query_params(&url);
+        let redirect = params["redirect_uri"].clone();
+        let state = params["state"].clone();
+        let challenge = params["code_challenge"].clone();
+        let port = port_from_redirect(&url);
+
+        // A stray request (a browser's favicon) gets a 404 and does not end the flow.
+        let not_found = http_get(port, "/favicon.ico");
+        assert!(not_found.starts_with("HTTP/1.1 404"), "{not_found}");
+
+        let response = http_get(port, &format!("/callback?code=code-123&state={state}"));
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        assert!(response.contains("You can close this tab"), "{response}");
+        assert!(wait_for(|| {
+            accounts.status(CloudProvider::Dropbox) == CloudStatus::Connected
+        }));
+
+        let stored = store.load_named(token_key(CloudProvider::Dropbox)).unwrap();
+        let tokens: Tokens = serde_json::from_str(&stored).unwrap();
+        assert_eq!(tokens.access_token, "access-1");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("refresh-1"));
+        let requests = fake.take_requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://api.dropboxapi.com/oauth2/token");
+        let form = decode_pairs(&requests[0].body);
+        assert_eq!(form["code"], "code-123");
+        assert_eq!(pkce_challenge(&form["code_verifier"]), challenge);
+        assert_eq!(form["redirect_uri"], redirect);
+        assert_eq!(form["client_id"], "cid");
+        assert_eq!(form["client_secret"], "sec");
+    }
+
+    #[test]
+    fn state_mismatch_and_cancel_store_nothing() {
+        let fake = Arc::new(FakeTransport::new(vec![]));
+        let transport = as_transport(&fake);
+        let store = Arc::new(FakeStore::default());
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        let url = accounts
+            .begin_connect(
+                CloudProvider::Dropbox,
+                CloudAppConfig {
+                    client_id: "cid".into(),
+                    client_secret: None,
+                },
+            )
+            .unwrap();
+        let port = port_from_redirect(&url);
+        let response = http_get(port, "/callback?code=code&state=wrong");
+        assert!(response.starts_with("HTTP/1.1 400"), "{response}");
+        assert!(response.contains("could not connect"), "{response}");
+        assert!(wait_for(|| {
+            matches!(
+                accounts.status(CloudProvider::Dropbox),
+                CloudStatus::Error(_)
+            )
+        }));
+        assert!(load_tokens(store.as_ref(), CloudProvider::Dropbox).is_none());
+        assert!(fake.take_requests().is_empty());
+
+        let url = accounts
+            .begin_connect(
+                CloudProvider::Dropbox,
+                CloudAppConfig {
+                    client_id: "cid".into(),
+                    client_secret: None,
+                },
+            )
+            .unwrap();
+        let port = port_from_redirect(&url);
+        accounts.cancel(CloudProvider::Dropbox);
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::NotConnected
+        );
+        assert!(wait_for(|| {
+            std::net::TcpStream::connect(("127.0.0.1", port)).is_err()
+        }));
+        assert!(load_tokens(store.as_ref(), CloudProvider::Dropbox).is_none());
+    }
+
+    #[test]
+    fn callback_timeout_closes_listener() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let cancel = AtomicBool::new(false);
+        let started = Instant::now();
+        let err =
+            accept_callback(&listener, "state", &cancel, Duration::from_millis(120)).unwrap_err();
+        assert!(matches!(err, CloudError::Network(_)));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn app_secret_readback_failure_is_storage_error() {
+        let store = Arc::new(FakeStore::default());
+        let accounts = CloudAccounts::new(None, as_secrets(&store));
+        store.fail_writes.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            accounts.save_app_secret(CloudProvider::Dropbox, Some("shh")),
+            Err(CloudError::Storage(_))
+        ));
+        assert_eq!(accounts.app_secret(CloudProvider::Dropbox), None);
+
+        store.fail_writes.store(false, Ordering::SeqCst);
+        accounts
+            .save_app_secret(CloudProvider::Dropbox, Some("shh"))
+            .unwrap();
+        assert_eq!(
+            accounts.app_secret(CloudProvider::Dropbox).as_deref(),
+            Some("shh")
+        );
+        accounts
+            .save_app_secret(CloudProvider::Dropbox, None)
+            .unwrap();
+        assert_eq!(accounts.app_secret(CloudProvider::Dropbox), None);
+        assert!(matches!(
+            accounts.save_app_secret(CloudProvider::OneDrive, Some("x")),
+            Err(CloudError::NotConfigured)
+        ));
+    }
+
+    #[test]
+    fn disconnect_forgets_tokens_and_status() {
+        let store = Arc::new(FakeStore::default());
+        let tokens = Tokens {
+            access_token: "a".into(),
+            refresh_token: Some("r".into()),
+            expires_at: None,
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &tokens).unwrap();
+        let accounts = CloudAccounts::new(None, as_secrets(&store));
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Connected
+        );
+        accounts.disconnect(CloudProvider::Dropbox);
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::NotConnected
+        );
+        assert!(load_tokens(store.as_ref(), CloudProvider::Dropbox).is_none());
+    }
+
+    #[test]
+    fn share_links_refreshes_expired_token_once() {
+        let (root, path) = dropbox_root_and_path();
+        let settings = Settings {
+            cloud_dropbox_app_key: "cid".into(),
+            cloud_dropbox_roots: vec![root],
+            ..Settings::default()
+        };
+        let store = Arc::new(FakeStore::default());
+        store.put(secret_key(CloudProvider::Dropbox), "sec");
+        let near = Tokens {
+            access_token: "old".into(),
+            refresh_token: Some("refresh-1".into()),
+            expires_at: Some(now_unix() + 30),
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &near).unwrap();
+        let fake = Arc::new(FakeTransport::new(vec![
+            Reply::Status(200, r#"{"access_token":"new-access","expires_in":3600}"#),
+            Reply::Status(200, r#"{"url":"https://www.dropbox.com/s/new/a.jpg"}"#),
+        ]));
+        let transport = as_transport(&fake);
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        let links = accounts
+            .share_links(&settings, std::slice::from_ref(&path))
+            .unwrap();
+        assert_eq!(links, ["https://www.dropbox.com/s/new/a.jpg"]);
+        let requests = fake.take_requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].url, "https://api.dropboxapi.com/oauth2/token");
+        let form = decode_pairs(&requests[0].body);
+        assert_eq!(form["grant_type"], "refresh_token");
+        assert_eq!(form["refresh_token"], "refresh-1");
+        assert_eq!(form["client_id"], "cid");
+        assert_eq!(form["client_secret"], "sec");
+        assert_eq!(
+            requests[1].url,
+            "https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings"
+        );
+        assert_eq!(
+            header(&requests[1], "Authorization"),
+            Some("Bearer new-access")
+        );
+        let stored = load_tokens(store.as_ref(), CloudProvider::Dropbox).unwrap();
+        assert_eq!(stored.access_token, "new-access");
+        assert_eq!(stored.refresh_token.as_deref(), Some("refresh-1"));
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Connected
+        );
+    }
+
+    #[test]
+    fn share_links_retries_once_after_401() {
+        let (root, path) = dropbox_root_and_path();
+        let settings = Settings {
+            cloud_dropbox_app_key: "cid".into(),
+            cloud_dropbox_roots: vec![root],
+            ..Settings::default()
+        };
+        let store = Arc::new(FakeStore::default());
+        store.put(secret_key(CloudProvider::Dropbox), "sec");
+        let far = Tokens {
+            access_token: "old".into(),
+            refresh_token: Some("refresh-1".into()),
+            expires_at: Some(now_unix() + 3600),
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &far).unwrap();
+        let fake = Arc::new(FakeTransport::new(vec![
+            Reply::Status(
+                401,
+                r#"{"error_summary":"expired_access_token/","error":{".tag":"expired_access_token"}}"#,
+            ),
+            Reply::Status(200, r#"{"access_token":"after-401","expires_in":3600}"#),
+            Reply::Status(200, r#"{"url":"https://www.dropbox.com/s/retry/a.jpg"}"#),
+        ]));
+        let transport = as_transport(&fake);
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        let links = accounts
+            .share_links(&settings, std::slice::from_ref(&path))
+            .unwrap();
+        assert_eq!(links, ["https://www.dropbox.com/s/retry/a.jpg"]);
+        let requests = fake.take_requests();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(header(&requests[0], "Authorization"), Some("Bearer old"));
+        assert_eq!(requests[1].url, "https://api.dropboxapi.com/oauth2/token");
+        assert_eq!(
+            header(&requests[2], "Authorization"),
+            Some("Bearer after-401")
+        );
+        assert_eq!(
+            load_tokens(store.as_ref(), CloudProvider::Dropbox)
+                .unwrap()
+                .access_token,
+            "after-401"
+        );
+    }
+
+    #[test]
+    fn share_links_invalid_grant_sets_reconnect() {
+        let (root, path) = dropbox_root_and_path();
+        let settings = Settings {
+            cloud_dropbox_app_key: "cid".into(),
+            cloud_dropbox_roots: vec![root],
+            ..Settings::default()
+        };
+        let store = Arc::new(FakeStore::default());
+        let near = Tokens {
+            access_token: "old".into(),
+            refresh_token: Some("refresh-1".into()),
+            expires_at: Some(now_unix() + 30),
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &near).unwrap();
+        let fake = Arc::new(FakeTransport::new(vec![Reply::Status(
+            400,
+            r#"{"error":"invalid_grant"}"#,
+        )]));
+        let transport: Arc<dyn Transport> = fake;
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        let err = accounts
+            .share_links(&settings, std::slice::from_ref(&path))
+            .unwrap_err();
+        assert!(matches!(err, CloudError::Reconnect));
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Reconnect
+        );
+        assert!(load_tokens(store.as_ref(), CloudProvider::Dropbox).is_none());
+    }
+
+    #[test]
+    fn share_links_transient_failure_keeps_tokens_and_connected() {
+        let (root, path) = dropbox_root_and_path();
+        let settings = Settings {
+            cloud_dropbox_app_key: "cid".into(),
+            cloud_dropbox_roots: vec![root],
+            ..Settings::default()
+        };
+        let store = Arc::new(FakeStore::default());
+        let near = Tokens {
+            access_token: "old".into(),
+            refresh_token: Some("refresh-1".into()),
+            expires_at: Some(now_unix() + 30),
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &near).unwrap();
+        let fake = Arc::new(FakeTransport::new(vec![Reply::Error]));
+        let transport: Arc<dyn Transport> = fake;
+        let accounts = CloudAccounts::new(Some(transport), as_secrets(&store));
+        assert!(matches!(
+            accounts.share_links(&settings, std::slice::from_ref(&path)),
+            Err(CloudError::Network(_))
+        ));
+        assert_eq!(
+            load_tokens(store.as_ref(), CloudProvider::Dropbox),
+            Some(near)
+        );
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Connected
+        );
+    }
+
+    #[test]
+    fn share_links_unselected_root_and_not_connected() {
+        let (root, path) = dropbox_root_and_path();
+        let settings = Settings {
+            cloud_dropbox_app_key: "cid".into(),
+            cloud_dropbox_roots: vec![root],
+            ..Settings::default()
+        };
+        let fake = Arc::new(FakeTransport::new(vec![]));
+        let transport: Arc<dyn Transport> = fake;
+        let accounts = CloudAccounts::new(Some(transport), Arc::new(FakeStore::default()));
+        assert!(matches!(
+            accounts.share_links(&Settings::default(), std::slice::from_ref(&path)),
+            Err(CloudError::Mapping(_))
+        ));
+        let fake = Arc::new(FakeTransport::new(vec![]));
+        let transport: Arc<dyn Transport> = fake;
+        let accounts = CloudAccounts::new(Some(transport), Arc::new(FakeStore::default()));
+        assert!(matches!(
+            accounts.share_links(&settings, std::slice::from_ref(&path)),
+            Err(CloudError::NotConnected)
+        ));
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::NotConnected
+        );
+    }
+
+    #[test]
+    fn share_links_google_uses_client_id_and_my_drive_root() {
+        let (root, path) = google_my_drive_root_and_path();
+        let settings = Settings {
+            cloud_google_client_id: "gid".into(),
+            cloud_google_roots: vec![root],
+            ..Settings::default()
+        };
+        let store = Arc::new(FakeStore::default());
+        save_tokens(
+            store.as_ref(),
+            CloudProvider::GoogleDrive,
+            &Tokens {
+                access_token: "gtoken".into(),
+                refresh_token: Some("grefresh".into()),
+                expires_at: Some(now_unix() + 3600),
+            },
+        )
+        .unwrap();
+        let fake = Arc::new(FakeTransport::new(vec![
+            Reply::Status(200, r#"{"files":[{"id":"id-docs","name":"Docs"}]}"#),
+            Reply::Status(200, r#"{"files":[{"id":"file-id","name":"a.txt"}]}"#),
+            Reply::Status(200, "{}"),
+            Reply::Status(
+                200,
+                r#"{"webViewLink":"https://drive.google.com/file/d/file-id/view"}"#,
+            ),
+        ]));
+        let transport = as_transport(&fake);
+        let accounts = CloudAccounts::new(Some(transport), store);
+        let links = accounts
+            .share_links(&settings, std::slice::from_ref(&path))
+            .unwrap();
+        assert_eq!(links, ["https://drive.google.com/file/d/file-id/view"]);
+        let requests = fake.take_requests();
+        assert_eq!(requests.len(), 4);
+        for request in &requests {
+            assert_eq!(header(request, "Authorization"), Some("Bearer gtoken"));
+        }
+        assert_eq!(
+            accounts.status(CloudProvider::GoogleDrive),
+            CloudStatus::Connected
+        );
     }
 }
