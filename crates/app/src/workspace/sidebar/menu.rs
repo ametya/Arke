@@ -19,13 +19,46 @@ use crate::explorer::{
     Cues, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
     access_key_text, access_text, assign_access,
 };
-use crate::settings::{FAVORITES_MAX, SettingsStore};
+use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, PlaceKind};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::{Tab, Workspace};
 
 /// How many saved workspaces a tab's menu lists by name; the rest are in the Workspaces panel.
 const MENU_WORKSPACES: usize = 8;
+
+/// Where a sidebar row goes in the shared menu order (`menu_order.rs`), when it has a key there.
+fn menu_order_slot(action: &SidebarAction) -> crate::menu_order::Slot {
+    use crate::menu_order::Slot;
+    match action {
+        SidebarAction::OpenInNewTab(_) => Slot::Key("new_tab"),
+        SidebarAction::TogglePin(_) => Slot::Key("pin"),
+        SidebarAction::OpenTerminal(_) => Slot::Key("terminal"),
+        SidebarAction::OpenInExplorer(_) => Slot::Key("reveal"),
+        SidebarAction::CopyPath(_) => Slot::Key("copy_path"),
+        SidebarAction::Properties(..) => Slot::Key("properties"),
+        _ => Slot::Follow,
+    }
+}
+
+/// `rows` without the keys hidden in Settings, ordered by `menu_order` when it is customized;
+/// otherwise in their built order.
+fn order_menu_rows(rows: Vec<SidebarRow>, settings: &Settings) -> Vec<SidebarRow> {
+    use crate::menu_order::Slot;
+    let rows: Vec<SidebarRow> = rows
+        .into_iter()
+        .filter(|(_, action)| match menu_order_slot(action) {
+            Slot::Key(key) => !settings.menu_hidden.iter().any(|hidden| hidden == key),
+            _ => true,
+        })
+        .collect();
+    match crate::menu_order::ranks(&settings.menu_order) {
+        Some(ranks) => {
+            crate::menu_order::arrange_rows(rows, ranks, |(_, action)| menu_order_slot(action))
+        }
+        None => rows,
+    }
+}
 
 /// Where a folder's menu was opened, for [`Workspace::folder_menu`].
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -492,7 +525,7 @@ impl Workspace {
                 SidebarAction::Properties(place, true),
             ));
         }
-        items
+        order_menu_rows(items, settings)
     }
 
     /// The menu of a place's row in the tree (`depth` 0) or of a folder in its tree, and of a
@@ -1362,5 +1395,152 @@ impl Workspace {
             ));
         }
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::menu_order::{DEFAULT, moved};
+
+    fn rows() -> Vec<SidebarRow> {
+        vec![
+            (
+                "Open in new tab".into(),
+                SidebarAction::OpenInNewTab(PathBuf::from(r"C:\a")),
+            ),
+            (
+                "Add to favorites".into(),
+                SidebarAction::TogglePin(PathBuf::from(r"C:\a")),
+            ),
+            (
+                "Rename favorite".into(),
+                SidebarAction::RenameFavorite(PathBuf::from(r"C:\a")),
+            ),
+            (
+                "Open terminal".into(),
+                SidebarAction::OpenTerminal(PathBuf::from(r"C:\a")),
+            ),
+            (
+                "Copy path".into(),
+                SidebarAction::CopyPath(PathBuf::from(r"C:\a")),
+            ),
+            (
+                "Properties".into(),
+                SidebarAction::Properties(PathBuf::from(r"C:\a"), true),
+            ),
+        ]
+    }
+
+    fn labels(rows: &[SidebarRow]) -> Vec<&str> {
+        rows.iter().map(|(label, _)| &**label).collect()
+    }
+
+    fn first(key: &str) -> Vec<String> {
+        let at = DEFAULT.iter().position(|k| *k == key).unwrap();
+        moved(&DEFAULT, at, 0)
+            .into_iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn hidden_sidebar_rows_go_even_with_the_built_in_order() {
+        let settings = Settings::default();
+        assert_eq!(
+            labels(&order_menu_rows(rows(), &settings)),
+            [
+                "Open in new tab",
+                "Add to favorites",
+                "Rename favorite",
+                "Open terminal",
+                "Copy path",
+                "Properties",
+            ]
+        );
+        let hidden = Settings {
+            menu_hidden: vec!["terminal".into()],
+            ..Settings::default()
+        };
+        assert_eq!(
+            labels(&order_menu_rows(rows(), &hidden)),
+            [
+                "Open in new tab",
+                "Add to favorites",
+                "Rename favorite",
+                "Copy path",
+                "Properties",
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_order_reorders_sidebar_rows_and_keeps_follow_rows_with_their_key() {
+        let settings = Settings {
+            menu_order: first("properties"),
+            ..Settings::default()
+        };
+        assert_eq!(
+            labels(&order_menu_rows(rows(), &settings)),
+            [
+                "Properties",
+                "Open in new tab",
+                "Add to favorites",
+                "Rename favorite",
+                "Open terminal",
+                "Copy path",
+            ]
+        );
+
+        let settings = Settings {
+            menu_order: first("pin"),
+            ..Settings::default()
+        };
+        let ordered = order_menu_rows(rows(), &settings);
+        assert_eq!(
+            labels(&ordered),
+            [
+                "Add to favorites",
+                "Rename favorite",
+                "Open in new tab",
+                "Open terminal",
+                "Copy path",
+                "Properties",
+            ]
+        );
+    }
+
+    #[test]
+    fn sidebar_keys_map_to_the_shared_order_keys() {
+        assert_eq!(
+            menu_order_slot(&SidebarAction::OpenInNewTab(PathBuf::new())),
+            crate::menu_order::Slot::Key("new_tab")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::TogglePin(PathBuf::new())),
+            crate::menu_order::Slot::Key("pin")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::OpenTerminal(PathBuf::new())),
+            crate::menu_order::Slot::Key("terminal")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::OpenInExplorer(PathBuf::new())),
+            crate::menu_order::Slot::Key("reveal")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::CopyPath(PathBuf::new())),
+            crate::menu_order::Slot::Key("copy_path")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::Properties(PathBuf::new(), false)),
+            crate::menu_order::Slot::Key("properties")
+        );
+        assert_eq!(
+            menu_order_slot(&SidebarAction::RenameFavorite(PathBuf::new())),
+            crate::menu_order::Slot::Follow
+        );
     }
 }

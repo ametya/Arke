@@ -197,6 +197,29 @@ pub(crate) fn arrange<T>(
     out
 }
 
+/// `entries` in the order of `ranks` without separators (for lists that have no lines between
+/// their rows, such as the sidebar menu). Rows of the same entry keep their order, and `Follow`
+/// rows stay with the entry before them.
+pub(crate) fn arrange_rows<T>(entries: Vec<T>, ranks: Ranks, slot: impl Fn(&T) -> Slot) -> Vec<T> {
+    let mut placed: Vec<(u16, usize, T)> = Vec::with_capacity(entries.len());
+    let mut rank = 0;
+    for entry in entries {
+        match slot(&entry) {
+            Slot::Separator => continue,
+            Slot::Key(key) => {
+                if let Some(r) = ranks.of(key) {
+                    rank = u16::from(r);
+                }
+            }
+            Slot::Follow => {}
+            Slot::Last => rank = u16::MAX,
+        }
+        placed.push((rank, placed.len(), entry));
+    }
+    placed.sort_by_key(|(rank, ..)| *rank);
+    placed.into_iter().map(|(.., entry)| entry).collect()
+}
+
 /// Which of `rows` make up a longest rising run (not necessarily adjacent): the entries that
 /// didn't move.
 fn longest_rising(rows: &[usize]) -> Vec<bool> {
@@ -222,7 +245,7 @@ fn longest_rising(rows: &[usize]) -> Vec<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT, Slot, arrange, moved, ranks, ranks_of, resolve, stored};
+    use super::{DEFAULT, Slot, arrange, arrange_rows, moved, ranks, ranks_of, resolve, stored};
 
     fn keys(order: &[&str]) -> Vec<String> {
         order.iter().map(ToString::to_string).collect()
@@ -359,6 +382,64 @@ mod tests {
                 "[]"
             ]
         );
+    }
+
+    #[test]
+    fn separator_free_order_keeps_follow_rows_with_their_key() {
+        let order = moved(
+            &DEFAULT,
+            DEFAULT.iter().position(|k| *k == "properties").unwrap(),
+            0,
+        );
+        let ranks = ranks_of(&order).expect("a custom order");
+        let rows = vec![
+            ("Open", Some("open")),
+            ("New", Some("new")),
+            ("New child", None),
+            ("Properties", Some("properties")),
+            ("More", Some("more_options")),
+            ("Last", Some("[]")),
+        ];
+        let slot = |row: &(&'static str, Option<&'static str>)| match row.1 {
+            Some("[]") => Slot::Last,
+            Some(key) => Slot::Key(key),
+            None => Slot::Follow,
+        };
+        let arranged: Vec<&'static str> = arrange_rows(rows, ranks, slot)
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect();
+        assert_eq!(
+            arranged,
+            ["Properties", "Open", "New", "New child", "More", "Last"]
+        );
+    }
+
+    #[test]
+    fn separator_free_order_keeps_row_order_and_drops_lines() {
+        let order = moved(
+            &DEFAULT,
+            DEFAULT.iter().position(|k| *k == "properties").unwrap(),
+            0,
+        );
+        let ranks = ranks_of(&order).expect("a custom order");
+        let rows = vec![
+            ("A", Some("open")),
+            ("—", Some("-")),
+            ("B", Some("new")),
+            ("Last", Some("[]")),
+        ];
+        let slot = |row: &(&'static str, Option<&'static str>)| match row.1 {
+            Some("-") => Slot::Separator,
+            Some("[]") => Slot::Last,
+            Some(key) => Slot::Key(key),
+            None => Slot::Follow,
+        };
+        let arranged: Vec<&'static str> = arrange_rows(rows, ranks, slot)
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect();
+        assert_eq!(arranged, ["A", "B", "Last"]);
     }
 
     #[test]
