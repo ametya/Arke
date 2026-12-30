@@ -41,6 +41,8 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 Archive lassen sich auch als Ordner öffnen, Zips wie Ordner bearbeiten und über die Symbolleiste oder das Menü extrahieren.
 
+Telefone und andere USB-Geräte lassen sich so weit beschreiben, wie es Gerät und Speicher erlauben: kopieren, verschieben, umbenennen, löschen sowie Ordner und Dateien anlegen. Schreibgeschützte Speicher lehnen Änderungen vorab ab, Löschen ist endgültig und fragt vorher, freier Speicher wird geprüft, wenn das Gerät ihn meldet, unvollständige Schreibvorgänge werden bereinigt, und ein verschobenes Original geht erst weg, wenn seine Kopie vollständig ist.
+
 - **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
 - **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
 - **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit schreibgeschützten Panels; Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).

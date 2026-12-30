@@ -8,8 +8,8 @@ used. Feedback in [issues](https://github.com/ametya/Arke/issues) is welcome.
 
 This fork adds color tags and tag smart folders, duplicate search, Size-column bars and a treemap
 window, saved searches with a folder scope and custom names, Lua/Wasm plugins with read-only panels,
-and Dropbox/Google Drive detection; [fork status](fork-status.md) says exactly what is and isn't
-done.
+Dropbox/Google Drive detection, and writing to phones and other USB devices as far as each allows;
+[fork status](fork-status.md) says exactly what is and isn't done.
 
 ## Browse
 
@@ -207,8 +207,11 @@ done.
   Dropbox and Google Drive folders are found by path too (including a mounted Google Drive's
   `My Drive` and `Shared drives`), listed in the sidebar, and mark their files with the provider's
   badge; "Copy cloud link" runs the provider's own Windows command.
-- Phones and other devices connected by USB show under This PC: browse them, open files and copy them
-  to the PC (read-only for now, so nothing on the device changes).
+- Phones and other devices connected by USB show under This PC: browse them, open files and change
+  them as far as each device and storage allows (copy, move, rename, delete, new folders and files).
+  Read-only storages refuse changes up front; deleting on a device is permanent and asks first.
+  Free space is checked when the device reports it, partial writes are cleaned up, and a moved
+  original leaves only once its copy is complete.
 - Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
   double click goes in unless another program is the default for the type (Settings › Browsing has
   it always go in); "Open as a folder" in the menu always does. `arke.exe pack.zip`, a path

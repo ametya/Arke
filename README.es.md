@@ -41,6 +41,8 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 
 Los archivos comprimidos también se pueden abrir como carpetas, editar como carpetas si son zip y extraer desde la barra de herramientas o el menú.
 
+Los teléfonos y otros dispositivos USB se pueden modificar hasta donde lo permitan cada dispositivo y almacenamiento: copiar, mover, renombrar, eliminar y crear carpetas y archivos. Los almacenamientos de solo lectura rechazan los cambios de antemano, eliminar es permanente y pregunta antes, se comprueba el espacio libre cuando el dispositivo lo indica, las escrituras incompletas se limpian y un original movido solo se elimina cuando su copia está completa.
+
 - **Búsqueda y organización:** búsqueda de duplicados en tres fases (tamaño → primeros 64 KiB → SHA-256), etiquetas de siete colores con carpetas inteligentes y búsquedas guardadas para «Este equipo» o una carpeta y sus subcarpetas, con nombre propio.
 - **Visualización del disco:** barras de tamaño en Detalles y un Treemap con exploración desde el menú contextual que muestra todo el árbol de carpetas como mosaicos proporcionales anidados.
 - **Extensiones y nube:** plugins Lua 5.4 y `.wasm` (con `wasmi` integrado, sin runtime externo) y paneles de solo lectura; detección de Google Drive montado (`My Drive` / `Shared drives`) y Dropbox (`info.json`).

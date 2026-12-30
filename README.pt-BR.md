@@ -41,6 +41,8 @@ Renderizado pela GPU, escrito em Rust, um único exe pequeno.</p>
 
 Arquivos compactados também podem ser abertos como pastas, editados como pastas quando são zip e extraídos pela barra de ferramentas ou pelo menu.
 
+Celulares e outros dispositivos USB podem ser alterados até onde cada dispositivo e armazenamento permitem: copiar, mover, renomear, excluir e criar pastas e arquivos. Armazenamentos somente leitura recusam alterações de antemão, excluir é permanente e pergunta antes, o espaço livre é verificado quando o dispositivo informa, gravações incompletas são limpas e um original movido só sai depois que a cópia estiver completa.
+
 - **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC” ou uma pasta e suas subpastas, com nome personalizado.
 - **Visualização do disco:** barras de tamanho em Detalhes e um Treemap com drill-down no menu de contexto que mostra toda a árvore de pastas como blocos proporcionais aninhados.
 - **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis somente leitura; detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).

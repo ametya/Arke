@@ -57,6 +57,8 @@ manager; the detailed, honest status of this fork is in
 
 Archives can also be opened as folders, edited like folders when they are zip files, and extracted from the toolbar or menu.
 
+Phones and other USB devices can be written to as far as each device and storage allows: copy, move, rename, delete, and make folders and files. Read-only storages refuse changes up front, deleting is permanent and asks first, free space is checked when the device reports it, partial writes are cleaned up, and a moved original leaves only once its copy is complete.
+
 ## Key features added in Arke+
 
 ### Search and organization
