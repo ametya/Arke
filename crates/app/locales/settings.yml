@@ -851,6 +851,94 @@ menupref.more_note:
   ru: "Исходное меню Windows"
   fr: "Le menu Windows d'origine"
   ko: "원래 Windows 메뉴"
+menuorder.kind_file:
+  en: File menu
+  zh-TW: 檔案選單
+  zh-CN: 文件菜单
+  de: Dateimenü
+  es: Menú de archivo
+  pt-BR: Menu de arquivo
+  ja: ファイルのメニュー
+  ru: "Меню файла"
+  fr: "Menu d'un fichier"
+  ko: "파일 메뉴"
+menuorder.kind_folder:
+  en: Folder menu
+  zh-TW: 資料夾選單
+  zh-CN: 文件夹菜单
+  de: Ordnermenü
+  es: Menú de carpeta
+  pt-BR: Menu de pasta
+  ja: フォルダーのメニュー
+  ru: "Меню папки"
+  fr: "Menu d'un dossier"
+  ko: "폴더 메뉴"
+menuorder.kind_background:
+  en: Empty space
+  zh-TW: 空白處
+  zh-CN: 空白处
+  de: Leere Fläche
+  es: Espacio vacío
+  pt-BR: Espaço vazio
+  ja: 空白部分
+  ru: "Пустое место"
+  fr: "Espace vide"
+  ko: "빈 공간"
+menuorder.kind_several:
+  en: Several items
+  zh-TW: 多個項目
+  zh-CN: 多个项目
+  de: Mehrere Elemente
+  es: Varios elementos
+  pt-BR: Vários itens
+  ja: 複数の項目
+  ru: "Несколько элементов"
+  fr: "Plusieurs éléments"
+  ko: "여러 항목"
+menuorder.kind_archive:
+  en: In an archive
+  zh-TW: 壓縮檔內
+  zh-CN: 压缩包内
+  de: In einem Archiv
+  es: En un archivo comprimido
+  pt-BR: Em um arquivo compactado
+  ja: アーカイブ内
+  ru: "В архиве"
+  fr: "Dans une archive"
+  ko: "압축 파일 안"
+menuorder.kind_remote:
+  en: On a server or phone
+  zh-TW: 伺服器或手機上
+  zh-CN: 服务器或手机上
+  de: Auf Server oder Telefon
+  es: En un servidor o teléfono
+  pt-BR: Em um servidor ou celular
+  ja: サーバーまたはスマートフォン上
+  ru: "На сервере или телефоне"
+  fr: "Sur un serveur ou un téléphone"
+  ko: "서버 또는 휴대폰"
+menuorder.kind_search:
+  en: Search result
+  zh-TW: 搜尋結果
+  zh-CN: 搜索结果
+  de: Suchergebnis
+  es: Resultado de búsqueda
+  pt-BR: Resultado da pesquisa
+  ja: 検索結果
+  ru: "Результат поиска"
+  fr: "Résultat de recherche"
+  ko: "검색 결과"
+menuorder.kind_sidebar:
+  en: Sidebar folder
+  zh-TW: 側邊欄資料夾
+  zh-CN: 侧边栏文件夹
+  de: Ordner in der Seitenleiste
+  es: Carpeta de la barra lateral
+  pt-BR: Pasta da barra lateral
+  ja: サイドバーのフォルダー
+  ru: "Папка боковой панели"
+  fr: "Dossier de la barre latérale"
+  ko: "사이드바 폴더"
 report.title:
   en: Report a problem
   zh-TW: 回報問題

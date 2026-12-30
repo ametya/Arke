@@ -1208,7 +1208,7 @@ fn tag_submenu(targets: &[(PathBuf, bool)], tags: &crate::tags::Tags) -> MenuEnt
 
 /// Which "Context menu" setting toggles this entry (`workspace/menuprefs.rs`). Basic entries have
 /// none and can't be hidden.
-fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
+pub(super) fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
     use MenuCommand as C;
     match entry {
         MenuEntry::Item(item) => match item.command {
@@ -1247,7 +1247,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
 
 /// Where an entry goes in the order set in Settings › Context menu (`menu_order.rs`): its key
 /// there, or staying with the entry before it.
-fn order_slot(entry: &MenuEntry) -> crate::menu_order::Slot {
+pub(super) fn order_slot(entry: &MenuEntry) -> crate::menu_order::Slot {
     use crate::menu_order::Slot;
     match entry {
         MenuEntry::Separator => Slot::Separator,
@@ -1289,7 +1289,7 @@ const fn local_only(command: &MenuCommand) -> bool {
 
 /// The menu for items on a server: without local-only commands and "Show more options" (the
 /// Windows menu needs local files). Arke's own submenus lose theirs too ("New" › "Shortcut").
-pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+pub(super) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
 }
 
@@ -1371,7 +1371,7 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
 
 /// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
 /// without what can't be done there.
-fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
+pub(super) fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
     let left_out = if fixed {
         not_in_fixed_archive
     } else {
@@ -1420,7 +1420,7 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).
-fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
+pub(super) fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
     let mut out: Vec<MenuEntry> = Vec::with_capacity(entries.len());
     for entry in entries {
         if pref_key(&entry).is_some_and(|key| hidden.iter().any(|h| h == key)) {
