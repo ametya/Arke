@@ -81,7 +81,32 @@ impl SecretStore for SecretService {
             );
         }
     }
+
+    fn load_named(&self, name: &str) -> Option<String> {
+        match load(name, NAMED_USER) {
+            Ok(secret) => secret,
+            Err(err) => {
+                log::info!("keyring: no named secret read for {name}: {err}");
+                None
+            }
+        }
+    }
+
+    fn save_named(&self, name: &str, secret: &str) {
+        if let Err(err) = save(name, NAMED_USER, secret) {
+            log::warn!("keyring did not save the named secret for {name}: {err}");
+        }
+    }
+
+    fn forget_named(&self, name: &str) {
+        if let Err(err) = forget(name, NAMED_USER) {
+            log::warn!("keyring did not delete the named secret for {name}: {err}");
+        }
+    }
 }
+
+/// The user name named secrets are saved under, so they never collide with a server's user.
+const NAMED_USER: &str = "arke";
 
 /// The attributes Arke's item for `host` and `user` has.
 fn attributes<'a>(host: &'a str, user: &'a str) -> HashMap<&'static str, &'a str> {
@@ -304,6 +329,14 @@ mod tests {
         assert_eq!(attributes.get("user"), Some(&"me"));
         assert_eq!(attributes.len(), 3);
         assert_eq!(label("nas.local"), "Arke: nas.local");
+    }
+
+    #[test]
+    fn named_secrets_use_the_arke_user() {
+        let attributes = attributes("cloud:dropbox:tokens", NAMED_USER);
+        assert_eq!(attributes.get("server"), Some(&"cloud:dropbox:tokens"));
+        assert_eq!(attributes.get("user"), Some(&"arke"));
+        assert_eq!(label("cloud:dropbox:tokens"), "Arke: cloud:dropbox:tokens");
     }
 
     /// Against a real keyring: run alone on a session bus of its own with an unlocked keyring

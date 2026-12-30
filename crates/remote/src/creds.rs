@@ -18,6 +18,24 @@ pub trait SecretStore: Send + Sync + 'static {
     /// `places` they can only be for ([`owners_of_host_passwords`]). Touches the store: background
     /// thread.
     fn adopt_host_passwords(&self, _places: &[RemoteUrl]) {}
+    /// A secret saved under a name of Arke's own (cloud account tokens and app secrets).
+    fn load_named(&self, name: &str) -> Option<String> {
+        let _ = name;
+        None
+    }
+    /// Saves (replaces) a named secret; failures are only logged.
+    fn save_named(&self, name: &str, secret: &str) {
+        let _ = (name, secret);
+    }
+    /// Removes a named secret.
+    fn forget_named(&self, name: &str) {
+        let _ = name;
+    }
+}
+
+/// Credential Manager target name for a named secret: `Arke:<name>`.
+pub fn named_target_name(name: &str) -> String {
+    format!("{TARGET_PREFIX}{name}")
 }
 
 /// Remembers nothing (tests, benchmarks).
@@ -225,6 +243,31 @@ impl CredentialManager {
         secret.map(|secret| (user, secret))
     }
 
+    /// Saves `secret` for `user` under `target`; failures are only logged.
+    fn write(target: &str, user: &str, secret: &str) {
+        use windows::Win32::Security::Credentials::{
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
+        };
+        use windows::core::PWSTR;
+        let mut target = wide(target);
+        let mut name = wide(user);
+        let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let credential = CREDENTIALW {
+            Type: CRED_TYPE_GENERIC,
+            TargetName: PWSTR(target.as_mut_ptr()),
+            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(0),
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            UserName: PWSTR(name.as_mut_ptr()),
+            ..Default::default()
+        };
+        // SAFETY: the buffers credential points to are valid for the call.
+        if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
+            log::warn!("Credential Manager did not save credentials: {err}");
+        }
+        blob.fill(0);
+    }
+
     /// Deletes what is saved under `target`; whether it was.
     fn delete(target: &str) -> bool {
         use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
@@ -266,31 +309,8 @@ impl SecretStore for CredentialManager {
     }
 
     fn save(&self, url: &RemoteUrl, secret: &str) {
-        use windows::Win32::Security::Credentials::{
-            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
-        };
-        use windows::core::PWSTR;
         let Some(user) = &url.user else { return };
-        let mut target = wide(target_name(url));
-        let mut name = wide(user);
-        let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let credential = CREDENTIALW {
-            Type: CRED_TYPE_GENERIC,
-            TargetName: PWSTR(target.as_mut_ptr()),
-            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(0),
-            CredentialBlob: blob.as_mut_ptr(),
-            Persist: CRED_PERSIST_LOCAL_MACHINE,
-            UserName: PWSTR(name.as_mut_ptr()),
-            ..Default::default()
-        };
-        // SAFETY: the buffers credential points to are valid for the call.
-        if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
-            log::warn!(
-                "Credential Manager did not save credentials for {}: {err}",
-                url.host
-            );
-        }
-        blob.fill(0);
+        Self::write(&target_name(url), user, secret);
     }
 
     fn forget(&self, url: &RemoteUrl) {
@@ -303,6 +323,20 @@ impl SecretStore for CredentialManager {
                 "Credential Manager did not delete the credentials for {}",
                 url.host
             );
+        }
+    }
+
+    fn load_named(&self, name: &str) -> Option<String> {
+        Self::read(&named_target_name(name)).map(|(_, secret)| secret)
+    }
+
+    fn save_named(&self, name: &str, secret: &str) {
+        Self::write(&named_target_name(name), "Arke", secret);
+    }
+
+    fn forget_named(&self, name: &str) {
+        if !Self::delete(&named_target_name(name)) {
+            log::info!("Credential Manager had no named secret {name} to delete");
         }
     }
 }
@@ -375,6 +409,15 @@ mod tests {
         // SAFETY: bytes holds 4 initialized bytes for the whole test.
         let read = unsafe { raw_slice(bytes.as_ptr(), bytes.len()) };
         assert_eq!(read, &bytes);
+    }
+
+    #[test]
+    fn named_secrets_use_the_arke_prefix() {
+        assert_eq!(
+            super::named_target_name("cloud:dropbox:tokens"),
+            "Arke:cloud:dropbox:tokens"
+        );
+        assert!(is_arke_target(&super::named_target_name("cloud:google:tokens")));
     }
 
     #[test]
