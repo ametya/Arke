@@ -941,9 +941,14 @@ impl Sidebar {
         let mut out = Vec::new();
         for (ix, (path, label)) in pinned.into_iter().enumerate() {
             let here = current.as_deref() == Some(path.as_path());
+            let kind = if arke_core::archive_path::is_archive_root(&path) {
+                FileKind::Archive
+            } else {
+                FileKind::Folder
+            };
             out.push(self.rail_folder(
                 ("rail-pin", ix),
-                kind_icon(FileKind::Folder, theme::icon()),
+                kind_icon(kind, theme::icon()),
                 &label,
                 path,
                 here,

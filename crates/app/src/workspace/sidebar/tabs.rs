@@ -247,7 +247,6 @@ impl Sidebar {
         let active = ix == tabs.active;
         let split = tab.is_split();
         let group = SharedString::from(format!("tab-{ix}"));
-        let titles = tab.titles.clone();
         let close_button = self.tab_close_button(ix);
         let horizontal = Workspace::horizontal_tabs(cx);
         // Tabs on top: the close button sits over the end of the tab and takes its room from the
@@ -381,7 +380,7 @@ impl Sidebar {
         let row = if split {
             row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab, cx))
         } else {
-            let title = titles.into_iter().next().unwrap_or_default();
+            let title = tab.titles.first().cloned().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon.
             let icon = if let Some(icon) = tab.page {
                 svg()

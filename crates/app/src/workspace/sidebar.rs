@@ -17,6 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive_path::is_archive_root;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
     Subscription, Window, div, prelude::*,
@@ -997,7 +998,13 @@ impl Workspace {
                     .map(|(p, page)| {
                         let folder = p.view.read(cx).display_path();
                         let folder = folder.filter(|_| page.is_none());
-                        folder.and_then(|path| root_icon(path, &places))
+                        folder.and_then(|path| {
+                            if is_archive_root(path) {
+                                Some(Icon::Zip)
+                            } else {
+                                root_icon(path, &places)
+                            }
+                        })
                     })
                     .collect(),
                 pinned: tab.pinned,
