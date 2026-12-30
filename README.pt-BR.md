@@ -92,7 +92,7 @@ Se o Arke é útil para você, uma ⭐ no GitHub ajuda outras pessoas a encontr�
 - **Arquivos**: uma fila que você pode pausar, desfazer e refazer, renomeação em lote e uma
   prateleira para reunir arquivos.
 - **Locais**: compartilhamentos de rede que falham rápido quando estão offline, status do OneDrive,
-  celulares, SFTP e WebDAV (experimental), e arquivos zip, 7z, tar e RAR.
+  celulares, SFTP, WebDAV e FTP (experimental), e arquivos zip, 7z, tar e RAR.
 - **Windows**: opcionalmente abre as pastas no lugar do Explorador de Arquivos, e scripts e
   lançadores podem se comunicar com ele ([integração](docs/integration.md), em inglês).
 - **Teclado e leitores de tela**: tudo pode ser alcançado pelo teclado, todos os atalhos podem ser

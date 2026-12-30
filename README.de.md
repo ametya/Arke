@@ -94,7 +94,7 @@ Wenn Arke Ihnen nützt, hilft ein ⭐ auf GitHub anderen, es zu finden.
 - **Dateien**: eine Warteschlange, die sich anhalten lässt, Rückgängig und Wiederholen, Stapelumbenennung
   und eine Ablage zum Sammeln von Dateien.
 - **Orte**: Netzwerkfreigaben, die schnell fehlschlagen, wenn sie offline sind, OneDrive-Status,
-  Smartphones, SFTP und WebDAV (experimentell) sowie zip-, 7z-, tar- und RAR-Archive.
+  Smartphones, SFTP, WebDAV und FTP (experimentell) sowie zip-, 7z-, tar- und RAR-Archive.
 - **Windows**: öffnet auf Wunsch Ordner statt des Datei-Explorers, und Skripte und Launcher können mit
   Arke zusammenarbeiten ([Integration](docs/integration.md), auf Englisch).
 - **Tastatur und Screenreader**: alles ist per Tastatur erreichbar, jede Tastenkombination lässt sich

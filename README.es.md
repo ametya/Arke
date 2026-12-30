@@ -92,7 +92,7 @@ Si Arke le resulta útil, una ⭐ en GitHub ayuda a que otras personas lo encuen
 - **Archivos**: una cola que se puede pausar, deshacer y rehacer, cambio de nombre por lotes y una
   bandeja para reunir archivos.
 - **Lugares**: recursos de red que fallan rápido cuando están sin conexión, estado de OneDrive,
-  teléfonos, SFTP y WebDAV (experimental), y archivos zip, 7z, tar y RAR.
+  teléfonos, SFTP, WebDAV y FTP (experimental), y archivos zip, 7z, tar y RAR.
 - **Windows**: opcionalmente abre las carpetas en lugar del Explorador de archivos, y los scripts y
   lanzadores pueden comunicarse con él ([integración](docs/integration.md), en inglés).
 - **Teclado y lectores de pantalla**: se puede llegar a todo con el teclado, todos los atajos se

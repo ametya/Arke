@@ -96,7 +96,7 @@ Si Arke vous est utile, une ⭐ sur GitHub aide d'autres personnes à le trouver
 - **Fichiers** : une file d'attente que vous pouvez suspendre, annuler et rétablir, le renommage par
   lots, et une étagère pour rassembler des fichiers.
 - **Emplacements** : des partages réseau qui échouent vite quand ils sont hors ligne, l'état de
-  OneDrive, les téléphones, SFTP et WebDAV (expérimental), et les archives zip, 7z, tar et RAR.
+  OneDrive, les téléphones, SFTP, WebDAV et FTP (expérimental), et les archives zip, 7z, tar et RAR.
 - **Windows** : ouvre si vous le voulez les dossiers à la place de l'Explorateur de fichiers, et les
   scripts et lanceurs peuvent dialoguer avec Arke ([intégration](docs/integration.md), en anglais).
 - **Clavier et lecteurs d'écran** : tout est accessible au clavier, chaque raccourci peut être modifié

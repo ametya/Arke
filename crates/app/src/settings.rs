@@ -945,11 +945,12 @@ pub(crate) struct Settings {
     /// list itself, the shares opened lately, is kept with the session (`session_state.rs`): it
     /// changes as shares are opened.
     pub(crate) net_places_removed: Vec<PathBuf>,
-    /// Saved SFTP and WebDAV locations (sidebar Network section). Never holds a password: those
-    /// stay in Windows Credential Manager.
+    /// Saved SFTP, WebDAV and FTP locations (sidebar Network section). Never holds a password:
+    /// those stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
-    /// Origins (`http://user@host:port`) the user allowed to sign in over plain http, where the
-    /// password crosses the network unencrypted. Per location and per user, never per network.
+    /// Origins (`http://user@host:port`, `ftp://user@host`) the user allowed to connect to
+    /// without encryption (plain http, FTP), where the password crosses the network as it is. Per
+    /// location and per user, never per network. (Named for http, which came first.)
     pub(crate) insecure_http: Vec<String>,
     /// Names the user gave mapped drives, network places and saved remote locations, shown
     /// instead of the default ones (`place_names.rs`). Windows' own labels are never changed.
