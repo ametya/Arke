@@ -109,11 +109,41 @@ are removed, and a moved original leaves only after the copy is whole.
 - Docs: `docs/features.md`, `docs/fork-status.md`, READMEs (10 languages), and 10-language
   changesets for phone copy-in, changing items, read-only refusals and space/partial files.
 
+## Settled by the design check
+
+- **Source of truth:** the phone-write stack in `origin/integ/0.15` (the reference tree already
+  used for the archives port, through `8c04050e`), including its follow-up fixes (undated replace,
+  whole-copy moves, device access caching, fake-device trips). No other upstream revision is used.
+- **Replacing an existing phone file:** only after the user chose Replace and the file still
+  matches what they saw (`Seen`, including undated size match). If the device can rename, the new
+  file is written beside the old one and swapped in; if it cannot rename, the old file is deleted
+  first and then the new one written (the upstream documented limitation). Replacement needs the
+  destination storage's create permission and the delete permission needed by the swap/delete.
+- **Multi-item move halfway:** each item commits on its own: an original leaves only once that
+  item's copy is whole; for moves off a device each file's size is checked and a short copy is
+  removed, keeping the original. Items already completed stay completed; the failed item is
+  reported and its original stays. A folder with links left out keeps its original (`kept_for_links`).
+- **Free space unknown:** if the device reports no free space (or a server), no preflight refusal
+  is made; the write proceeds and a device "full" error is reported then. When it reports a value,
+  the sum going to each storage is checked against it first.
+- **Moving off a device:** no extra delete confirmation beyond the user's Move action (same as
+  moving off a server); an explicit Delete action still confirms permanent deletion.
+- **Native move across storages:** follow the device's advertised commands: same-device moves use
+  the device's move when `access.moves` allows and the destination storage allows create;
+  otherwise the move stages through the PC. A device error is reported, not silently retried.
+- **Mixed selection / read-only storage:** refuse the whole operation before anything is written
+  when any touched storage disallows the operation; drop policy refuses the whole drop with a
+  clear line. Menus and pane buttons omit commands based on the target's access.
+- **Between two portable devices:** in scope; the generic remote transfer stages through the PC,
+  checks destination space, and deletes the source only after the copy is whole.
+- **Fork adaptation:** keep the fork's inline phone places/`refresh_phones` and archive routing;
+  add `remote_shell/phone.rs` for the write checks. Adapt upstream's menu/drop gating to the
+  fork's `menu/build.rs`, `view/context_bar.rs`, `drop_policy.rs`, `dnd.rs` and `sidebar/menu.rs`
+  rather than importing upstream-only `menu/side.rs` or unrelated features.
+
 ## Decisions left to the builder
 
 - Exact adaptation points in the fork's older `menu/build.rs`/`context_bar.rs`/`sidebar/menu.rs`
   where upstream uses `menu/side.rs` or newer helpers.
-- Whether to extract fork's inline phone-place code into `remote_shell/phone.rs` or keep it in
-  `remote_shell.rs` while adding the new helper module.
 - How much of upstream's newer WPD batching/change-notification code to take; only what the write
   feature needs and compiles cleanly against the fork.
