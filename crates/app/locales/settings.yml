@@ -2811,6 +2811,28 @@ settings.warn_extension:
   ru: "Предупреждать при изменении расширения файла"
   fr: "Avertir lors de la modification d'une extension de fichier"
   ko: "파일 확장명을 바꿀 때 경고"
+settings.archives_as_folders:
+  en: Open archives as folders
+  zh-TW: 把壓縮檔當成資料夾開啟
+  zh-CN: 把压缩文件作为文件夹打开
+  de: Archive als Ordner öffnen
+  es: Abrir los archivos comprimidos como carpetas
+  pt-BR: Abrir arquivos compactados como pastas
+  ja: アーカイブをフォルダーとして開く
+  ru: "Открывать архивы как папки"
+  fr: "Ouvrir les archives comme des dossiers"
+  ko: "압축 파일을 폴더로 열기"
+settings.archives_as_folders_desc:
+  en: Even when another program is their default
+  zh-TW: 即使預設由其他程式開啟
+  zh-CN: 即使默认由其他程序打开
+  de: Auch wenn ein anderes Programm der Standard dafür ist
+  es: Aunque su programa predeterminado sea otro
+  pt-BR: Mesmo quando outro programa é o padrão deles
+  ja: 既定のアプリが別のプログラムの場合も
+  ru: "Даже если по умолчанию их открывает другая программа"
+  fr: "Même si un autre programme les ouvre par défaut"
+  ko: "기본 앱이 다른 프로그램이어도 적용"
 settings.double_click_up:
   en: "Double-click empty space to go up"
   zh-TW: "在空白處按兩下回到上一層"
