@@ -192,6 +192,61 @@ confirm.ext_ok:
   ru: "Переименовать"
   fr: "Renommer"
   ko: "이름 바꾸기"
+confirm.taken_file_title:
+  en: "Rename file"
+  zh-TW: "重新命名檔案"
+  zh-CN: "重命名文件"
+  de: Datei umbenennen
+  es: Cambiar nombre del archivo
+  pt-BR: Renomear arquivo
+  ja: ファイル名の変更
+  ru: "Переименование файла"
+  fr: "Renommer le fichier"
+  ko: "파일 이름 바꾸기"
+confirm.taken_file_body:
+  en: "Do you want to rename “%{name}” to “%{free}”? There is already a file with the same name in this location."
+  zh-TW: "要將「%{name}」重新命名為「%{free}」嗎？這個位置已經有同名的檔案。"
+  zh-CN: "要将“%{name}”重命名为“%{free}”吗？此位置已有同名文件。"
+  de: Möchten Sie „%{name}“ in „%{free}“ umbenennen? An diesem Ort ist bereits eine Datei mit demselben Namen vorhanden.
+  es: "¿Quiere cambiar el nombre de “%{name}” a “%{free}”? Ya hay un archivo con el mismo nombre en esta ubicación."
+  pt-BR: Deseja renomear “%{name}” para “%{free}”? Já existe um arquivo com o mesmo nome neste local.
+  ja: "「%{name}」の名前を「%{free}」に変更しますか? この場所には同じ名前のファイルが既にあります。"
+  ru: "Переименовать «%{name}» в «%{free}»? В этом расположении уже есть файл с таким именем."
+  fr: "Voulez-vous renommer « %{name} » en « %{free} » ? Il existe déjà un fichier du même nom à cet emplacement."
+  ko: "“%{name}”의 이름을 “%{free}”(으)로 바꾸시겠습니까? 이 위치에 이름이 같은 파일이 이미 있습니다."
+confirm.taken_folder_title:
+  en: "Merge folders"
+  zh-TW: "合併資料夾"
+  zh-CN: "合并文件夹"
+  de: Ordner zusammenführen
+  es: Combinar carpetas
+  pt-BR: Mesclar pastas
+  ja: フォルダーの統合
+  ru: "Объединение папок"
+  fr: "Fusionner les dossiers"
+  ko: "폴더 병합"
+confirm.taken_folder_body:
+  en: "This destination already contains a folder named “%{name}”. If any files have the same names, you will be asked what to do with them. Do you want to merge the two folders?"
+  zh-TW: "這個目的地已經有名為「%{name}」的資料夾。如果有同名的檔案，會先詢問你要如何處理。要合併這兩個資料夾嗎？"
+  zh-CN: "此目标位置已包含名为“%{name}”的文件夹。如果有同名文件，会先询问你如何处理。要合并这两个文件夹吗？"
+  de: Dieses Ziel enthält bereits einen Ordner mit dem Namen „%{name}“. Bei Dateien mit gleichem Namen werden Sie gefragt, was damit geschehen soll. Möchten Sie die beiden Ordner zusammenführen?
+  es: "Este destino ya contiene una carpeta llamada “%{name}”. Si hay archivos con el mismo nombre, se le preguntará qué hacer con ellos. ¿Quiere combinar las dos carpetas?"
+  pt-BR: Este destino já contém uma pasta chamada “%{name}”. Se houver arquivos com o mesmo nome, você escolherá o que fazer com eles. Deseja mesclar as duas pastas?
+  ja: "この宛先には「%{name}」という名前のフォルダーが既にあります。同じ名前のファイルがある場合は、処理方法を確認します。2 つのフォルダーを統合しますか?"
+  ru: "В этом расположении уже есть папка «%{name}». Если имена файлов совпадут, Arke спросит, что с ними делать. Объединить эти папки?"
+  fr: "Cette destination contient déjà un dossier nommé « %{name} ». Si des fichiers portent le même nom, il vous sera demandé quoi en faire. Voulez-vous fusionner les deux dossiers ?"
+  ko: "이 대상 위치에 이름이 “%{name}”인 폴더가 이미 있습니다. 이름이 같은 파일이 있으면 처리 방법을 묻습니다. 두 폴더를 병합하시겠습니까?"
+confirm.taken_folder_ok:
+  en: "Merge"
+  zh-TW: "合併"
+  zh-CN: "合并"
+  de: Zusammenführen
+  es: Combinar
+  pt-BR: Mesclar
+  ja: 統合
+  ru: "Объединить"
+  fr: "Fusionner"
+  ko: "병합"
 error.terminal_failed:
   en: "Couldn't open a terminal: %{error}"
   zh-TW: "無法開啟終端機：%{error}"
@@ -569,16 +624,16 @@ fail.offline:
   fr: "Impossible d'atteindre l'emplacement réseau de « %{name} »"
   ko: "“%{name}”의 네트워크 위치에 연결할 수 없습니다"
 fail.name_taken:
-  en: "An item named “%{name}” appeared there meanwhile and was left as it is"
-  zh-TW: "期間那裡出現了名為「%{name}」的項目，已保持原樣"
-  zh-CN: "期间那里出现了名为“%{name}”的项目，已保持原样"
-  de: "Dort ist inzwischen ein Element namens „%{name}“ entstanden; es bleibt, wie es ist"
-  es: "Mientras tanto apareció ahí un elemento llamado “%{name}”, que se dejó como estaba"
-  pt-BR: "Enquanto isso, apareceu ali um item chamado “%{name}”, que ficou como estava"
-  ja: "その間に「%{name}」という項目ができたため、そのままにしました"
-  ru: "Элемент с именем «%{name}» тем временем появился там и оставлен как есть"
-  fr: "Un élément nommé « %{name} » est apparu entre-temps à cet endroit et a été laissé tel quel"
-  ko: "그 사이에 “%{name}”(이)라는 항목이 생겨서 그대로 두었습니다"
+  en: "There is already an item named “%{name}” there, which was left as it is"
+  zh-TW: "那裡已經有名為「%{name}」的項目，已保持原樣"
+  zh-CN: "那里已经有名为“%{name}”的项目，已保持原样"
+  de: "Dort gibt es bereits ein Element namens „%{name}“; es bleibt, wie es ist"
+  es: "Ya hay ahí un elemento llamado “%{name}”, que se dejó como estaba"
+  pt-BR: "Já existe ali um item chamado “%{name}”, que ficou como estava"
+  ja: "「%{name}」という項目が既にあるため、そのままにしました"
+  ru: "Там уже есть элемент с именем «%{name}»; он оставлен как есть"
+  fr: "Il existe déjà un élément nommé « %{name} » à cet endroit, laissé tel quel"
+  ko: "“%{name}”(이)라는 항목이 이미 있어서 그대로 두었습니다"
 fail.properties_lost:
   en: "“%{name}” has properties the destination can't keep"
   zh-TW: "「%{name}」有些屬性在目的地無法保留"
@@ -778,16 +833,16 @@ fail.why_too_big_for_drive:
   fr: "FAT32 n'accepte pas les fichiers de plus de 4 Go"
   ko: "FAT32에는 4GB를 초과하는 파일을 저장할 수 없음"
 fail.why_name_taken:
-  en: an item with the same name appeared there meanwhile
-  zh-TW: 期間那裡出現了同名的項目
-  zh-CN: 期间那里出现了同名的项目
-  de: dort ist inzwischen ein Element mit gleichem Namen entstanden
-  es: mientras tanto apareció ahí un elemento con el mismo nombre
-  pt-BR: enquanto isso, apareceu ali um item com o mesmo nome
-  ja: その間に同じ名前の項目ができました
-  ru: "элемент с таким же именем тем временем появился там"
-  fr: "un élément du même nom est apparu entre-temps à cet endroit"
-  ko: "그 사이에 같은 이름의 항목이 생김"
+  en: there is already an item with the same name there
+  zh-TW: 那裡已經有同名的項目
+  zh-CN: 那里已经有同名的项目
+  de: dort gibt es bereits ein Element mit gleichem Namen
+  es: ya hay ahí un elemento con el mismo nombre
+  pt-BR: já existe ali um item com o mesmo nome
+  ja: 同じ名前の項目が既にあります
+  ru: "там уже есть элемент с таким же именем"
+  fr: "il existe déjà un élément du même nom à cet endroit"
+  ko: "같은 이름의 항목이 이미 있음"
 fail.why_properties_lost:
   en: "properties the destination can't keep"
   zh-TW: "有目的地無法保留的屬性"
@@ -1505,6 +1560,17 @@ undo.nothing:
   ru: "Нечего отменять"
   fr: "Rien à annuler"
   ko: "실행 취소할 작업이 없습니다"
+undo.blocked:
+  en: "The last operation can't be undone, so nothing was undone"
+  zh-TW: "上一個操作無法復原，所以沒有復原任何操作"
+  zh-CN: "上一个操作无法撤销，因此没有撤销任何操作"
+  de: "Der letzte Vorgang kann nicht rückgängig gemacht werden, daher wurde nichts geändert"
+  es: "La última operación no se puede deshacer, así que no se deshizo nada"
+  pt-BR: "A última operação não pode ser desfeita, então nada foi desfeito"
+  ja: "最後の操作は元に戻せないため、何も元に戻していません"
+  ru: "Последнюю операцию нельзя отменить, поэтому ничего не отменено"
+  fr: "La dernière opération ne peut pas être annulée, rien n'a donc été annulé"
+  ko: "마지막 작업은 실행 취소할 수 없어 아무것도 실행 취소하지 않았습니다"
 undo.missing:
   en: "Can't undo: %{name} is no longer there"
   zh-TW: "找不到「%{name}」了，無法復原"

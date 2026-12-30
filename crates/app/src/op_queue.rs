@@ -13,14 +13,47 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::{Condvar, Mutex};
 
-use crate::shell::{OpProgress, Shell};
+use crate::shell::{Landing, OpProgress, SettledOp, Shell};
 
 /// How often a waiting job checks for Cancel even without a wake-up.
 const POLL: Duration = Duration::from_millis(200);
+
+/// How much earlier than the job a folder may say it was made and still be the job's: a server's
+/// clock isn't this PC's.
+const CLOCKS_APART: Duration = Duration::from_secs(300);
+
+/// Where an item of a running copy or move lands ([`Turn::makes`]).
+enum Lands {
+    /// At this path ([`arke_core::path::key`]).
+    At(String),
+    /// Beside its source, under a name only the system knows ("a - Copy"): the source's key, and
+    /// since when the copy may have been made.
+    Beside(String, SystemTime),
+}
+
+impl Lands {
+    /// Whether the folder `key`, made at `created`, is where this item lands, holds it or is
+    /// inside it.
+    fn touches(&self, key: &str, created: Option<SystemTime>) -> bool {
+        use arke_core::path::key_within;
+        match self {
+            Self::At(target) => key_within(target, key) || key_within(key, target),
+            Self::Beside(source, since) => {
+                let holds_both = key != source && key_within(source, key);
+                // The name of the copy starts with the source's; an older folder that happens to
+                // be called so isn't it.
+                let copy = key
+                    .strip_prefix(source.as_str())
+                    .is_some_and(|rest| !rest.is_empty() && !rest.starts_with(['\\', '/']));
+                holds_both || (copy && created.is_none_or(|made| made >= *since))
+            }
+        }
+    }
+}
 
 struct Waiter {
     ticket: u64,
@@ -29,14 +62,22 @@ struct Waiter {
     serialize: bool,
 }
 
+struct Running {
+    ticket: u64,
+    /// Drive keys the job holds.
+    keys: Vec<String>,
+    /// Where the items it copies or moves land, once that is settled ([`Turn::makes`]).
+    lands: Vec<Lands>,
+}
+
 #[derive(Default)]
 struct State {
     paused: bool,
     next_ticket: u64,
     /// Not started yet, in arrival order.
     waiting: Vec<Waiter>,
-    /// Running jobs and their drive keys.
-    running: Vec<(u64, Vec<String>)>,
+    /// Running jobs, their drive keys and where their items land.
+    running: Vec<Running>,
 }
 
 impl State {
@@ -55,7 +96,7 @@ impl State {
             return true;
         }
         let clash = |keys: &[String]| keys.iter().any(|k| me.keys.contains(k));
-        !self.running.iter().any(|(_, keys)| clash(keys))
+        !self.running.iter().any(|r| clash(&r.keys))
             && !self.waiting[..pos].iter().any(|w| clash(&w.keys))
     }
 
@@ -78,13 +119,44 @@ pub(crate) struct Turn<'a> {
     ticket: u64,
 }
 
+impl Turn<'_> {
+    /// The job is about to put the items of `settled` where they land. Until its turn ends, the
+    /// folders among them aren't renamed ([`Queue::fills`]), and jobs on an item that lands under
+    /// a name of its own ("a (2)"), which the drive keys couldn't know, wait as for the others.
+    pub(crate) fn makes(&self, settled: &SettledOp) {
+        use arke_core::path::key;
+        let now = SystemTime::now();
+        let since = now.checked_sub(CLOCKS_APART).unwrap_or(now);
+        let lands: Vec<Lands> = settled
+            .items
+            .iter()
+            .map(|item| match item.target() {
+                Some(target) => Lands::At(key(&target)),
+                None => Lands::Beside(key(&item.source), since),
+            })
+            .collect();
+        let renamed: Vec<String> = settled
+            .items
+            .iter()
+            .filter(|item| matches!(item.landing, Landing::Renamed(_)))
+            .filter_map(|item| Some(key(&item.target()?)))
+            .collect();
+        let mut state = self.queue.state.lock();
+        if let Some(me) = state.running.iter_mut().find(|r| r.ticket == self.ticket) {
+            me.lands = lands;
+            me.keys.extend(renamed);
+        }
+        drop(state);
+    }
+}
+
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
         self.queue
             .state
             .lock()
             .running
-            .retain(|(t, _)| *t != self.ticket);
+            .retain(|r| r.ticket != self.ticket);
         self.queue.changed.notify_all();
     }
 }
@@ -123,7 +195,11 @@ impl Queue {
             }
             if state.may_start(ticket) {
                 let me = state.take_waiter(ticket)?;
-                state.running.push((ticket, me.keys));
+                state.running.push(Running {
+                    ticket,
+                    keys: me.keys,
+                    lands: Vec::new(),
+                });
                 drop(state);
                 progress.queued.store(false, Ordering::Relaxed);
                 self.changed.notify_all();
@@ -162,6 +238,19 @@ impl Queue {
     pub(crate) fn wake(&self) {
         self.changed.notify_all();
     }
+
+    /// Whether the folder at `path`, made at `created` (`None`: not known, taken as just now), is
+    /// one a running copy or move puts items into: what it makes, a folder around that, or a
+    /// folder inside it.
+    fn fills(&self, path: &Path, created: Option<SystemTime>) -> bool {
+        let key = arke_core::path::key(path);
+        self.state
+            .lock()
+            .running
+            .iter()
+            .flat_map(|r| &r.lands)
+            .any(|lands| lands.touches(&key, created))
+    }
 }
 
 fn queue() -> &'static Queue {
@@ -176,6 +265,18 @@ pub(crate) fn enter(
     progress: &OpProgress,
 ) -> Option<Turn<'static>> {
     queue().enter(keys, serialize, progress)
+}
+
+/// Whether `path` is a folder a copy or move running in any window is still putting items into.
+/// Renamed now, the system would make the rest under its old name, which leaves two folders with
+/// part of the items each. A file never is: the system keeps one it is writing from being
+/// renamed, and one it is done with may be. Background thread: looks at the item, though only
+/// when some job is at work there.
+pub(crate) fn is_being_filled(fs: &dyn arke_core::Fs, path: &Path) -> bool {
+    queue().fills(path, None)
+        && fs
+            .stat(path)
+            .is_ok_and(|item| item.is_dir_like() && queue().fills(path, item.created))
 }
 
 /// Holds (or releases) jobs that haven't started.
@@ -255,10 +356,18 @@ mod tests {
         }
     }
 
+    fn running(ticket: u64, keys: &[&str]) -> Running {
+        Running {
+            ticket,
+            keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+            lands: Vec::new(),
+        }
+    }
+
     #[test]
     fn same_drive_waits_other_drives_run() {
         let state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![running(1, &["disk1"])],
             waiting: vec![waiter(2, &["disk1"]), waiter(3, &["disk2"])],
             ..State::default()
         };
@@ -270,17 +379,83 @@ mod tests {
     fn later_jobs_keep_their_place_in_line() {
         // Job 2 needs disk1 and disk2; job 3 only disk2. Job 3 must not jump ahead of 2.
         let state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![running(1, &["disk1"])],
             waiting: vec![waiter(2, &["disk1", "disk2"]), waiter(3, &["disk2"])],
             ..State::default()
         };
         assert!(!state.may_start(3));
     }
 
+    /// The folders a running copy fills, and the ones around and inside them, are told from those
+    /// it has nothing to do with: also one kept beside an item of its name, and a copy beside its
+    /// source, which the system names.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_running_copy_fills_the_folders_it_makes() {
+        use crate::shell::{FileOp, Placed};
+        let placed = |source: &str, folder: &str, landing: Landing| Placed {
+            source: PathBuf::from(source),
+            folder: PathBuf::from(folder),
+            landing,
+        };
+        let settled = SettledOp {
+            items: vec![
+                placed(r"C:\from\Photos", r"D:\all\to", Landing::Free),
+                placed(
+                    r"C:\from\Docs",
+                    r"D:\all\to",
+                    Landing::Renamed("Docs (2)".into()),
+                ),
+                placed(r"E:\x\Trip", r"E:\x", Landing::Duplicate),
+            ],
+            ..SettledOp::plain(FileOp::Copy {
+                sources: Vec::new(),
+                dest: PathBuf::from(r"D:\all\to"),
+            })
+        };
+        let queue = Queue::default();
+        let progress = OpProgress::default();
+        let turn = queue.enter(vec!["disk1".into()], true, &progress);
+        let turn = turn.expect("nothing to wait for");
+        let now = SystemTime::now();
+        let fills = |path: &str| queue.fills(Path::new(path), Some(now));
+        assert!(!fills(r"D:\all\to\Photos"), "nothing lands anywhere yet");
+        turn.makes(&settled);
+        for path in [
+            r"D:\all\to\Photos",
+            r"d:\ALL\to\photos\2026",
+            r"D:\all\to",
+            r"D:\all",
+            r"D:\all\to\Docs (2)",
+            r"E:\x\Trip - Copy",
+            r"E:\x\Trip - Copy\day 1",
+            r"E:\x",
+        ] {
+            assert!(fills(path), "{path}");
+        }
+        for path in [
+            r"C:\from\Photos",
+            r"D:\all\to\Photos 2025",
+            r"D:\all\to\Docs",
+            r"D:\all\other",
+            r"E:\x\Trip",
+            r"E:\x\Trip\day 1",
+        ] {
+            assert!(!fills(path), "{path}");
+        }
+        let long_ago = SystemTime::UNIX_EPOCH;
+        assert!(
+            !queue.fills(Path::new(r"E:\x\Trip 2025"), Some(long_ago)),
+            "there before the copy"
+        );
+        drop(turn);
+        assert!(!fills(r"D:\all\to\Photos"), "done");
+    }
+
     #[test]
     fn pause_holds_everything_and_the_setting_off_runs_side_by_side() {
         let mut state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![running(1, &["disk1"])],
             waiting: vec![Waiter {
                 serialize: false,
                 ..waiter(2, &["disk1"])

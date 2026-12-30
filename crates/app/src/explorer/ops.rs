@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Selection;
+use arke_core::failure::FailReason;
 use arke_core::path::NameError;
 use gpui::{
     App, AppContext, Context, Entity, Focusable, Global, KeyBinding, ScrollStrategy, Subscription,
@@ -27,6 +28,13 @@ use crate::shell::{
     ShellError, Undo,
 };
 use crate::text_input::{InputEvent, TextInput};
+
+mod batch_names;
+mod taken_name;
+
+use batch_names::BatchRename;
+use taken_name::Instead;
+pub(crate) use taken_name::TakenName;
 
 actions!(
     explorer,
@@ -103,6 +111,24 @@ pub(crate) struct UndoEntry {
     pub(crate) undo: Undo,
     /// What redoes it once undone (see [`crate::shell::redo_of`]); `None` if it can't be redone.
     redo: Option<FileOp>,
+    /// See [`OpFollowUp::merged`].
+    merged: Option<PathBuf>,
+    /// It can't be undone. It stays in the history so that Ctrl+Z says so, instead of undoing
+    /// the operation before it.
+    blocked: bool,
+}
+
+impl UndoEntry {
+    const fn blocked(id: u64, verb: &'static str) -> Self {
+        Self {
+            id,
+            verb,
+            undo: Undo::Remove(Vec::new()),
+            redo: None,
+            merged: None,
+            blocked: true,
+        }
+    }
 }
 
 const UNDO_MAX: usize = 30;
@@ -122,15 +148,41 @@ impl UndoHistory {
         if fresh {
             RedoStack::clear(cx);
         }
+        Self::add(
+            cx,
+            UndoEntry {
+                id: 0,
+                verb,
+                undo,
+                redo,
+                merged: None,
+                blocked: false,
+            },
+        )
+    }
+
+    /// The operation just recorded took away a folder merged into another: see
+    /// [`OpFollowUp::merged`].
+    fn last_moved(cx: &mut App, merged: Option<PathBuf>) {
+        if let Some(entry) = cx.default_global::<Self>().entries.last_mut() {
+            entry.merged = merged;
+        }
+    }
+
+    /// Records an operation that can't be undone: until a newer one is recorded, Ctrl+Z says so
+    /// and undoes nothing older.
+    pub(super) fn push_blocked(cx: &mut App, verb: &'static str) {
+        RedoStack::clear(cx);
+        Self::add(cx, UndoEntry::blocked(0, verb));
+    }
+
+    /// Adds `entry` as the newest, with an id of its own.
+    fn add(cx: &mut App, mut entry: UndoEntry) -> u64 {
         let history = cx.default_global::<Self>();
         history.next_id += 1;
         let id = history.next_id;
-        history.entries.push(UndoEntry {
-            id,
-            verb,
-            undo,
-            redo,
-        });
+        entry.id = id;
+        history.entries.push(entry);
         if history.entries.len() > UNDO_MAX {
             history.entries.remove(0);
         }
@@ -140,7 +192,13 @@ impl UndoHistory {
     /// Whether this operation can still be undone (not undone yet, not dropped as too old).
     pub(crate) fn has(cx: &App, id: u64) -> bool {
         cx.try_global::<Self>()
-            .is_some_and(|h| h.entries.iter().any(|e| e.id == id))
+            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && !e.blocked))
+    }
+
+    /// Whether this operation is there only to say that it can't be undone.
+    fn is_blocked(cx: &App, id: u64) -> bool {
+        cx.try_global::<Self>()
+            .is_some_and(|h| h.entries.iter().any(|e| e.id == id && e.blocked))
     }
 
     /// Removes and returns this operation's entry, wherever it is in the history.
@@ -170,16 +228,23 @@ pub(crate) struct RedoEntry {
     /// Original operation (locale key, `op.*`).
     pub(crate) verb: &'static str,
     op: FileOp,
+    /// See [`OpFollowUp::merged`].
+    merged: Option<PathBuf>,
 }
 
 impl Global for RedoStack {}
 
 impl RedoStack {
-    fn push(cx: &mut App, verb: &'static str, op: FileOp) -> u64 {
+    fn push(cx: &mut App, verb: &'static str, op: FileOp, merged: Option<PathBuf>) -> u64 {
         let stack = cx.default_global::<Self>();
         stack.next_id += 1;
         let id = stack.next_id;
-        stack.entries.push(RedoEntry { id, verb, op });
+        stack.entries.push(RedoEntry {
+            id,
+            verb,
+            op,
+            merged,
+        });
         if stack.entries.len() > UNDO_MAX {
             stack.entries.remove(0);
         }
@@ -249,6 +314,85 @@ pub(crate) struct RenameInFlight {
     pub(crate) to: PathBuf,
     /// Opened meanwhile: whether it is a folder (entered) or not (opened).
     pub(crate) open: Option<bool>,
+}
+
+/// What a rename from the box needs to bring the box back when the system refuses the name, so
+/// the text the user typed is never lost (#2150).
+#[derive(Clone)]
+pub(crate) struct RenameAgain {
+    /// The item the box was on, by the name the list shows.
+    name: Arc<str>,
+    /// What the box held, without the extension it hides.
+    text: String,
+    /// The name that asks for, with the extension.
+    wanted: String,
+    /// A rename of several items: all of them, in display order, as in [`Renaming::batch`].
+    batch: Vec<Arc<str>>,
+    /// What the rename left selected. The box only comes back while the selection is still
+    /// this: another item picked meanwhile means the user went on to something else.
+    selected: Vec<Arc<str>>,
+}
+
+impl Renaming {
+    /// What follows this rename to `wanted` in the folder `dest`: `select` gets selected, and if it
+    /// is refused the box comes back with `text`, what it held.
+    fn follow_up(
+        &self,
+        dest: &Path,
+        text: String,
+        wanted: &str,
+        select: Vec<Arc<str>>,
+    ) -> OpFollowUp {
+        let batch = if self.batch.len() > 1 {
+            self.batch.clone()
+        } else {
+            Vec::new()
+        };
+        OpFollowUp {
+            dest: Some(dest.to_path_buf()),
+            rename_again: Some(Box::new(RenameAgain {
+                name: Arc::clone(&self.name),
+                text,
+                wanted: wanted.to_owned(),
+                batch,
+                selected: select.clone(),
+            })),
+            select,
+            ..OpFollowUp::default()
+        }
+    }
+}
+
+/// Whether everything a rename failed on failed for a reason that is `one_of` those meant; `None`
+/// where the error is about something else than the items.
+fn all_failed_for(error: &ShellError, one_of: impl Fn(FailReason) -> bool) -> Option<bool> {
+    use arke_core::failure::{from_hresult, from_io};
+    match error {
+        ShellError::Items { failed } => {
+            (!failed.is_empty()).then(|| failed.iter().all(|f| one_of(f.reason)))
+        }
+        ShellError::Os(e) | ShellError::Path { source: e, .. } => {
+            Some(one_of(from_hresult(e.code())))
+        }
+        // What a server says has no code of the system's.
+        ShellError::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Some(one_of(FailReason::NameTaken))
+        }
+        ShellError::Io(e) => Some(one_of(from_io(e))),
+        _ => None,
+    }
+}
+
+/// Whether a failed rename is one the user can answer by typing another name. Not when the item
+/// or its place is gone: there is nothing to type into.
+fn name_can_be_retyped(error: &ShellError) -> bool {
+    let gone = |reason: FailReason| {
+        matches!(
+            reason,
+            FailReason::Gone | FailReason::DriveGone | FailReason::Offline
+        )
+    };
+    all_failed_for(error, gone) == Some(false)
 }
 
 /// Item being renamed in place in the list.
@@ -347,9 +491,40 @@ pub(crate) struct OpFollowUp {
     /// A new file of a type from a folder's "New" (#735): what it is given once it is made,
     /// before it is renamed (a template's or the registry's bytes, or the shortcut wizard).
     fill: Option<crate::shell::NewFill>,
+    /// A rename from the box: if it is refused, the box comes back with what was typed.
+    rename_again: Option<Box<RenameAgain>>,
+    /// A rename of several items, for naming them around what the list doesn't show.
+    batch: Option<Box<BatchRename>>,
+    /// This is an undo: the folders items come back to or leave by it, which the sidebar's tree
+    /// may list where no pane shows them. Also the folder another one is merged into.
+    undone_in: Vec<PathBuf>,
+    /// A folder given another one's name (#2150): this move takes what is in it into the other,
+    /// and the folder itself away once nothing is left in it, as redoing it does.
+    merged: Option<PathBuf>,
+    /// That folder is gone.
+    merged_gone: bool,
+    /// A rename from the box refused because the name is taken: what can be done instead.
+    instead: Option<Instead>,
 }
 
 impl OpFollowUp {
+    /// This follow-up of `op` and `op` itself, with the items of a rename of several named around
+    /// what the list doesn't show ([`BatchRename::names_around_unlisted`]). Background thread.
+    fn around_unlisted(mut self, op: FileOp, fs: &dyn arke_core::Fs) -> (Self, FileOp) {
+        let FileOp::RenameMany { items } = &op else {
+            return (self, op);
+        };
+        let Some(batch) = self.batch.take() else {
+            return (self, op);
+        };
+        let Some(names) = batch.names_around_unlisted(fs, items) else {
+            return (self, op);
+        };
+        self.select = batch.rows(&names);
+        let items = batch.renames(&names);
+        (self, FileOp::RenameMany { items })
+    }
+
     /// Follow-up for the permanent half of a delete split by [`Explorer::ask_no_recycle_bin`]:
     /// same folder and reselect, no "moved to Recycle Bin" notice.
     pub(crate) fn purge_part(follow: &Self) -> Self {
@@ -434,6 +609,9 @@ pub(super) struct Awaited {
     create: Option<PendingCreate>,
     /// After delete, wait for the items to disappear, then select the item at this index.
     reselect: Option<(Vec<Arc<str>>, usize)>,
+    /// A rename the system refused: the box comes back on its item, with the typed text, unless
+    /// the user has gone on to something else (#2150).
+    rename_again: Option<RenameAgain>,
 }
 
 impl Awaited {
@@ -443,6 +621,7 @@ impl Awaited {
             rename_after_compress: None,
             create: None,
             reselect: None,
+            rename_again: None,
         }
     }
 
@@ -489,6 +668,8 @@ pub(crate) struct JobEnv {
     verify: bool,
     /// The external copy program, when copies and moves go to it (setting).
     external_copy: Option<crate::external::Command>,
+    /// See [`OpFollowUp::merged`].
+    merged: Option<PathBuf>,
 }
 
 /// Whether `op` would add, rename, move or delete a share itself (`\\server\share`) or put
@@ -637,15 +818,31 @@ impl JobEnv {
 
     /// Settles the name conflicts of a copy or move with the user before it runs (see
     /// `conflicts.rs`), as `earlier` answered them when they are the same: `Err` with how the job
-    /// ends when it was cancelled or nothing is left to do. Background thread.
+    /// ends when it was cancelled or nothing is left to do. A folder whose items this moves into
+    /// another ([`Self::merged`]) goes with them, if nothing is left in it then. Background
+    /// thread.
     fn settle(
         &self,
         op: &FileOp,
         progress: &Arc<OpProgress>,
         earlier: &[(super::conflicts::Conflict, super::conflicts::Choice)],
     ) -> Result<SettledOp, OpOutcome> {
-        super::conflicts::settle_with_user(op, &*self.fs, progress, &self.asks, earlier)?
-            .ok_or(OpOutcome::Done)
+        let settled =
+            super::conflicts::settle_with_user(op, &*self.fs, progress, &self.asks, earlier)?;
+        let Some(folder) = &self.merged else {
+            return settled.ok_or(OpOutcome::Done);
+        };
+        // An empty one has nothing to move, and still goes.
+        let mut settled = match settled {
+            Some(settled) => settled,
+            None if matches!(op, FileOp::Move { sources, .. } if sources.is_empty()) => {
+                SettledOp::plain(op.clone())
+            }
+            None => return Err(OpOutcome::Done),
+        };
+        // Last: the folders emptied inside it go first.
+        settled.emptied.push(folder.clone());
+        Ok(settled)
     }
 
     fn run_job(&self, op: &FileOp, progress: &Arc<OpProgress>) -> JobOutcome {
@@ -672,7 +869,7 @@ impl JobEnv {
                 ),
             }
         }
-        let _turn = if op.listed() {
+        let turn = if op.listed() {
             match self.turn(&op_paths(op), progress) {
                 Ok(turn) => Some(turn),
                 Err(outcome) => return (Ok(outcome), None, false, None, None),
@@ -681,7 +878,7 @@ impl JobEnv {
             None
         };
         if !matches!(op, FileOp::Copy { .. } | FileOp::Move { .. }) {
-            let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
+            let (result, undo) = self.run_in_place(op, progress);
             return (result, undo, false, None, None);
         }
         // Once its turn has come, so what it reads is what the destination holds when it runs.
@@ -693,6 +890,9 @@ impl JobEnv {
             }
             Err(outcome) => return (Ok(outcome), None, false, None, None),
         };
+        if let Some(turn) = &turn {
+            turn.makes(&settled);
+        }
         let (result, undo) = self.shell.file_op_settled(&settled, self.owner, progress);
         let result = self.verified(&settled, remote, result, undo.as_ref(), progress);
         // Looked into only when items failed: nothing more to do otherwise.
@@ -706,6 +906,58 @@ impl JobEnv {
         };
         let names = landed(&settled, created);
         (result, undo, false, Some(names), lossy)
+    }
+
+    /// Runs an operation that is neither a copy nor a move. Of a rename, the folders a running
+    /// copy or move is still putting items into are left out and reported as still in use
+    /// ([`crate::op_queue::is_being_filled`]). Background thread.
+    fn run_in_place(
+        &self,
+        op: &FileOp,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        let renamed: Vec<&PathBuf> = match op {
+            FileOp::Rename { path, .. } => vec![path],
+            FileOp::RenameMany { items } => items.iter().map(|(path, _)| path).collect(),
+            _ => Vec::new(),
+        };
+        if renamed.is_empty() && matches!(op, FileOp::RenameMany { .. }) {
+            // Every item turned out to have its name already.
+            return (Ok(OpOutcome::Done), None);
+        }
+        let busy: Vec<PathBuf> = renamed
+            .into_iter()
+            .filter(|path| crate::op_queue::is_being_filled(&*self.fs, path))
+            .cloned()
+            .collect();
+        if busy.is_empty() {
+            return self.shell.file_op_tracked(op, self.owner, progress);
+        }
+        log::info!("not renamed, still being copied into: {busy:?}");
+        let rest: Vec<(PathBuf, String)> = match op {
+            FileOp::RenameMany { items } => items
+                .iter()
+                .filter(|(path, _)| !busy.contains(path))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        let (result, undo) = if rest.is_empty() {
+            (Ok(OpOutcome::Done), None)
+        } else {
+            let rest = FileOp::RenameMany { items: rest };
+            self.shell.file_op_tracked(&rest, self.owner, progress)
+        };
+        let mut failed: Vec<ItemFailure> = busy.into_iter().map(still_busy).collect();
+        let result = match result {
+            Ok(OpOutcome::Done) => Err(ShellError::Items { failed }),
+            Err(ShellError::Items { failed: others }) => {
+                failed.extend(others);
+                Err(ShellError::Items { failed })
+            }
+            other => other,
+        };
+        (result, undo)
     }
 
     /// `result` of a settled copy, with the copies read back and compared with their sources
@@ -739,10 +991,11 @@ impl JobEnv {
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let paths = op_paths(&settled.op);
-            let _turn = match self.turn(&paths, progress) {
+            let turn = match self.turn(&paths, progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
+            turn.makes(settled);
             let remote = paths.iter().any(|p| arke_core::remote::is_remote(p));
             let (result, undo) = self.shell.file_op_settled(settled, self.owner, progress);
             let result = self.verified(settled, remote, result, undo.as_ref(), progress);
@@ -762,7 +1015,7 @@ impl JobEnv {
         earlier: &[(super::conflicts::Conflict, super::conflicts::Choice)],
     ) -> (Result<OpOutcome, ShellError>, Option<Vec<Arc<str>>>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _turn = match self.turn(&op_paths(op), progress) {
+            let turn = match self.turn(&op_paths(op), progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
@@ -774,6 +1027,7 @@ impl JobEnv {
             } else {
                 SettledOp::plain(op.clone())
             };
+            turn.makes(&settled);
             let result = self.shell.file_op_elevated(&settled, self.owner, progress);
             (result, Some(landed(&settled, &[])))
         }))
@@ -1313,6 +1567,7 @@ impl Explorer {
             external_copy: transfer
                 .then(|| external_copy(&settings.external_copy))
                 .flatten(),
+            merged: None,
         }
     }
 
@@ -2246,6 +2501,8 @@ impl Explorer {
             }
         };
         let mut typed = renaming.input.read(cx).text().to_owned();
+        // What the box held, for bringing it back if the name is refused.
+        let visible = typed.clone();
         // An empty box cancels, whatever extension is hidden; otherwise the hidden extension goes
         // back on, so every check below sees the final full name.
         // Spaces typed at the end of the visible part would end up inside the name (#998); a name
@@ -2295,7 +2552,7 @@ impl Explorer {
             return false;
         };
         if renaming.batch.len() > 1 {
-            self.commit_batch_rename(&dir, &renaming, &new_name, cx);
+            self.commit_batch_rename(&dir, &renaming, &new_name, visible, cx);
             return true;
         }
         // The renamed row keeps its place in the tree.
@@ -2313,10 +2570,8 @@ impl Explorer {
             vec![new_name_arc]
         };
         let follow = OpFollowUp {
-            dest: Some(dir.clone()),
-            select,
             select_if_still: true,
-            ..OpFollowUp::default()
+            ..renaming.follow_up(&dir, visible, &new_name, select)
         };
         let path = dir.join(&*renaming.name);
         // Confirm extension changes on files (can be disabled in settings). Folders have no
@@ -2338,12 +2593,7 @@ impl Explorer {
             self.ask_extension_change(path, new_name, follow, window, cx);
             return false;
         }
-        self.rename_in_flight = Some(RenameInFlight {
-            from: path.clone(),
-            to: dir.join(&new_name),
-            open: None,
-        });
-        self.run_op(FileOp::Rename { path, new_name }, follow, cx);
+        self.send_rename(path, new_name, follow, cx);
         true
     }
 
@@ -2383,19 +2633,27 @@ impl Explorer {
     }
 
     /// Multi-item rename like Explorer: the typed name minus extension becomes the stem, and the
-    /// items keep their own extensions, named as [`batch_names`] says in display order. Runs as
-    /// one operation with a single undo.
+    /// items keep their own extensions, named in display order as `ops/batch_names.rs` says. Runs
+    /// as one operation with a single undo.
     fn commit_batch_rename(
         &mut self,
         dir: &Path,
         renaming: &Renaming,
         typed: &str,
+        visible: String,
         cx: &mut Context<Self>,
     ) {
-        let Some(view) = self.view() else { return };
-        let edited_is_file = view
+        let (Some(view), Some(model)) = (self.view(), self.model.as_ref()) else {
+            return;
+        };
+        let batch: HashSet<&Arc<str>> = renaming.batch.iter().collect();
+        let entries: std::collections::HashMap<&Arc<str>, &arke_core::Entry> = view
             .iter()
-            .find(|e| e.name == renaming.name)
+            .filter(|e| batch.contains(&e.name))
+            .map(|e| (&e.name, e))
+            .collect();
+        let edited_is_file = entries
+            .get(&renaming.name)
             .is_some_and(|e| !e.is_dir_like());
         let stem = if edited_is_file {
             Path::new(typed)
@@ -2404,42 +2662,31 @@ impl Explorer {
         } else {
             typed.to_owned()
         };
-        let picked: Vec<(&Arc<str>, String)> = renaming
-            .batch
+        let picked = renaming.batch.iter().filter_map(|name| {
+            let is_dir = entries.get(name)?.is_dir_like();
+            let ext = (!is_dir)
+                .then(|| Path::new(&**name).extension())
+                .flatten()
+                .map_or_default(|e| format!(".{}", e.to_string_lossy()));
+            Some((Arc::clone(name), ext, is_dir))
+        });
+        let batch = BatchRename::new(dir, stem, picked);
+        // What a filter leaves out of the view is in the way too; items in expanded folders are
+        // only in the view.
+        let nested = view
             .iter()
-            .filter_map(|name| {
-                let entry = view.iter().find(|e| e.name == *name)?;
-                let ext = (!entry.is_dir_like())
-                    .then(|| Path::new(&**name).extension())
-                    .flatten()
-                    .map_or_default(|e| format!(".{}", e.to_string_lossy()));
-                Some((name, ext))
-            })
-            .collect();
-        let exts: Vec<&str> = picked.iter().map(|(_, ext)| ext.as_str()).collect();
-        let items: Vec<(PathBuf, String)> = picked
-            .iter()
-            .zip(batch_names(&stem, &exts))
-            .filter_map(|((name, _), new_name)| {
-                (new_name != arke_core::tree::leaf(name)).then(|| (dir.join(&***name), new_name))
-            })
-            .collect();
+            .filter(|e| arke_core::tree::parent(&e.name).is_some());
+        let listed = model.entries.iter().chain(nested).map(|e| &*e.name);
+        let names = batch.names_among(listed);
+        let items = batch.renames(&names);
         if items.is_empty() {
             return;
         }
-        // Select the new names where the old ones were (nested tree rows stay in their folder).
-        let select: Vec<Arc<str>> = items
-            .iter()
-            .map(|(path, n)| {
-                let old = path.strip_prefix(dir).ok().and_then(Path::to_str);
-                arke_core::tree::join(old.and_then(arke_core::tree::parent), n)
-            })
-            .collect();
+        let select = batch.rows(&names);
         self.selection.select_names(select.clone());
         let follow = OpFollowUp {
-            dest: Some(dir.to_path_buf()),
-            select,
-            ..OpFollowUp::default()
+            batch: Some(Box::new(batch)),
+            ..renaming.follow_up(dir, visible, typed, select)
         };
         self.run_op(FileOp::RenameMany { items }, follow, cx);
     }
@@ -2718,6 +2965,7 @@ impl Explorer {
     /// needs a Window.
     pub(super) fn poll_pending_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.poll_rename_after_compress(window, cx);
+        self.poll_rename_again(window, cx);
         let Some((name, fresh)) = self.awaited.rename_when_appears.clone() else {
             return;
         };
@@ -2750,6 +2998,61 @@ impl Explorer {
         {
             self.start_rename(name, window, cx);
         }
+    }
+
+    /// A rename the system refused (a name taken, a file in use, not allowed, a bad name): the
+    /// box comes back on that item with what was typed, the caret at its end, and the failure
+    /// notice says why (#2150). Only while the user is where they were
+    /// ([`Self::undisturbed_since`]) and the folder is the same (going elsewhere forgets this).
+    /// Otherwise the notice alone stays. Decided at the first frame, so it never comes back
+    /// later. Also what saying no to [`Self::poll_taken_name`]'s question does.
+    fn poll_rename_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(again) = self.awaited.rename_again.take() else {
+            return;
+        };
+        if !self.undisturbed_since(&again, window) {
+            return;
+        }
+        // Starting a rename clears the failure notice; it stays, since it says why.
+        let notice = (
+            self.error.take(),
+            self.error_action.take(),
+            self.error_failures.take(),
+        );
+        self.start_rename(Arc::clone(&again.name), window, cx);
+        (self.error, self.error_action, self.error_failures) = notice;
+        let Some(renaming) = self.renaming.as_mut() else {
+            return;
+        };
+        renaming.batch = again.batch;
+        let text = again.text;
+        renaming
+            .input
+            .update(cx, |input, cx| input.set_text(text, cx));
+        // `start_rename` selected only the item; a batch keeps its items selected.
+        if !renaming.batch.is_empty() {
+            let batch = renaming.batch.clone();
+            self.selection.select_names(batch);
+            self.cursor = self
+                .view()
+                .and_then(|v| v.iter().position(|e| e.name == again.name));
+        }
+    }
+
+    /// Whether the user is still where a refused rename left them: the list (or the notice that
+    /// just took the keyboard) has it, nothing else is being renamed or asked, and the selection
+    /// is what the rename left.
+    fn undisturbed_since(&self, again: &RenameAgain, window: &Window) -> bool {
+        self.renaming.is_none()
+            && !self.search.mode
+            && !self.confirm_dialog.is_open()
+            && self.admin_ask.is_none()
+            && (self.list_focus.is_focused(window) || self.error_toast_held(window))
+            && self.selection.len() == again.selected.len()
+            && again
+                .selected
+                .iter()
+                .all(|name| self.selection.contains(name))
     }
 
     // ───────────────────────── Undo ─────────────────────────
@@ -2793,6 +3096,7 @@ impl Explorer {
             dest,
             select,
             redone: Some(entry.verb),
+            merged: entry.merged,
             ..OpFollowUp::default()
         };
         self.run_op(entry.op, follow, cx);
@@ -2805,6 +3109,11 @@ impl Explorer {
     }
 
     fn undo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
+        if id.is_some_and(|id| UndoHistory::is_blocked(cx, id)) {
+            self.notice.text = Some(t!("undo.blocked").into_owned());
+            cx.notify();
+            return;
+        }
         let Some(entry) = id.and_then(|id| UndoHistory::take(cx, id)) else {
             self.notice.text = Some(t!("undo.nothing").into_owned());
             cx.notify();
@@ -2818,6 +3127,8 @@ impl Explorer {
             dest: entry.undo.target_dir().map(Path::to_path_buf),
             select,
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
+            undone_in: undone_in(&entry.undo),
+            merged: entry.merged.clone(),
             ..OpFollowUp::default()
         };
         let env = self.job_env(false, cx);
@@ -3103,13 +3414,18 @@ impl Explorer {
     }
 
     pub(crate) fn run_op(&mut self, op: FileOp, follow: OpFollowUp, cx: &mut Context<Self>) {
-        let env = self.job_env(false, cx);
+        let env = JobEnv {
+            merged: follow.merged.clone(),
+            ..self.job_env(false, cx)
+        };
         let tx = self.events_tx.clone();
         self.running.start();
         self.notice.text = None;
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
+            let (follow, op) = follow.around_unlisted(op, &*env.fs);
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
+            let follow = follow.looked_after(&op, &result, &*env.fs);
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
@@ -3196,7 +3512,7 @@ impl Explorer {
         &mut self,
         verb: &'static str,
         result: Result<OpOutcome, crate::shell::ShellError>,
-        follow: OpFollowUp,
+        mut follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
         self.running.finish();
@@ -3235,13 +3551,20 @@ impl Explorer {
             .undo
             .clone()
             .map(|undo| UndoHistory::push(cx, verb, undo, redo, follow.redone.is_none()));
+        if undo_id.is_some() && follow.merged.is_some() {
+            UndoHistory::last_moved(cx, follow.merged.clone());
+        }
+        if undo_id.is_none() && follow.merged_gone {
+            // An empty folder merged into another: nothing was moved that could be moved back.
+            UndoHistory::push_blocked(cx, verb);
+        }
         if let (Some(job), Some(undo)) = (follow.job, undo_id) {
             crate::op_center::OpCenter::set_undo(cx, job, undo);
         }
         // Undone completely: Ctrl+Y can redo it.
         if let (Some(redo), Ok(OpOutcome::Done)) = (follow.redo.clone(), &result) {
             let (original, op) = *redo;
-            let redo_id = RedoStack::push(cx, original, op);
+            let redo_id = RedoStack::push(cx, original, op, follow.merged.clone());
             if let Some(job) = follow.job {
                 crate::op_center::OpCenter::set_redo(cx, job, redo_id);
             }
@@ -3274,6 +3597,12 @@ impl Explorer {
         {
             cx.emit(super::ExplorerEvent::RemoteChanged(other));
         }
+        // The sidebar's tree shows folders that arrived or came back, where no pane's watcher
+        // would tell it; also when only some did.
+        let arrived_in = follow.arrive.iter().map(|(dir, _)| dir);
+        for dir in follow.undone_in.iter().chain(arrived_in) {
+            cx.emit(super::ExplorerEvent::FolderRescanned(dir.clone()));
+        }
         // Copied or moved items: select them where they landed.
         if let (Ok(OpOutcome::Done), false, Some((dir, names))) =
             (&result, follow.handed_off, follow.arrive)
@@ -3286,7 +3615,8 @@ impl Explorer {
             }
         }
         if let Some(op) = follow.op.as_deref() {
-            let gone = removed_paths(op, &result);
+            let mut gone = removed_paths(op, &result);
+            gone.extend(follow.merged.clone().filter(|_| follow.merged_gone));
             self.forget_search_hits(&gone, cx);
             // The sidebar's tree drops them now, not when a watcher gets round to it (#914).
             if !gone.is_empty() {
@@ -3297,6 +3627,7 @@ impl Explorer {
             follow.op.as_deref(),
             Some(FileOp::Delete { recycle: true, .. })
         );
+        let rename_again = follow.rename_again.take();
         // What a failure offers to try again: nothing after running as administrator.
         let failed_op = follow.op.as_deref().filter(|_| !follow.elevated);
         match result {
@@ -3370,7 +3701,37 @@ impl Explorer {
                     self.show_op_failure(verb, &rest, failed_op, follow.job, cx);
                 }
             }
-            Err(e) => self.show_op_failure(verb, &e, failed_op, follow.job, cx),
+            Err(error) => {
+                // The typed name comes back in its box (see `poll_rename_again`), unless it was
+                // sent as administrator or the folder shown is another one by now.
+                let again = rename_again
+                    .filter(|_| here && !follow.elevated && name_can_be_retyped(&error));
+                match (again, follow.instead, failed_op, follow.dest) {
+                    // Or Arke asks what to do about a name something else has.
+                    (
+                        Some(again),
+                        Some(instead),
+                        Some(FileOp::Rename { path, new_name }),
+                        Some(folder),
+                    ) => {
+                        let taken = TakenName {
+                            path: path.clone(),
+                            name: new_name.clone(),
+                            instead,
+                            error,
+                            folder,
+                            again: *again,
+                        };
+                        self.ask_instead(taken, follow.job, cx);
+                    }
+                    (again, ..) => {
+                        self.show_op_failure(verb, &error, failed_op, follow.job, cx);
+                        if let Some(again) = again {
+                            self.awaited.rename_again = Some(*again);
+                        }
+                    }
+                }
+            }
             Ok(OpOutcome::Cancelled) => {
                 self.scroll_to_cursor = None;
                 self.notice.text = Some(t!("ops.cancelled", op = t!(verb)).into_owned());
@@ -3424,6 +3785,20 @@ fn split_by_recycle_bin(
     })
 }
 
+/// Folders an undo changes: where items come back to and where they leave by.
+fn undone_in(undo: &Undo) -> Vec<PathBuf> {
+    let parent = |path: &Path| path.parent().map(Path::to_path_buf);
+    let folders: HashSet<PathBuf> = match undo {
+        Undo::PutBack(items) => items
+            .iter()
+            .flat_map(|i| [Some(i.parent.clone()), parent(Path::new(&i.now))])
+            .flatten()
+            .collect(),
+        Undo::Remove(paths) => paths.iter().filter_map(|p| parent(p)).collect(),
+    };
+    folders.into_iter().collect()
+}
+
 /// First name and item count of an undo, for the progress center title.
 fn undo_subject(undo: &Undo) -> Option<(String, usize)> {
     let first = match undo {
@@ -3436,57 +3811,9 @@ fn undo_subject(undo: &Undo) -> Option<(String, usize)> {
     Some((first, undo.len()))
 }
 
-/// The names a rename of several items gives them, for `stem` and their extensions (with the
-/// dot; none for a folder), as File Explorer names them (#1173): all `stem` when no two share an
-/// extension, since they can't clash; else every one numbered, from 1 within each extension.
-/// Extensions are told apart as the file system does, ignoring case; folders and files without
-/// one are together, as their names would clash.
-fn batch_names(stem: &str, exts: &[&str]) -> Vec<String> {
-    let keys: Vec<String> = exts.iter().map(|ext| ext.to_lowercase()).collect();
-    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for key in &keys {
-        *counts.entry(key).or_default() += 1;
-    }
-    let numbered = counts.values().any(|&n| n > 1);
-    let mut taken: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    exts.iter()
-        .zip(&keys)
-        .map(|(ext, key)| {
-            if !numbered {
-                return format!("{stem}{ext}");
-            }
-            let n = taken.entry(key).or_default();
-            *n += 1;
-            format!("{stem} ({n}){ext}")
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Checked against File Explorer on Windows 11 (#1173): a.txt, b.docx and c.png renamed to
-    /// "x" become x.txt, x.docx and x.png; a.txt, b.docx, c.txt and d.png become x (1).txt,
-    /// x (1).docx, x (2).txt and x (1).png.
-    #[test]
-    fn several_items_are_named_as_file_explorer_names_them() {
-        assert_eq!(
-            batch_names("x", &[".txt", ".docx", ".png"]),
-            ["x.txt", "x.docx", "x.png"]
-        );
-        assert_eq!(
-            batch_names("x", &[".txt", ".docx", ".txt", ".png"]),
-            ["x (1).txt", "x (1).docx", "x (2).txt", "x (1).png"]
-        );
-        // The same extension in another case, and a folder with a file without one, would clash.
-        assert_eq!(
-            batch_names("x", &[".TXT", ".txt"]),
-            ["x (1).TXT", "x (2).txt"]
-        );
-        assert_eq!(batch_names("x", &["", ""]), ["x (1)", "x (2)"]);
-        assert_eq!(batch_names("x", &["", ".jpg"]), ["x", "x.jpg"]);
-    }
 
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows drive letters")]

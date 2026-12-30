@@ -23,7 +23,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Explorer;
-use super::ops::{OpFollowUp, PropertiesAsk};
+use super::ops::{OpFollowUp, PropertiesAsk, TakenName};
 use crate::components::dialog::{DialogNext, DialogPrev};
 use crate::shell::FileOp;
 use crate::theme;
@@ -231,6 +231,9 @@ pub(crate) enum ConfirmAction {
     /// Confirming keeps the dialog up while the system's prompt is: a "no" there comes back to
     /// it, anything else closes it.
     Elevate(Box<AdminDialog>),
+    /// Give the renamed file the first free name, or merge the renamed folder into the one with
+    /// its new name; cancelling brings the rename box back (#2150).
+    TakenName(Box<TakenName>),
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -257,7 +260,9 @@ impl ConfirmAction {
     fn cancel_label(&self) -> SharedString {
         match self {
             Self::DropProperties(_) => t!("conflict.skip"),
-            Self::Op(..) | Self::NoBin { .. } | Self::Elevate(_) => t!("confirm.cancel"),
+            Self::Op(..) | Self::NoBin { .. } | Self::Elevate(_) | Self::TakenName(_) => {
+                t!("confirm.cancel")
+            }
         }
         .into_owned()
         .into()
@@ -679,6 +684,7 @@ impl Explorer {
                 );
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
+            ConfirmAction::TakenName(taken) => self.taken_name_agreed(*taken, cx),
             ConfirmAction::Elevate(_) => {}
         }
         cx.notify();
@@ -722,6 +728,10 @@ impl Explorer {
         if let Some(mut confirm) = self.confirm_dialog.open.take() {
             let skipped = match &mut confirm.action {
                 ConfirmAction::DropProperties(ask) => Some(std::mem::take(&mut ask.failed)),
+                ConfirmAction::TakenName(taken) => {
+                    self.taken_name_declined(taken);
+                    None
+                }
                 ConfirmAction::Op(..) | ConfirmAction::NoBin { .. } | ConfirmAction::Elevate(_) => {
                     None
                 }

@@ -165,6 +165,15 @@ done.
   programs) on every drive, and Refresh lists the bin again.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
+- A rename the system refuses (a name taken, a file in use) brings the rename box back with what you
+  typed, unless you have gone on to something else.
+- Renaming a file to a name another file has asks whether to use the first free number instead
+  ("two (2).txt"). Renaming a folder to a name another folder has asks whether to merge them: files
+  of the same name inside are asked about as in any move, what you skip stays in the old folder, and
+  Ctrl+Z brings the old folder back. Both as in File Explorer; renaming several items at once skips
+  the numbers already taken.
+- A folder that files are still being copied or moved into can't be renamed until that is done; Arke
+  says so instead of leaving two folders with part of the files each.
 - Pasting a picture or text makes a new file of it. Files pasted or dropped as virtual files
   (Outlook attachments, browser images, files in zip folders, clipboard sharing between computers)
   are written out and moved into place like copies; the source program is told once they arrived,
