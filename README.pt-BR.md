@@ -49,10 +49,10 @@ Configurações › Contas na nuvem conecta o Dropbox ou o Google Drive com OAut
 
 - **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC” ou uma pasta e suas subpastas, com nome personalizado.
 - **Visualização do disco:** barras de tamanho em Detalhes e um Treemap com drill-down no menu de contexto que mostra toda a árvore de pastas como blocos proporcionais aninhados.
-- **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis somente leitura; detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).
+- **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis com texto, campos editáveis de texto/interruptor e botões de ação (valores em settings.json, não no armazenamento de segredos); detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).
 - **Desempenho e upstream:** a montagem de linhas de 100.000 itens caiu de 0,15 ms para 0,14 ms, sem mudar o ritmo dos quadros; inclui melhorias do upstream `main`, como a prévia Linux, miniaturas e indexação de HDD mais rápidas.
 
-Limitações: o Treemap só aninha até blocos pequenos demais para mostrar os filhos e agrupa os blocos menores de cada nível em “Outros”; os painéis de plugins são texto somente leitura; as APIs da nuvem se limitam a criar links de compartilhamento (credenciais próprias do aplicativo, pastas locais selecionadas; caso contrário, comando do shell), o OneDrive continua com a extensão do shell; os binários do Windows ainda não têm assinatura Authenticode.
+Limitações: o Treemap só aninha até blocos pequenos demais para mostrar os filhos e agrupa os blocos menores de cada nível em “Outros”; os painéis de plugins só oferecem texto, campos editáveis de texto/interruptor e botões de ação, não layouts, controles, páginas de configuração, seções da barra lateral ou tarefas de inicialização arbitrárias; as APIs da nuvem se limitam a criar links de compartilhamento (credenciais próprias do aplicativo, pastas locais selecionadas; caso contrário, comando do shell), o OneDrive continua com a extensão do shell; os binários do Windows ainda não têm assinatura Authenticode.
 
 <table align="center">
   <tr>

@@ -49,10 +49,10 @@ Einstellungen › Cloud-Konten verbindet Dropbox oder Google Drive mit OAuth 2.0
 
 - **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
 - **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
-- **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit schreibgeschützten Panels; Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).
+- **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit Panels mit Text, bearbeitbaren Text-/Schalterfeldern und Aktionsschaltflächen (Werte in settings.json, nicht im Geheimnisspeicher); Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).
 - **Leistung und Upstream:** Zeilenaufbau für 100.000 Einträge von 0,15 ms auf 0,14 ms verbessert, Bildtakt unverändert; enthält Upstream-`main`-Verbesserungen wie Linux-Vorschau, schnellere Miniaturansichten und HDD-Indexierung.
 
-Bekannte Grenzen: Die Treemap verschachtelt nur bis zu Kacheln, die groß genug für ihre Kinder sind, und fasst zu kleine Kacheln je Ebene als „Andere“ zusammen; Plugin-Panels sind reiner Text; die Cloud-APIs beschränken sich auf das Erstellen von Freigabelinks (eigene App-Zugangsdaten, ausgewählte lokale Ordner; sonst Shell-Befehl), OneDrive bleibt bei der Shell-Erweiterung; Windows-Binaries haben noch keine Authenticode-Signatur.
+Bekannte Grenzen: Die Treemap verschachtelt nur bis zu Kacheln, die groß genug für ihre Kinder sind, und fasst zu kleine Kacheln je Ebene als „Andere“ zusammen; Plugin-Panels bieten nur Text, bearbeitbare Text-/Schalterfelder und Aktionsschaltflächen, keine beliebigen Layouts, Steuerelemente, Einstellungsseiten, Seitenleistenbereiche oder Startvorgänge; die Cloud-APIs beschränken sich auf das Erstellen von Freigabelinks (eigene App-Zugangsdaten, ausgewählte lokale Ordner; sonst Shell-Befehl), OneDrive bleibt bei der Shell-Erweiterung; Windows-Binaries haben noch keine Authenticode-Signatur.
 
 <table align="center">
   <tr>

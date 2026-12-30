@@ -1,7 +1,7 @@
 # Plugins
 
 Arke reads plugins from `%APPDATA%\Arke\plugins` (or `data\plugins` in a portable copy). A script
-can add one command to the file list's context menu and/or a read-only panel. Settings › Plugins
+can add one command to the file list's context menu and/or a panel window. Settings › Plugins
 lists what loaded, what failed, and each panel; its **Open folder** and **Reload** buttons do the
 same as the folder background menu's **Plugins** rows.
 
@@ -41,7 +41,7 @@ stopped after about fifty million Lua instructions. Errors and the notice appear
 
 ### Panels
 
-A Lua plugin can declare a read-only panel next to its command:
+A Lua plugin can declare a panel next to its command. A panel with only text is static:
 
 ```lua
 return {
@@ -54,8 +54,50 @@ return {
 }
 ```
 
-The panel is static text. It does not run while Settings is drawn and it has no controls; a panel-
-only plugin appears in Settings › Plugins, not in the context menu.
+A panel can also have editable fields and action buttons:
+
+```lua
+return {
+  panel = {
+    title = "Greeter",
+    body = "Type a name and press Greet.",
+    fields = {
+      { key = "name", label = "Name", kind = "text", value = "World" },
+      { key = "loud", label = "Loud", kind = "toggle", value = false },
+    },
+    buttons = {
+      { label = "Greet", action = "greet" },
+    },
+  },
+  panel_action = function(ctx)
+    local name = ctx.values.name
+    if ctx.values.loud then
+      arke.toast("Greeting " .. name .. " loudly")
+      return { body = "HELLO " .. string.upper(name), values = { loud = false } }
+    end
+    arke.copy("Hello " .. name)
+    return "Hello " .. name
+  end,
+}
+```
+
+`fields` is optional: each entry needs a `key`; `label` defaults to the key, `kind` is `"text"`
+(default) or `"toggle"`, and `value` is a string or bool (text defaults to `""`, toggle to `false`).
+`buttons` entries have a `label` and an `action`; a Lua panel with buttons must define the top-level
+`panel_action` function.
+
+`panel_action(ctx)` receives `ctx.action` (the button's action), `ctx.values` (each field's value as
+a string or bool according to its kind), `ctx.paths = {}` and `ctx.folder = ""`. The same `arke`
+table (`toast`, `copy`, `read`, `list`) is available. It may return a string (the new body) or a
+table `{ body = "...", values = { key = value } }` (either key optional; returned values update the
+fields and are saved). `arke.toast` lines show as the panel's status and `arke.copy` copies through
+the shell. The action runs on a worker thread, with the same instruction limit as `run`.
+
+The panel opens from Settings › Plugins; it does not run while Settings is drawn, and a panel-only
+plugin appears in Settings › Plugins, not in the context menu. Field values are stored as plain text
+in `settings.json` under `plugin_panel_values`, keyed `"<plugin file name>|<field key>"` (toggles
+are `"true"` or `"false"`). They are not secret storage: do not put passwords or tokens in panel
+fields.
 
 ## Wasm
 
@@ -65,23 +107,41 @@ arguments and sets `ARKE_FOLDER` to the folder shown. The program's output becom
 There are no filesystem preopens; a plugin that needs files should be given their paths, as the
 Lua API does.
 
-A sidecar JSON file names the menu row and where it applies, and may declare a panel:
+A sidecar JSON file names the menu row and where it applies, and may declare a panel with text,
+fields and buttons:
 
 ```json
 {
-  "label": "Count lines",
-  "description": "Counts lines in the selected text files",
+  "label": "Greeter",
+  "description": "Greets a name",
   "extensions": ["txt", "md"],
   "folders": false,
-  "panel": { "title": "Count lines", "body": "Pick text files and run the command." }
+  "panel": {
+    "title": "Greeter",
+    "body": "Ready",
+    "fields": [
+      { "key": "name", "label": "Name", "kind": "text", "value": "World" },
+      { "key": "loud", "label": "Loud", "kind": "toggle", "value": false }
+    ],
+    "buttons": [
+      { "label": "Greet", "action": "greet" }
+    ]
+  }
 }
 ```
 
-Without a sidecar, a `.wasm` command applies to files and is named after the file.
+Wasm panels use the same field and button shape and do not need a `panel_action` export. When a
+button is pressed, Arke runs the `.wasm` with no selected paths, an empty `ARKE_FOLDER`, and
+`ARKE_PANEL_ACTION` set to the button's action and `ARKE_PANEL_VALUES` set to a JSON object mapping
+each field key to a string or bool according to its kind. The program's trimmed output becomes the
+new panel body; Wasm actions have no status lines and cannot return updated field values. A panel
+with only `title` and `body` is static. Without a sidecar, a `.wasm` command applies to files and
+is named after the file.
 
 ## What plugins cannot do
 
-Panels are read-only: plugins cannot add arbitrary controls, settings pages or sidebar sections,
-and they do not run when Arke starts. Each command is picked by the user. This keeps the surface
-small enough to test and the release notes honest. The integration API in
+Panels can show text, editable text and toggle fields, and action buttons that run `panel_action`
+or the Wasm program. Plugins cannot add arbitrary layouts or controls, settings pages, sidebar
+sections or startup work, and they do not run when Arke starts. Each command is picked by the user.
+This keeps the surface small enough to test and the release notes honest. The integration API in
 [`integration.md`](integration.md) remains the way for other programs to read what Arke shows.

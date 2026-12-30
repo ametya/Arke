@@ -62,15 +62,51 @@ pub(crate) struct Plugin {
     pub(crate) extensions: Vec<String>,
     /// Whether a folder selection offers it too.
     pub(crate) folders: bool,
-    /// A read-only panel the plugin declares.
+    /// A panel the plugin declares.
     pub(crate) panel: Option<Panel>,
 }
 
-/// A read-only panel a plugin declares: a title and the text the host draws.
+/// What kind of value a panel field holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FieldKind {
+    Text,
+    Toggle,
+}
+
+/// An editable field in a plugin panel. Toggle values are stored as `"true"` / `"false"`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PanelField {
+    pub(crate) key: String,
+    pub(crate) label: String,
+    pub(crate) kind: FieldKind,
+    pub(crate) value: String,
+}
+
+/// An action button in a plugin panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PanelButton {
+    pub(crate) label: String,
+    pub(crate) action: String,
+}
+
+/// A panel a plugin declares: a title, text, optional fields and optional action buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Panel {
     pub(crate) title: String,
     pub(crate) body: String,
+    pub(crate) fields: Vec<PanelField>,
+    pub(crate) buttons: Vec<PanelButton>,
+}
+
+/// What a panel button's action returns.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PanelActionOut {
+    /// A new body, when the action returned one.
+    pub(crate) body: Option<String>,
+    /// Field values the action returned, as `(key, value)` pairs.
+    pub(crate) values: Vec<(String, String)>,
+    /// Status lines from `arke.toast` (empty for Wasm).
+    pub(crate) status: Vec<String>,
 }
 
 /// A script that could not be loaded, shown in Settings › Plugins.
@@ -244,11 +280,8 @@ fn guard(lua: &Lua) {
     );
 }
 
-fn run_lua(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<LuaOut, String> {
-    let source = std::fs::read_to_string(&plugin.path)
-        .map_err(|err| format!("{}: {err}", plugin.path.display()))?;
-    let lua = Lua::new();
-    guard(&lua);
+/// Builds the `arke` table in `lua` (toast/copy/read/list) and sets it as the global `arke`.
+fn lua_env(lua: &Lua, plugin: &Plugin) -> Result<Rc<RefCell<LuaOut>>, String> {
     let arke = lua
         .create_table()
         .map_err(|err| format!("{}: {err}", plugin.label))?;
@@ -312,6 +345,15 @@ fn run_lua(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<LuaOut, 
     lua.globals()
         .set("arke", arke)
         .map_err(|err| format!("{}: {err}", plugin.label))?;
+    Ok(out)
+}
+
+fn run_lua(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<LuaOut, String> {
+    let source = std::fs::read_to_string(&plugin.path)
+        .map_err(|err| format!("{}: {err}", plugin.path.display()))?;
+    let lua = Lua::new();
+    guard(&lua);
+    let out = lua_env(&lua, plugin)?;
 
     let table: Table = lua
         .load(&source)
@@ -345,7 +387,195 @@ fn run_lua(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<LuaOut, 
     })
 }
 
+fn parse_toggle(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("true")
+}
+
+fn bool_string(on: bool) -> String {
+    if on {
+        "true".to_owned()
+    } else {
+        "false".to_owned()
+    }
+}
+
+/// The panel's field defaults with `values` laid over them, in field order first.
+fn panel_pairs(plugin: &Plugin, values: &[(String, String)]) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    if let Some(panel) = &plugin.panel {
+        for field in &panel.fields {
+            let value = values
+                .iter()
+                .rev()
+                .find(|(key, _)| key == &field.key)
+                .map_or_else(|| field.value.clone(), |(_, value)| value.clone());
+            pairs.push((field.key.clone(), value));
+        }
+    }
+    for (key, value) in values {
+        if !pairs.iter().any(|(known, _)| known == key) {
+            pairs.push((key.clone(), value.clone()));
+        }
+    }
+    pairs
+}
+
+fn field_kind(plugin: &Plugin, key: &str) -> Option<FieldKind> {
+    plugin.panel.as_ref().and_then(|panel| {
+        panel
+            .fields
+            .iter()
+            .find(|field| field.key == key)
+            .map(|field| field.kind)
+    })
+}
+
+fn run_lua_panel_action(
+    plugin: &Plugin,
+    action: &str,
+    values: &[(String, String)],
+    shell: Arc<dyn Shell>,
+) -> Result<PanelActionOut, String> {
+    let source = std::fs::read_to_string(&plugin.path)
+        .map_err(|err| format!("{}: {err}", plugin.path.display()))?;
+    let lua = Lua::new();
+    guard(&lua);
+    let out = lua_env(&lua, plugin)?;
+    let table: Table = lua
+        .load(&source)
+        .set_name(plugin.path.to_string_lossy())
+        .eval()
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let panel_action: Function = table
+        .get("panel_action")
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let ctx = lua
+        .create_table()
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    ctx.set("action", action)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let values_table = lua
+        .create_table()
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    for (key, value) in panel_pairs(plugin, values) {
+        match field_kind(plugin, &key) {
+            Some(FieldKind::Toggle) => {
+                values_table
+                    .set(key.as_str(), parse_toggle(&value))
+                    .map_err(|err| format!("{}: {err}", plugin.label))?;
+            }
+            Some(FieldKind::Text) | None => {
+                values_table
+                    .set(key.as_str(), value.as_str())
+                    .map_err(|err| format!("{}: {err}", plugin.label))?;
+            }
+        }
+    }
+    ctx.set("values", values_table)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let paths = lua
+        .create_table()
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    ctx.set("paths", paths)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    ctx.set("folder", "")
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let returned: Value = panel_action
+        .call(ctx)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
+    let mut result = PanelActionOut {
+        status: out.borrow().messages.clone(),
+        ..PanelActionOut::default()
+    };
+    match returned {
+        Value::String(text) => result.body = Some(text.to_string_lossy()),
+        Value::Table(returned) => {
+            if let Ok(Some(body)) = returned.get::<Option<String>>("body") {
+                result.body = Some(body);
+            }
+            if let Ok(Some(values)) = returned.get::<Option<Table>>("values") {
+                for pair in values.pairs::<Value, Value>() {
+                    let Ok((key, value)) = pair else {
+                        continue;
+                    };
+                    let Some(key) = key.as_string().map(mlua::String::to_string_lossy) else {
+                        continue;
+                    };
+                    let converted = match value {
+                        Value::String(text) => {
+                            let text = text.to_string_lossy();
+                            if field_kind(plugin, &key) == Some(FieldKind::Toggle) {
+                                bool_string(parse_toggle(&text))
+                            } else {
+                                text
+                            }
+                        }
+                        Value::Boolean(on) => bool_string(on),
+                        _ => continue,
+                    };
+                    result.values.push((key, converted));
+                }
+            }
+        }
+        _ => {}
+    }
+    if let Some(text) = out.borrow().copied.clone() {
+        shell
+            .set_clipboard_text(&text)
+            .map_err(|err| format!("{}: cannot copy: {err}", plugin.label))?;
+    }
+    Ok(result)
+}
+
+fn panel_values_json(plugin: &Plugin, values: &[(String, String)]) -> String {
+    let mut map = serde_json::Map::new();
+    for (key, value) in panel_pairs(plugin, values) {
+        let value = match field_kind(plugin, &key) {
+            Some(FieldKind::Toggle) => serde_json::Value::Bool(parse_toggle(&value)),
+            Some(FieldKind::Text) | None => serde_json::Value::String(value),
+        };
+        map.insert(key, value);
+    }
+    serde_json::Value::Object(map).to_string()
+}
+
+fn run_wasm_panel_action(
+    plugin: &Plugin,
+    action: &str,
+    values: &[(String, String)],
+) -> Result<PanelActionOut, String> {
+    let values = panel_values_json(plugin, values);
+    let output = run_wasm_with(plugin, &[], Path::new(""), Some((action, &values)))?;
+    Ok(PanelActionOut {
+        body: Some(output.trim().to_owned()),
+        ..PanelActionOut::default()
+    })
+}
+
+/// Runs a panel button's action on a worker thread: returns the new body, changed field values
+/// and status lines; `arke.copy` goes to the clipboard through `shell`.
+pub(crate) fn run_panel_action(
+    plugin: &Plugin,
+    action: &str,
+    values: &[(String, String)],
+    shell: Arc<dyn Shell>,
+) -> Result<PanelActionOut, String> {
+    match plugin.kind {
+        Kind::Lua => run_lua_panel_action(plugin, action, values, shell),
+        Kind::Wasm => run_wasm_panel_action(plugin, action, values),
+    }
+}
+
 fn run_wasm(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<String, String> {
+    run_wasm_with(plugin, paths, folder, None)
+}
+
+fn run_wasm_with(
+    plugin: &Plugin,
+    paths: &[PathBuf],
+    folder: &Path,
+    panel: Option<(&str, &str)>,
+) -> Result<String, String> {
     use wasmi_wasi::sync::WasiCtxBuilder;
     use wasmi_wasi::wasi_common::pipe::WritePipe;
 
@@ -365,6 +595,14 @@ fn run_wasm(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<String,
     builder
         .env("ARKE_FOLDER", &folder.to_string_lossy())
         .map_err(|err| format!("{}: {err}", plugin.label))?;
+    if let Some((action, values)) = panel {
+        builder
+            .env("ARKE_PANEL_ACTION", action)
+            .map_err(|err| format!("{}: {err}", plugin.label))?;
+        builder
+            .env("ARKE_PANEL_VALUES", values)
+            .map_err(|err| format!("{}: {err}", plugin.label))?;
+    }
     builder.stdout(Box::new(stdout.clone()));
     let ctx = builder.build();
     let mut store = wasmi::Store::new(&engine, ctx);
@@ -436,10 +674,14 @@ fn load_with_errors(dir: &Path) -> Loaded {
 
 /// The loaded plugins, without the errors (tests only).
 #[cfg(test)]
-fn load_from(dir: &Path) -> Vec<Plugin> {
+pub(crate) fn load_from(dir: &Path) -> Vec<Plugin> {
     (*load_with_errors(dir).plugins).clone()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one loader for the Lua and Wasm plugin formats"
+)]
 fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
     let label = path
         .file_stem()
@@ -482,9 +724,32 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
                     .ok()
                     .flatten()
                     .unwrap_or_else(|| plugin.label.clone());
-                let body = panel.get::<Option<String>>("body").ok().flatten();
-                if let Some(body) = body.filter(|body| !body.trim().is_empty()) {
-                    plugin.panel = Some(Panel { title, body });
+                let body = panel
+                    .get::<Option<String>>("body")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                let fields = lua_panel_fields(&panel);
+                let buttons = lua_panel_buttons(&panel);
+                if !body.trim().is_empty() || !fields.is_empty() || !buttons.is_empty() {
+                    if !buttons.is_empty()
+                        && table
+                            .get::<Option<Function>>("panel_action")
+                            .ok()
+                            .flatten()
+                            .is_none()
+                    {
+                        return Err(format!(
+                            "{}: a panel with buttons needs a panel_action function",
+                            path.display()
+                        ));
+                    }
+                    plugin.panel = Some(Panel {
+                        title,
+                        body,
+                        fields,
+                        buttons,
+                    });
                 }
             }
             if !plugin.command && plugin.panel.is_none() {
@@ -525,20 +790,185 @@ fn load_one(path: PathBuf, kind: Kind) -> Result<Plugin, String> {
                         .collect()
                 });
                 plugin.folders = manifest["folders"].as_bool().unwrap_or(false);
-                if let (Some(title), Some(body)) = (
-                    manifest["panel"]["title"].as_str(),
-                    manifest["panel"]["body"].as_str(),
-                ) && !body.trim().is_empty()
-                {
-                    plugin.panel = Some(Panel {
-                        title: title.to_owned(),
-                        body: body.to_owned(),
-                    });
+                let panel = &manifest["panel"];
+                if panel.is_object() {
+                    let title = panel["title"]
+                        .as_str()
+                        .map_or_else(|| plugin.label.clone(), str::to_owned);
+                    let body = panel["body"].as_str().unwrap_or_default().to_owned();
+                    let fields = json_panel_fields(panel.get("fields"));
+                    let buttons = json_panel_buttons(panel.get("buttons"));
+                    if !body.trim().is_empty() || !fields.is_empty() || !buttons.is_empty() {
+                        plugin.panel = Some(Panel {
+                            title,
+                            body,
+                            fields,
+                            buttons,
+                        });
+                    }
                 }
             }
         }
     }
     Ok(plugin)
+}
+
+fn lua_panel_fields(panel: &Table) -> Vec<PanelField> {
+    let Ok(Some(fields)) = panel.get::<Option<Table>>("fields") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for value in fields.sequence_values::<Value>() {
+        let Ok(Value::Table(entry)) = value else {
+            continue;
+        };
+        let Some(key) = entry
+            .get::<Option<String>>("key")
+            .ok()
+            .flatten()
+            .filter(|key| !key.trim().is_empty())
+        else {
+            continue;
+        };
+        let label = entry
+            .get::<Option<String>>("label")
+            .ok()
+            .flatten()
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or_else(|| key.clone());
+        let kind = match entry
+            .get::<Option<String>>("kind")
+            .ok()
+            .flatten()
+            .as_deref()
+            .map(str::trim)
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("toggle") => FieldKind::Toggle,
+            _ => FieldKind::Text,
+        };
+        let raw = entry.get::<Value>("value").ok();
+        let value = match (kind, raw) {
+            (FieldKind::Toggle | FieldKind::Text, Some(Value::Boolean(on))) => bool_string(on),
+            (FieldKind::Toggle, Some(Value::String(text))) => {
+                bool_string(parse_toggle(&text.to_string_lossy()))
+            }
+            (FieldKind::Toggle, _) => bool_string(false),
+            (FieldKind::Text, Some(Value::String(text))) => text.to_string_lossy(),
+            (FieldKind::Text, _) => String::new(),
+        };
+        out.push(PanelField {
+            key,
+            label,
+            kind,
+            value,
+        });
+    }
+    out
+}
+
+fn lua_panel_buttons(panel: &Table) -> Vec<PanelButton> {
+    let Ok(Some(buttons)) = panel.get::<Option<Table>>("buttons") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for value in buttons.sequence_values::<Value>() {
+        let Ok(Value::Table(entry)) = value else {
+            continue;
+        };
+        let Some(action) = entry
+            .get::<Option<String>>("action")
+            .ok()
+            .flatten()
+            .filter(|action| !action.trim().is_empty())
+        else {
+            continue;
+        };
+        let label = entry
+            .get::<Option<String>>("label")
+            .ok()
+            .flatten()
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or_else(|| action.clone());
+        out.push(PanelButton { label, action });
+    }
+    out
+}
+
+fn json_panel_fields(value: Option<&serde_json::Value>) -> Vec<PanelField> {
+    let Some(fields) = value.and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in fields {
+        let Some(key) = entry
+            .get("key")
+            .and_then(serde_json::Value::as_str)
+            .filter(|key| !key.trim().is_empty())
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let label = entry
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .filter(|label| !label.trim().is_empty())
+            .map_or_else(|| key.clone(), str::to_owned);
+        let kind = match entry
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("toggle") => FieldKind::Toggle,
+            _ => FieldKind::Text,
+        };
+        let raw = entry.get("value");
+        let value = match (kind, raw) {
+            (FieldKind::Toggle | FieldKind::Text, Some(serde_json::Value::Bool(on))) => {
+                bool_string(*on)
+            }
+            (FieldKind::Toggle, Some(serde_json::Value::String(text))) => {
+                bool_string(parse_toggle(text))
+            }
+            (FieldKind::Toggle, _) => bool_string(false),
+            (FieldKind::Text, Some(serde_json::Value::String(text))) => text.clone(),
+            (FieldKind::Text, _) => String::new(),
+        };
+        out.push(PanelField {
+            key,
+            label,
+            kind,
+            value,
+        });
+    }
+    out
+}
+
+fn json_panel_buttons(value: Option<&serde_json::Value>) -> Vec<PanelButton> {
+    let Some(buttons) = value.and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in buttons {
+        let Some(action) = entry
+            .get("action")
+            .and_then(serde_json::Value::as_str)
+            .filter(|action| !action.trim().is_empty())
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let label = entry
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .filter(|label| !label.trim().is_empty())
+            .map_or_else(|| action.clone(), str::to_owned);
+        out.push(PanelButton { label, action });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -615,9 +1045,223 @@ mod tests {
             Some(Panel {
                 title: "Notes".into(),
                 body: "Hello from the plugin".into(),
+                fields: Vec::new(),
+                buttons: Vec::new(),
             })
         );
         assert_eq!(plugins[0].description.as_deref(), Some("A read-only panel"));
+    }
+
+    #[test]
+    fn a_lua_panel_parses_fields_buttons_and_actions() {
+        let dir = plugin_dir(&[(
+            "settings.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Greeting",
+                    body = "Hello",
+                    fields = {
+                        { key = "name", label = "Name", kind = "text", value = "World" },
+                        { key = "loud", label = "Loud", kind = "toggle", value = true },
+                        { key = "empty", label = "Empty" },
+                        { key = "quiet", kind = "toggle" },
+                        { label = "No key" },
+                        "not a table",
+                    },
+                    buttons = {
+                        { label = "Say", action = "say" },
+                        { action = "reset" },
+                        { label = "No action" },
+                    },
+                },
+                panel_action = function(ctx) return "ok" end,
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let panel = plugins[0].panel.as_ref().unwrap();
+        assert_eq!(panel.title, "Greeting");
+        assert_eq!(
+            panel.fields,
+            [
+                PanelField {
+                    key: "name".into(),
+                    label: "Name".into(),
+                    kind: FieldKind::Text,
+                    value: "World".into(),
+                },
+                PanelField {
+                    key: "loud".into(),
+                    label: "Loud".into(),
+                    kind: FieldKind::Toggle,
+                    value: "true".into(),
+                },
+                PanelField {
+                    key: "empty".into(),
+                    label: "Empty".into(),
+                    kind: FieldKind::Text,
+                    value: String::new(),
+                },
+                PanelField {
+                    key: "quiet".into(),
+                    label: "quiet".into(),
+                    kind: FieldKind::Toggle,
+                    value: "false".into(),
+                },
+            ]
+        );
+        assert_eq!(
+            panel.buttons,
+            [
+                PanelButton {
+                    label: "Say".into(),
+                    action: "say".into(),
+                },
+                PanelButton {
+                    label: "reset".into(),
+                    action: "reset".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lua_panel_with_buttons_needs_panel_action() {
+        let dir = plugin_dir(&[(
+            "broken.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Broken",
+                    body = "Press me",
+                    buttons = { { label = "Go", action = "go" } },
+                },
+            }
+            "#,
+        )]);
+        assert!(load_from(dir.path()).is_empty());
+        let loaded = load_with_errors(dir.path());
+        assert_eq!(loaded.errors.len(), 1);
+        assert!(
+            loaded.errors[0]
+                .message
+                .contains("a panel with buttons needs a panel_action function"),
+            "{}",
+            loaded.errors[0].message
+        );
+    }
+
+    #[test]
+    fn a_lua_panel_action_returns_body_values_and_status() {
+        let dir = plugin_dir(&[(
+            "action.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Greeter",
+                    body = "Start",
+                    fields = {
+                        { key = "name", label = "Name", kind = "text", value = "World" },
+                        { key = "loud", label = "Loud", kind = "toggle", value = false },
+                    },
+                    buttons = {
+                        { label = "Greet", action = "greet" },
+                        { label = "Reset", action = "reset" },
+                    },
+                },
+                panel_action = function(ctx)
+                    if ctx.action == "greet" then
+                        local name = ctx.values.name
+                        local loud = ctx.values.loud
+                        arke.toast("greeted " .. name)
+                        arke.copy("hello " .. name)
+                        if loud then
+                            return { body = "HELLO " .. name, values = { loud = false, name = name .. "!" } }
+                        end
+                        return "Hello " .. name
+                    end
+                    arke.toast("reset")
+                    return { body = "Start", values = { loud = true } }
+                end,
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let plugin = &plugins[0];
+        let shell = Arc::new(crate::tests::FakeShell::default());
+        let concrete = Arc::clone(&shell);
+        let shell_dyn: Arc<dyn Shell> = concrete;
+        let out = run_panel_action(
+            plugin,
+            "greet",
+            &[
+                ("name".into(), "Ada".into()),
+                ("loud".into(), "true".into()),
+            ],
+            Arc::clone(&shell_dyn),
+        )
+        .unwrap();
+        assert_eq!(out.body.as_deref(), Some("HELLO Ada"));
+        let mut values = out.values;
+        values.sort();
+        assert_eq!(
+            values,
+            [
+                ("loud".to_owned(), "false".to_owned()),
+                ("name".to_owned(), "Ada!".to_owned()),
+            ]
+        );
+        assert_eq!(out.status, ["greeted Ada"]);
+        assert_eq!(shell.text_on_clipboard().as_deref(), Some("hello Ada"));
+
+        let out = run_panel_action(
+            plugin,
+            "greet",
+            &[
+                ("name".into(), "Ada".into()),
+                ("loud".into(), "false".into()),
+            ],
+            Arc::clone(&shell_dyn),
+        )
+        .unwrap();
+        assert_eq!(out.body.as_deref(), Some("Hello Ada"));
+        assert!(out.values.is_empty());
+        assert_eq!(out.status, ["greeted Ada"]);
+
+        let out = run_panel_action(plugin, "reset", &[], shell_dyn).unwrap();
+        assert_eq!(out.body.as_deref(), Some("Start"));
+        assert_eq!(out.values, [("loud".to_owned(), "true".to_owned())]);
+        assert_eq!(out.status, ["reset"]);
+    }
+
+    #[test]
+    fn a_lua_panel_action_can_be_stopped() {
+        let dir = plugin_dir(&[(
+            "spin.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Spin",
+                    body = "Press",
+                    buttons = { { label = "Spin", action = "spin" } },
+                },
+                panel_action = function() while true do end end,
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let err = run_panel_action(
+            &plugins[0],
+            "spin",
+            &[],
+            Arc::new(crate::tests::FakeShell::default()),
+        )
+        .unwrap_err();
+        assert!(err.contains("too long"), "{err}");
     }
 
     #[test]
@@ -640,8 +1284,105 @@ mod tests {
             Some(Panel {
                 title: "Count".into(),
                 body: "Pick text files.".into(),
+                fields: Vec::new(),
+                buttons: Vec::new(),
             })
         );
+    }
+
+    #[test]
+    fn a_wasm_sidecar_parses_panel_fields_and_buttons() {
+        let dir = plugin_dir(&[
+            ("greeter.wasm", ""),
+            (
+                "greeter.json",
+                r#"{"label":"Greeter","panel":{"title":"Greet","body":"Ready","fields":[{"key":"name","label":"Name","kind":"text","value":"World"},{"key":"loud","label":"Loud","kind":"toggle","value":true},{"key":"quiet","kind":"toggle"},{"label":"No key"}],"buttons":[{"label":"Say","action":"say"},{"action":"reset"},{"label":"No action"}]}}"#,
+            ),
+        ]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let panel = plugins[0].panel.as_ref().unwrap();
+        assert_eq!(
+            panel.fields,
+            [
+                PanelField {
+                    key: "name".into(),
+                    label: "Name".into(),
+                    kind: FieldKind::Text,
+                    value: "World".into(),
+                },
+                PanelField {
+                    key: "loud".into(),
+                    label: "Loud".into(),
+                    kind: FieldKind::Toggle,
+                    value: "true".into(),
+                },
+                PanelField {
+                    key: "quiet".into(),
+                    label: "quiet".into(),
+                    kind: FieldKind::Toggle,
+                    value: "false".into(),
+                },
+            ]
+        );
+        assert_eq!(
+            panel.buttons,
+            [
+                PanelButton {
+                    label: "Say".into(),
+                    action: "say".into(),
+                },
+                PanelButton {
+                    label: "reset".into(),
+                    action: "reset".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn wasm_panel_action_values_are_typed_by_field_kind() {
+        let plugin = Plugin {
+            index: 0,
+            path: PathBuf::from("greeter.wasm"),
+            label: "Greeter".into(),
+            description: None,
+            kind: Kind::Wasm,
+            command: false,
+            extensions: Vec::new(),
+            folders: false,
+            panel: Some(Panel {
+                title: "Greet".into(),
+                body: String::new(),
+                fields: vec![
+                    PanelField {
+                        key: "name".into(),
+                        label: "Name".into(),
+                        kind: FieldKind::Text,
+                        value: "World".into(),
+                    },
+                    PanelField {
+                        key: "loud".into(),
+                        label: "Loud".into(),
+                        kind: FieldKind::Toggle,
+                        value: "false".into(),
+                    },
+                ],
+                buttons: vec![PanelButton {
+                    label: "Say".into(),
+                    action: "say".into(),
+                }],
+            }),
+        };
+        let json = panel_values_json(
+            &plugin,
+            &[
+                ("name".into(), "Ada".into()),
+                ("loud".into(), "true".into()),
+            ],
+        );
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value, serde_json::json!({"name": "Ada", "loud": true}));
     }
 
     #[test]

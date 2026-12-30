@@ -144,8 +144,8 @@ pub(super) enum SettingsEvent {
     EditLayout,
     /// Plugins › Open folder: show the folder scripts are read from.
     OpenPluginsFolder,
-    /// Plugins › a panel: show the plugin's read-only text in a window of its own.
-    OpenPluginPanel(crate::plugins::Panel),
+    /// Plugins › a panel: show the plugin's panel in a window of its own.
+    OpenPluginPanel(crate::plugins::Plugin),
 }
 
 impl gpui::EventEmitter<SettingsEvent> for SettingsPanel {}
@@ -498,8 +498,8 @@ impl Workspace {
                     view.navigate(dir, arke_core::NavKind::New, cx);
                 });
             }
-            SettingsEvent::OpenPluginPanel(panel) => {
-                crate::plugin_panel::open(panel.clone(), cx);
+            SettingsEvent::OpenPluginPanel(plugin) => {
+                crate::plugin_panel::open(plugin.clone(), Arc::clone(&self.services.shell), cx);
             }
         }
     }

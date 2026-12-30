@@ -49,10 +49,10 @@ Paramètres › Comptes cloud connecte Dropbox ou Google Drive avec OAuth 2.0 PK
 
 - **Recherche et organisation :** recherche de doublons en trois étapes (taille → 64 premiers Kio → SHA-256), étiquettes de sept couleurs avec dossiers intelligents et recherches enregistrées pour « Ce PC » ou un dossier et ses sous-dossiers, avec un nom personnalisé.
 - **Visualisation du disque :** barres de taille dans Détails et un Treemap avec exploration depuis le menu contextuel qui affiche toute l’arborescence en tuiles proportionnelles imbriquées.
-- **Extensions et cloud :** plugins Lua 5.4 et `.wasm` (avec `wasmi` intégré, aucun runtime externe) et panneaux en lecture seule ; détection de Google Drive monté (`My Drive` / `Shared drives`) et Dropbox (`info.json`).
+- **Extensions et cloud :** plugins Lua 5.4 et `.wasm` (avec `wasmi` intégré, aucun runtime externe) et panneaux avec texte, champs texte/interrupteur modifiables et boutons d’action (valeurs dans settings.json, pas dans le gestionnaire de secrets) ; détection de Google Drive monté (`My Drive` / `Shared drives`) et Dropbox (`info.json`).
 - **Performances et upstream :** construction des lignes de 100 000 éléments améliorée de 0,15 ms à 0,14 ms, sans changer la cadence ; inclut les améliorations upstream `main` comme l’aperçu Linux, les vignettes et l’indexation HDD plus rapides.
 
-Limites : le Treemap n’imbrique que jusqu’aux tuiles assez grandes pour afficher leurs enfants et regroupe les plus petites tuiles de chaque niveau dans « Autres » ; les panneaux de plugins sont en lecture seule ; les API cloud se limitent à la création de liens de partage (identifiants d’application personnels, dossiers locaux sélectionnés ; sinon commande du shell), OneDrive reste sur l’extension du shell ; les binaires Windows n’ont pas encore de signature Authenticode.
+Limites : le Treemap n’imbrique que jusqu’aux tuiles assez grandes pour afficher leurs enfants et regroupe les plus petites tuiles de chaque niveau dans « Autres » ; les panneaux de plugins n’offrent que texte, champs texte/interrupteur modifiables et boutons d’action, pas de mises en page, contrôles, pages de paramètres, sections de barre latérale ou tâches de démarrage arbitraires ; les API cloud se limitent à la création de liens de partage (identifiants d’application personnels, dossiers locaux sélectionnés ; sinon commande du shell), OneDrive reste sur l’extension du shell ; les binaires Windows n’ont pas encore de signature Authenticode.
 
 <table align="center">
   <tr>

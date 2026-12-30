@@ -84,9 +84,10 @@ Settings › Cloud accounts connects Dropbox or Google Drive with OAuth 2.0 PKCE
 
 ### Extensibility and cloud integration
 
-- **Lua 5.4 and WebAssembly (`.wasm`) plugins:** add context-menu commands and declare read-only
-  text panels. Wasm runs in an **embedded `wasmi` interpreter**, so no external `wasmtime`
-  installation is needed. **Settings › Plugins** lists loaded plugins and load errors.
+- **Lua 5.4 and WebAssembly (`.wasm`) plugins:** add context-menu commands and declare panels with
+  text, editable text/toggle fields and action buttons (values saved in `settings.json`). Wasm runs
+  in an **embedded `wasmi` interpreter**, so no external `wasmtime` installation is needed.
+  **Settings › Plugins** lists loaded plugins and load errors.
 - **Cloud drive detection:** finds mounted **Google Drive** (`My Drive` / `Shared drives`) and
   **Dropbox** (`info.json`), lists them in the sidebar, and offers **Copy cloud link**.
 
@@ -105,8 +106,8 @@ Settings › Cloud accounts connects Dropbox or Google Drive with OAuth 2.0 PKCE
 
 - **Treemap detail:** nesting stops below tiles too small to show their children, and the smallest
   tiles at each level are summed into **Other**.
-- **Plugin UI:** plugin panels are read-only text. Plugins cannot add arbitrary controls, settings
-  pages or sidebar sections.
+- **Plugin UI:** plugin panels can show text, editable text/toggle fields and action buttons, not
+  arbitrary layouts, controls, settings pages, sidebar sections or startup work.
 - **Cloud integration:** OAuth link sharing (Dropbox and Google Drive, with your own app
   credentials) covers only Copy cloud link on paths under the selected local roots; there is no
   browsing, upload, sync or share management, OneDrive stays on the shell extension, and unselected

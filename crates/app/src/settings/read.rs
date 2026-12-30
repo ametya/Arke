@@ -124,7 +124,7 @@ settings! {
         whats_new_previewed open_with_extra autostart start_menu start_menu_offered
         onboarding_done onboarding_offered
         cloud_dropbox_app_key cloud_google_client_id cloud_dropbox_roots cloud_google_roots
-        cloud_roots_defaulted;
+        cloud_roots_defaulted plugin_panel_values;
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade accent
         tint material start_location sort_by folders default_view nav_scope language drag_default

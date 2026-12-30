@@ -327,7 +327,7 @@ impl FakeVideoHost {
 type MarkNotices = (PathBuf, Box<dyn Fn() + Send>);
 
 #[derive(Default)]
-struct FakeShell {
+pub(crate) struct FakeShell {
     /// Drives other than `C:` that are local disks (plugged in), by root.
     local_disks: Mutex<Vec<PathBuf>>,
     /// What Windows' Quick Access has pinned (`None`: unreadable).
@@ -671,6 +671,10 @@ impl FakeShell {
 
     fn clipboard(&self) -> Option<ClipboardFiles> {
         self.clipboard.lock().as_ref().map(|(c, _)| c.clone())
+    }
+
+    pub(crate) fn text_on_clipboard(&self) -> Option<String> {
+        self.clipboard_text.lock().clone()
     }
 }
 

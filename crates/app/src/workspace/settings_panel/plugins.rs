@@ -1,4 +1,4 @@
-//! Settings › Plugins: what is loaded, what failed, and each plugin's read-only panel.
+//! Settings › Plugins: what is loaded, what failed, and each plugin's panel.
 
 use std::borrow::Cow;
 
@@ -62,9 +62,9 @@ pub(super) fn draw(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
         );
     }
     for plugin in plugins.iter() {
-        let panel = plugin.panel.clone();
         let mut actions = div().flex().items_center().gap(theme::s_8());
-        if let Some(panel) = panel {
+        if plugin.panel.is_some() {
+            let plugin = plugin.clone();
             actions = actions.child(
                 Button::new(
                     ("plugin-panel", plugin.index),
@@ -73,7 +73,7 @@ pub(super) fn draw(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
                 .in_row()
                 .key_stop()
                 .on_click(cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
-                    cx.emit(SettingsEvent::OpenPluginPanel(panel.clone()));
+                    cx.emit(SettingsEvent::OpenPluginPanel(plugin.clone()));
                 })),
             );
         }

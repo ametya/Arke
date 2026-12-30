@@ -1239,6 +1239,9 @@ pub(crate) struct Settings {
     /// Whether the Cloud accounts page has applied its one-root default selection once, so an
     /// explicit empty selection is not re-checked on the next visit.
     pub(crate) cloud_roots_defaulted: bool,
+    /// Values of editable plugin panel fields, keyed `"<plugin file name>|<field key>"`. Stored as
+    /// plain text in settings.json (not secret storage); toggle values are `"true"` / `"false"`.
+    pub(crate) plugin_panel_values: std::collections::BTreeMap<String, String>,
     /// Keys this version doesn't know, such as a later version's settings: kept and written back
     /// as they were, so those settings survive going back to this version and forward again.
     /// Never holds [`HANDLED_KEYS`].
@@ -1394,6 +1397,7 @@ impl Default for Settings {
             cloud_dropbox_roots: Vec::new(),
             cloud_google_roots: Vec::new(),
             cloud_roots_defaulted: false,
+            plugin_panel_values: std::collections::BTreeMap::new(),
             other: serde_json::Map::new(),
         }
     }
