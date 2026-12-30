@@ -417,7 +417,9 @@ mod tests {
             super::named_target_name("cloud:dropbox:tokens"),
             "Arke:cloud:dropbox:tokens"
         );
-        assert!(is_arke_target(&super::named_target_name("cloud:google:tokens")));
+        assert!(is_arke_target(&super::named_target_name(
+            "cloud:google:tokens"
+        )));
     }
 
     #[test]
