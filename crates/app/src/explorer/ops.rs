@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Selection;
+use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::failure::FailReason;
 use arke_core::path::NameError;
 use arke_core::site::off_disk;
@@ -114,6 +115,8 @@ pub(crate) struct UndoEntry {
     redo: Option<FileOp>,
     /// See [`OpFollowUp::merged`].
     merged: Option<PathBuf>,
+    /// See [`OpFollowUp::into_new`].
+    into_new: Option<PathBuf>,
     /// It can't be undone. It stays in the history so that Ctrl+Z says so, instead of undoing
     /// the operation before it.
     blocked: bool,
@@ -127,6 +130,7 @@ impl UndoEntry {
             undo: Undo::Remove(Vec::new()),
             redo: None,
             merged: None,
+            into_new: None,
             blocked: true,
         }
     }
@@ -157,6 +161,7 @@ impl UndoHistory {
                 undo,
                 redo,
                 merged: None,
+                into_new: None,
                 blocked: false,
             },
         )
@@ -164,8 +169,9 @@ impl UndoHistory {
 
     /// The operation just recorded took away a folder merged into another: see
     /// [`OpFollowUp::merged`].
-    fn last_moved(cx: &mut App, merged: Option<PathBuf>) {
+    fn last_moved(cx: &mut App, into_new: Option<PathBuf>, merged: Option<PathBuf>) {
         if let Some(entry) = cx.default_global::<Self>().entries.last_mut() {
+            entry.into_new = into_new;
             entry.merged = merged;
         }
     }
@@ -231,12 +237,20 @@ pub(crate) struct RedoEntry {
     op: FileOp,
     /// See [`OpFollowUp::merged`].
     merged: Option<PathBuf>,
+    /// See [`OpFollowUp::into_new`].
+    into_new: Option<PathBuf>,
 }
 
 impl Global for RedoStack {}
 
 impl RedoStack {
-    fn push(cx: &mut App, verb: &'static str, op: FileOp, merged: Option<PathBuf>) -> u64 {
+    fn push(
+        cx: &mut App,
+        verb: &'static str,
+        op: FileOp,
+        into_new: Option<PathBuf>,
+        merged: Option<PathBuf>,
+    ) -> u64 {
         let stack = cx.default_global::<Self>();
         stack.next_id += 1;
         let id = stack.next_id;
@@ -245,6 +259,7 @@ impl RedoStack {
             verb,
             op,
             merged,
+            into_new,
         });
         if stack.entries.len() > UNDO_MAX {
             stack.entries.remove(0);
@@ -499,6 +514,9 @@ pub(crate) struct OpFollowUp {
     /// This is an undo: the folders items come back to or leave by it, which the sidebar's tree
     /// may list where no pane shows them. Also the folder another one is merged into.
     undone_in: Vec<PathBuf>,
+    /// "Move to new folder": the folder made for the move. Undoing it takes the folder away again
+    /// if nothing else is in it, and redoing it makes it anew.
+    into_new: Option<PathBuf>,
     /// A folder given another one's name (#2150): this move takes what is in it into the other,
     /// and the folder itself away once nothing is left in it, as redoing it does.
     merged: Option<PathBuf>,
@@ -855,11 +873,11 @@ impl JobEnv {
         if !failed.is_empty() {
             return (Err(ShellError::Items { failed }), None, false, None, None);
         }
-        // Before anything is asked or waited for: archives can't be changed yet.
-        let paths = op_paths(op);
-        if crate::remote_shell::changes_archive(op) {
-            return (Err(ShellError::NotInArchive), None, false, None, None);
+        // Before anything is asked or waited for: only zips can be changed.
+        if let Some(barred) = crate::remote_shell::barred(op) {
+            return (Err(barred), None, false, None, None);
         }
+        let paths = op_paths(op);
         // Servers (SFTP, WebDAV) are Arke's own: the external copy program and verify-after-copy
         // only see local and network-share paths.
         let remote = paths.iter().any(|p| off_disk(p));
@@ -1038,6 +1056,35 @@ impl JobEnv {
             (result, Some(landed(&settled, &[])))
         }))
         .unwrap_or_else(|_| (Err(job_crashed()), None))
+    }
+
+    /// Takes away the folder "Move to new folder" made, after an undo took the items out of it:
+    /// only while it is empty. Background thread.
+    fn unmake_folder(&self, folder: &Path) -> Result<(), ShellError> {
+        if !in_archive(folder) {
+            return std::fs::remove_dir(folder).map_err(ShellError::from);
+        }
+        // The archive is as it was with the folder just made, or this is refused.
+        let made = Undo::Remove(vec![folder.to_path_buf()]);
+        self.shell.undo(&made, self.owner).map(drop)
+    }
+
+    /// Makes the folder [`Self::unmake_folder`] took away. Background thread.
+    fn make_folder_again(&self, folder: &Path) {
+        if !in_archive(folder) {
+            let _ = std::fs::create_dir(folder);
+            return;
+        }
+        let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+            return;
+        };
+        let op = FileOp::NewFolder {
+            parent: parent.to_path_buf(),
+            name: name.to_string_lossy().into_owned(),
+        };
+        if let Err(e) = self.shell.file_op_undoable(&op, self.owner).0 {
+            log::info!("redo: {} isn't made again: {e}", folder.display());
+        }
     }
 
     /// Runs an undo after waiting for its turn on the drives it touches. Background thread.
@@ -1420,7 +1467,7 @@ impl Explorer {
 /// an operation of Arke's own the list is read again (local disks and SMB deliver events, and so
 /// does the folder an archive file is in).
 fn sends_no_changes(path: &Path) -> bool {
-    arke_core::remote::is_remote(path) || arke_core::net::is_wsl(path)
+    arke_core::remote::is_remote(path) || arke_core::net::is_wsl(&holding_file(path))
 }
 
 /// Top-level paths an operation removed from where they were: deleted or moved away, minus those
@@ -1618,7 +1665,7 @@ impl Explorer {
     /// Puts the selected files on the clipboard, to be moved (`cut`) or copied.
     pub(super) fn put_on_clipboard(&mut self, cut: bool, cx: &mut Context<Self>) {
         let targets = self.selected_targets();
-        // Moving something out of an archive would change it.
+        // Moving something out of an archive changes it.
         if targets.is_empty() || (cut && self.refused_in_archive(&targets[0].0, cx)) {
             return;
         }
@@ -1753,7 +1800,7 @@ impl Explorer {
         // decide it; a server's folder is left out (it can't be filled in).
         if !self.services.shell.clipboard_has_files()
             && self.services.shell.clipboard_has_data()
-            && !off_disk(&dest)
+            && (!off_disk(&dest) || in_archive(&dest))
         {
             self.paste_data_as_file(&dest, cx);
             return;
@@ -1921,37 +1968,76 @@ impl Explorer {
                     return;
                 }
             };
-            let op = FileOp::NewFile {
-                parent,
-                name: name.clone(),
+            let follow = OpFollowUp {
+                dest: Some(dest.clone()),
+                select: vec![Arc::from(name.as_str())],
+                job,
+                ..OpFollowUp::default()
             };
-            let (result, undo, _, _, lossy) = env.run(&op, &progress);
-            // The new file is empty until its bytes are in; if they can't be written, say so
-            // (the empty file stays, and Ctrl+Z still removes it).
-            let result = match result {
-                Ok(OpOutcome::Done) => shell
-                    .fill_new_file(&dest.join(&name), &crate::shell::NewFill::Data(bytes))
-                    .map(|()| OpOutcome::Done),
-                other => other,
+            let (result, follow) = if in_archive(&dest) {
+                let (result, undo) = Self::new_file_in_zip(&dest, &name, &bytes, &env, &progress);
+                (result, OpFollowUp { undo, ..follow })
+            } else {
+                let op = FileOp::NewFile {
+                    parent,
+                    name: name.clone(),
+                };
+                let (result, undo, _, _, lossy) = env.run(&op, &progress);
+                // The new file is empty until its bytes are in; if they can't be written, say so
+                // (the empty file stays, and Ctrl+Z still removes it).
+                let result = match result {
+                    Ok(OpOutcome::Done) => shell
+                        .fill_new_file(&dest.join(&name), &crate::shell::NewFill::Data(bytes))
+                        .map(|()| OpOutcome::Done),
+                    other => other,
+                };
+                let follow = OpFollowUp {
+                    undo,
+                    op: Some(Box::new(op)),
+                    lossy,
+                    ..follow
+                };
+                (result, follow)
             };
             deliver(
                 &tx,
                 AppEvent::OpFinished {
                     verb,
                     result,
-                    follow: Box::new(OpFollowUp {
-                        dest: Some(dest),
-                        select: vec![Arc::from(name.as_str())],
-                        undo,
-                        job,
-                        op: Some(Box::new(op)),
-                        lossy,
-                        ..OpFollowUp::default()
-                    }),
+                    follow: Box::new(follow),
                 },
             );
         });
         cx.notify();
+    }
+
+    /// Makes the file `name` with `bytes` in the folder `dest` of a zip. Nothing there is filled in
+    /// later, so the file is complete before it goes in. Background thread.
+    fn new_file_in_zip(
+        dest: &Path,
+        name: &str,
+        bytes: &[u8],
+        env: &JobEnv,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        let stage = match super::new_drop_folder() {
+            Ok(stage) => stage,
+            Err(error) => return (Err(error.into()), None),
+        };
+        let file = stage.join(name);
+        let made = match std::fs::write(&file, bytes) {
+            Ok(()) => {
+                let op = FileOp::Move {
+                    sources: vec![file],
+                    dest: dest.to_path_buf(),
+                };
+                let (result, undo, ..) = env.run(&op, progress);
+                (result, undo)
+            }
+            Err(error) => (Err(error.into()), None),
+        };
+        let _ = std::fs::remove_dir_all(&stage);
+        made
     }
 
     // ───────────────────────── Dual pane ─────────────────────────
@@ -2220,7 +2306,8 @@ impl Explorer {
         if paths.iter().any(|p| self.refused_in_archive(p, cx)) {
             return;
         }
-        // Servers have no Recycle Bin: deleting there is permanent, so it always asks.
+        // Servers and archives have no Recycle Bin: deleting there is permanent, so it always
+        // asks.
         let recycle = recycle && !paths.iter().any(|p| off_disk(p));
         let follow = OpFollowUp {
             dest: self.current_path().map(PathBuf::from),
@@ -2922,6 +3009,7 @@ impl Explorer {
                 );
                 return;
             }
+            let into_new = parent.join(&name);
             let (result, undo, _, _, lossy) = env.run(&mv, &progress);
             deliver(
                 &tx,
@@ -2933,6 +3021,7 @@ impl Explorer {
                         job,
                         op: Some(Box::new(mv)),
                         lossy,
+                        into_new: Some(into_new),
                         ..follow
                     }),
                 },
@@ -3125,6 +3214,7 @@ impl Explorer {
             select,
             redone: Some(entry.verb),
             merged: entry.merged,
+            into_new: entry.into_new,
             ..OpFollowUp::default()
         };
         self.run_op(entry.op, follow, cx);
@@ -3157,8 +3247,10 @@ impl Explorer {
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
             undone_in: undone_in(&entry.undo),
             merged: entry.merged.clone(),
+            into_new: entry.into_new.clone(),
             ..OpFollowUp::default()
         };
+        let into_new = entry.into_new.clone();
         let env = self.job_env(false, cx);
         let tx = self.events_tx.clone();
         self.running.start();
@@ -3168,6 +3260,11 @@ impl Explorer {
         let follow = OpFollowUp { job, ..follow };
         spawn_thread("undo", move || {
             let result = env.undo(&entry.undo, &progress);
+            if let (Some(folder), Ok(OpOutcome::Done)) = (&into_new, &result)
+                && let Err(e) = env.unmake_folder(folder)
+            {
+                log::info!("undo: {} stays: {e}", folder.display());
+            }
             deliver(
                 &tx,
                 AppEvent::OpFinished {
@@ -3452,6 +3549,9 @@ impl Explorer {
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
             let (follow, op) = follow.around_unlisted(op, &*env.fs);
+            if let Some(folder) = &follow.into_new {
+                env.make_folder_again(folder);
+            }
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             let follow = follow.looked_after(&op, &result, &*env.fs);
             // A new file of a type: given its start before it shows to be renamed (#735).
@@ -3579,8 +3679,8 @@ impl Explorer {
             .undo
             .clone()
             .map(|undo| UndoHistory::push(cx, verb, undo, redo, follow.redone.is_none()));
-        if undo_id.is_some() && follow.merged.is_some() {
-            UndoHistory::last_moved(cx, follow.merged.clone());
+        if undo_id.is_some() && (follow.merged.is_some() || follow.into_new.is_some()) {
+            UndoHistory::last_moved(cx, follow.into_new.clone(), follow.merged.clone());
         }
         if undo_id.is_none() && follow.merged_gone {
             // An empty folder merged into another: nothing was moved that could be moved back.
@@ -3592,7 +3692,13 @@ impl Explorer {
         // Undone completely: Ctrl+Y can redo it.
         if let (Some(redo), Ok(OpOutcome::Done)) = (follow.redo.clone(), &result) {
             let (original, op) = *redo;
-            let redo_id = RedoStack::push(cx, original, op, follow.merged.clone());
+            let redo_id = RedoStack::push(
+                cx,
+                original,
+                op,
+                follow.into_new.clone(),
+                follow.merged.clone(),
+            );
             if let Some(job) = follow.job {
                 crate::op_center::OpCenter::set_redo(cx, job, redo_id);
             }

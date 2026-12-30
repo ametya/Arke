@@ -1545,7 +1545,6 @@ impl Explorer {
                         None,
                     )
                 }
-                // Nothing can be put into an archive yet.
                 Some(model) if view_len == Some(0) && model.complete && in_archive(&model.path) => {
                     let (title, hint) = self.empty_archive_texts();
                     let glyph = crate::assets::folder_glyph(&model.path);
