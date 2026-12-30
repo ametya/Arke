@@ -531,6 +531,7 @@ impl Portable for FakeDevices {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::path::Path;
     use std::sync::Arc;
 
@@ -553,31 +554,100 @@ mod tests {
         }
     }
 
+    const PHONE: &str = "pixel-7-3fa2c1";
+    const DCIM: &str = "mtp://pixel-7-3fa2c1/Internal shared storage/DCIM";
+
+    fn hub(devices: &Arc<FakeDevices>, name: &str) -> Arc<Remotes> {
+        Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: std::env::temp_dir().join(format!("arke-mtp-{name}-{}", std::process::id())),
+            secrets: Arc::new(crate::creds::NoSecrets),
+            transport: Arc::new(NoHttp),
+            portable: Arc::clone(devices) as Arc<dyn Portable>,
+        })
+    }
+
     fn phone() -> (Arc<FakeDevices>, Arc<Remotes>) {
         let devices = Arc::new(FakeDevices::default());
         devices.plug(
-            "pixel-7-3fa2c1",
+            PHONE,
             "Pixel 7",
             Node::folder([(
                 "Internal shared storage",
-                Node::folder([(
-                    "DCIM",
-                    Node::folder([("IMG_0001.jpg", Node::file(b"jpeg bytes"))]),
-                )]),
+                Node::folder([
+                    (
+                        "DCIM",
+                        Node::folder([("IMG_0001.jpg", Node::file(b"jpeg bytes"))]),
+                    ),
+                    ("Download", Node::folder([])),
+                ]),
             )]),
         );
-        let remotes = Remotes::new(RemotesConfig {
-            known_hosts: None,
-            cache_dir: std::env::temp_dir().join(format!("arke-mtp-test-{}", std::process::id())),
-            secrets: Arc::new(crate::creds::NoSecrets),
-            transport: Arc::new(NoHttp),
-            portable: Arc::clone(&devices) as Arc<dyn Portable>,
-        });
+        let remotes = hub(&devices, "test");
         (devices, remotes)
     }
 
     fn url(s: &str) -> RemoteUrl {
         RemoteUrl::from_path(Path::new(s)).unwrap()
+    }
+
+    /// The path of `url` on its device.
+    fn at(url: &RemoteUrl) -> String {
+        url.path.clone()
+    }
+
+    /// Writes `bytes` to `url` as a copy into the phone does.
+    fn upload(remotes: &Remotes, url: &RemoteUrl, bytes: &[u8]) -> RemoteResult<()> {
+        let mut reader = bytes;
+        remotes.upload_file(
+            Path::new("a"),
+            url,
+            &mut reader,
+            bytes.len() as u64,
+            &NoProgress,
+        )
+    }
+
+    /// Cancels once `bytes` have gone by.
+    struct CancelAfter(Cell<u64>);
+
+    impl TransferSink for CancelAfter {
+        fn cancelled(&self) -> bool {
+            self.0.get() == 0
+        }
+        fn add_bytes(&self, n: u64) {
+            self.0.set(self.0.get().saturating_sub(n));
+        }
+    }
+
+    /// A file copied onto the phone is dated with its original's last change; one with no file
+    /// behind it, as now.
+    #[test]
+    fn a_copy_on_the_phone_keeps_its_last_change() {
+        let (devices, remotes) = phone();
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let source = tmp_dir.path().join("old.txt");
+        std::fs::write(&source, b"old").unwrap();
+        let then = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        let mut reader = std::fs::File::open(&source).unwrap();
+        let copy = url(DCIM).join("old.txt");
+        remotes
+            .upload_file(&source, &copy, &mut reader, 3, &NoProgress)
+            .unwrap();
+        upload(&remotes, &url(DCIM).join("new.txt"), b"new").unwrap();
+        assert_eq!(
+            devices.written_dates(),
+            [
+                (at(&copy), Some(then)),
+                (at(&url(DCIM).join("new.txt")), None)
+            ]
+        );
     }
 
     /// Browsing and copying off the phone go through the same calls as any remote location.
@@ -592,7 +662,7 @@ mod tests {
             .map(|e| e.unwrap().name.to_string())
             .collect();
         assert_eq!(root, ["Internal shared storage"]);
-        let photo = url("mtp://pixel-7-3fa2c1/Internal shared storage/DCIM/IMG_0001.jpg");
+        let photo = url(DCIM).join("IMG_0001.jpg");
         let entry = remotes.stat(&photo).unwrap();
         assert_eq!((entry.size, entry.is_dir_like()), (10, false));
         assert_eq!(remotes.read_head(&photo, 4).unwrap(), b"jpeg");
@@ -622,13 +692,7 @@ mod tests {
                 ]),
             )]),
         );
-        let remotes = Remotes::new(RemotesConfig {
-            known_hosts: None,
-            cache_dir: std::env::temp_dir().join(format!("arke-mtp-odd-{}", std::process::id())),
-            secrets: Arc::new(crate::creds::NoSecrets),
-            transport: Arc::new(NoHttp),
-            portable: Arc::clone(&devices) as Arc<dyn Portable>,
-        });
+        let remotes = hub(&devices, "odd");
         let names: Vec<String> = remotes
             .list(&url("mtp://odd/Storage"))
             .unwrap()
@@ -638,38 +702,322 @@ mod tests {
         assert_eq!(names, ["ok.txt"]);
     }
 
-    /// Nothing on the phone changes in this version.
+    /// What a device allows is known once it was listed, without asking it again: its top takes
+    /// nothing, each storage what it said.
     #[test]
-    fn nothing_on_a_phone_is_changed() {
-        let (_, remotes) = phone();
-        let dcim = url("mtp://pixel-7-3fa2c1/Internal shared storage/DCIM");
+    fn what_a_device_allows_is_known_after_a_listing() {
+        let (devices, remotes) = phone();
+        let storage = url("mtp://pixel-7-3fa2c1/Internal shared storage");
+        assert_eq!(remotes.phone_access(&storage), None, "not asked yet");
+        remotes.list(&url("mtp://pixel-7-3fa2c1")).unwrap();
+        assert_eq!(remotes.phone_access(&storage), Some(Access::ALL));
+        assert_eq!(
+            remotes.phone_access(&url("mtp://pixel-7-3fa2c1")),
+            Some(Access::default()),
+            "the device's top takes nothing"
+        );
+        let read_only = Access {
+            delete: true,
+            ..Access::default()
+        };
+        devices.set_access(PHONE, read_only);
+        assert_eq!(remotes.phone_access(&url(DCIM)), Some(Access::ALL), "kept");
+        assert_eq!(remotes.ask_phone_access(&url(DCIM)).unwrap(), read_only);
+        assert_eq!(remotes.phone_access(&url(DCIM)), Some(read_only));
+        devices.unplug(PHONE);
+        assert!(remotes.list(&storage).is_err());
+        assert_eq!(
+            remotes.phone_access(&storage),
+            None,
+            "forgotten when it went"
+        );
+    }
+
+    /// A device that says it can't be written to (an iPhone, a camera, a locked card) has
+    /// nothing begun on it: each change is refused before the device is asked to do it.
+    #[test]
+    fn a_read_only_device_has_nothing_begun_on_it() {
+        let (devices, remotes) = phone();
+        devices.set_access(PHONE, Access::default());
+        let dcim = url(DCIM);
         let photo = dcim.join("IMG_0001.jpg");
+        let read_only = |result: RemoteResult<()>| matches!(result, Err(RemoteError::ReadOnly));
+        assert!(read_only(remotes.mkdir(&dcim.join("new"))));
+        assert!(read_only(remotes.delete(&photo, &NoProgress)));
+        assert!(read_only(remotes.rename(&photo, &dcim.join("b.jpg"))));
+        assert!(read_only(upload(&remotes, &dcim.join("a"), b"abc")));
+        assert!(read_only(remotes.create_empty(&dcim.join("e"))));
+        assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+        // One that lets its photos be deleted, and nothing else.
+        devices.set_access(
+            PHONE,
+            Access {
+                delete: true,
+                ..Access::default()
+            },
+        );
+        remotes.ask_phone_access(&dcim).unwrap();
+        assert!(read_only(upload(&remotes, &dcim.join("a"), b"abc")));
+        remotes.delete(&photo, &NoProgress).unwrap();
+        assert!(devices.node(PHONE, &at(&photo)).is_none());
+    }
+
+    /// Files and folders go onto the device whole, under the names they were given.
+    #[test]
+    fn files_and_folders_are_written_whole() {
+        let (devices, remotes) = phone();
+        let download = url("mtp://pixel-7-3fa2c1/Internal shared storage/Download");
+        remotes.mkdir(&download.join("books")).unwrap();
+        upload(&remotes, &download.join("books/a.epub"), b"an e-book").unwrap();
+        remotes.create_empty(&download.join("empty.txt")).unwrap();
+        let books = devices.node(PHONE, &at(&download.join("books"))).unwrap();
+        assert_eq!(books.names(), ["a.epub"]);
+        let book = devices
+            .node(PHONE, &at(&download.join("books/a.epub")))
+            .unwrap();
+        assert_eq!(book.bytes(), Some(&b"an e-book"[..]));
+        let empty = devices
+            .node(PHONE, &at(&download.join("empty.txt")))
+            .unwrap();
+        assert_eq!(empty.bytes(), Some(&b""[..]));
+    }
+
+    /// A name that is taken is refused, and what has it stays as it was.
+    #[test]
+    fn a_taken_name_is_refused_and_kept() {
+        let (devices, remotes) = phone();
+        let photo = url(DCIM).join("IMG_0001.jpg");
         assert!(matches!(
-            remotes.mkdir(&dcim.join("new")),
-            Err(RemoteError::ReadOnly)
+            upload(&remotes, &photo, b"other"),
+            Err(RemoteError::Exists)
         ));
         assert!(matches!(
-            remotes.delete(&photo, &NoProgress),
-            Err(RemoteError::ReadOnly)
+            remotes.mkdir(&url(DCIM)),
+            Err(RemoteError::Exists)
         ));
+        let kept = devices.node(PHONE, &at(&photo)).unwrap();
+        assert_eq!(kept.bytes(), Some(&b"jpeg bytes"[..]));
         assert!(matches!(
-            remotes.rename(&photo, &dcim.join("b.jpg")),
-            Err(RemoteError::ReadOnly)
-        ));
-        assert!(matches!(
-            remotes.upload_file(
-                Path::new("a"),
-                &dcim.join("a"),
-                &mut std::io::empty(),
-                0,
-                &NoProgress
+            remotes.rename(
+                &url(DCIM),
+                &url(DCIM).with_path("/Internal shared storage/Download")
             ),
+            Err(RemoteError::Exists)
+        ));
+    }
+
+    /// A name Windows takes that the device can't hold (too long for it) is refused before
+    /// anything is made, file or folder, and nothing of it stays.
+    #[test]
+    fn a_name_the_device_cannot_hold_is_refused_and_leaves_nothing() {
+        let (devices, remotes) = phone();
+        let long = format!("{}.txt", "測".repeat(90));
+        assert!(long.len() > LONGEST_NAME && long.encode_utf16().count() < 255);
+        let dcim = url(DCIM);
+        let result = upload(&remotes, &dcim.join(&long), b"text");
+        assert!(matches!(result, Err(RemoteError::Server(_))), "{result:?}");
+        assert!(matches!(
+            remotes.mkdir(&dcim.join(&long)),
+            Err(RemoteError::Server(_))
+        ));
+        assert_eq!(
+            devices.node(PHONE, &at(&dcim)).unwrap().names(),
+            ["IMG_0001.jpg"]
+        );
+        assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+    }
+
+    /// A copy cancelled halfway leaves nothing of itself on the device.
+    #[test]
+    fn a_cancelled_write_leaves_nothing() {
+        let (devices, remotes) = phone();
+        let file = url(DCIM).join("big.bin");
+        let mut reader = &b"0123456789abcdef"[..];
+        let result = remotes.upload_file(
+            Path::new("big.bin"),
+            &file,
+            &mut reader,
+            16,
+            &CancelAfter(Cell::new(8)),
+        );
+        assert!(matches!(result, Err(RemoteError::Cancelled)), "{result:?}");
+        assert!(devices.node(PHONE, &at(&file)).is_none());
+        assert_eq!(
+            devices.journal(),
+            [
+                "write /Internal shared storage/DCIM/big.bin",
+                "delete /Internal shared storage/DCIM/big.bin",
+            ]
+        );
+    }
+
+    /// A file the device ends short is not taken for a copy: it is removed, and that is said.
+    #[test]
+    fn a_short_file_is_removed_and_said() {
+        let (devices, remotes) = phone();
+        devices.trip(PHONE, 6, Trip::Short);
+        let file = url(DCIM).join("a.bin");
+        let result = upload(&remotes, &file, b"0123456789");
+        assert!(matches!(result, Err(RemoteError::Incomplete)), "{result:?}");
+        assert!(devices.node(PHONE, &at(&file)).is_none());
+    }
+
+    /// The device fills up partway: what got there goes again, and its space with it.
+    #[test]
+    fn a_device_that_fills_up_keeps_no_part() {
+        let (devices, remotes) = phone();
+        devices.set_access(
+            PHONE,
+            Access {
+                free: Some(5),
+                ..Access::ALL
+            },
+        );
+        assert_eq!(remotes.free_space(&url(DCIM)).unwrap(), Some(5));
+        let file = url(DCIM).join("a.bin");
+        let result = upload(&remotes, &file, b"0123456789");
+        assert!(matches!(result, Err(RemoteError::NoSpace)), "{result:?}");
+        assert!(devices.node(PHONE, &at(&file)).is_none());
+        assert_eq!(devices.free(PHONE), Some(5));
+    }
+
+    /// The cable pulled partway: the part on the device can't be removed, and the error names
+    /// it. Plugged back in, the part is there, as the error said.
+    #[test]
+    fn a_pulled_cable_names_the_part_left() {
+        let (devices, remotes) = phone();
+        devices.trip(PHONE, 4, Trip::Unplug);
+        let file = url(DCIM).join("a.bin");
+        let result = upload(&remotes, &file, b"0123456789");
+        assert!(
+            matches!(&result, Err(RemoteError::LeftBehind(name)) if name == "a.bin"),
+            "{result:?}"
+        );
+        assert!(remotes.portable_devices().unwrap().is_empty());
+        devices.replug(PHONE);
+        let part = devices.node(PHONE, &at(&file)).unwrap();
+        assert_eq!(part.bytes(), Some(&b"0123"[..]));
+    }
+
+    /// The screen locks partway: as with the cable, the part is named, since it can't be
+    /// removed until the phone is unlocked.
+    #[test]
+    fn a_screen_that_locks_partway_names_the_part_left() {
+        let (devices, remotes) = phone();
+        devices.trip(PHONE, 4, Trip::Lock);
+        let file = url(DCIM).join("a.bin");
+        let result = upload(&remotes, &file, b"0123456789");
+        assert!(
+            matches!(&result, Err(RemoteError::LeftBehind(name)) if name == "a.bin"),
+            "{result:?}"
+        );
+        devices.set_locked(PHONE, false);
+        remotes.delete(&file, &NoProgress).unwrap();
+    }
+
+    /// Renames stay in their folder; moves between folders are the device's own, also when
+    /// something has the old name where it goes.
+    #[test]
+    fn renames_and_moves_happen_on_the_device() {
+        let (devices, remotes) = phone();
+        let dcim = url(DCIM);
+        let download = dcim.with_path("/Internal shared storage/Download");
+        let photo = dcim.join("IMG_0001.jpg");
+        remotes.rename(&photo, &dcim.join("beach.jpg")).unwrap();
+        assert_eq!(
+            devices.node(PHONE, &at(&dcim)).unwrap().names(),
+            ["beach.jpg"]
+        );
+        // Moved under its own name.
+        remotes
+            .rename(&dcim.join("beach.jpg"), &download.join("beach.jpg"))
+            .unwrap();
+        assert!(devices.node(PHONE, &at(&dcim)).unwrap().names().is_empty());
+        // Back, renamed, where a file has its present name.
+        upload(&remotes, &dcim.join("beach.jpg"), b"another").unwrap();
+        remotes
+            .rename(&download.join("beach.jpg"), &dcim.join("beach (2).jpg"))
+            .unwrap();
+        assert_eq!(
+            devices.node(PHONE, &at(&dcim)).unwrap().names(),
+            ["beach (2).jpg", "beach.jpg"]
+        );
+        let back = devices
+            .node(PHONE, &at(&dcim.join("beach (2).jpg")))
+            .unwrap();
+        assert_eq!(back.bytes(), Some(&b"jpeg bytes"[..]));
+        assert!(
+            devices
+                .node(PHONE, &at(&download))
+                .unwrap()
+                .names()
+                .is_empty()
+        );
+        let journal = devices.journal();
+        let moves = journal.iter().filter(|l| l.starts_with("move ")).count();
+        assert_eq!(moves, 2, "{journal:?}");
+        assert!(
+            !journal.iter().any(|l| l.starts_with("copy ")),
+            "{journal:?}"
+        );
+    }
+
+    /// A device that can't move between its folders says so before anything changes: the caller
+    /// goes by way of the PC.
+    #[test]
+    fn a_device_without_moves_says_so() {
+        let (devices, remotes) = phone();
+        devices.set_access(
+            PHONE,
+            Access {
+                moves: false,
+                ..Access::ALL
+            },
+        );
+        let dcim = url(DCIM);
+        let download = dcim.with_path("/Internal shared storage/Download");
+        let photo = dcim.join("IMG_0001.jpg");
+        assert!(!remotes.moves_on_device(&photo).unwrap());
+        assert!(matches!(
+            remotes.rename(&photo, &download.join("IMG_0001.jpg")),
+            Err(RemoteError::Unsupported)
+        ));
+        assert!(devices.journal().is_empty(), "{:?}", devices.journal());
+    }
+
+    /// A delete goes item by item and stops at one the device keeps: what went before is gone,
+    /// the rest and the folder stay.
+    #[test]
+    fn a_delete_stops_where_the_device_refuses() {
+        let (devices, remotes) = phone();
+        let album = url("mtp://pixel-7-3fa2c1/Internal shared storage/Download/album");
+        remotes.mkdir(&album).unwrap();
+        for name in ["a.jpg", "b.jpg", "c.jpg"] {
+            upload(&remotes, &album.join(name), b"x").unwrap();
+        }
+        devices.keep(PHONE, &at(&album.join("b.jpg")));
+        let result = remotes.delete(&album, &NoProgress);
+        assert!(matches!(result, Err(RemoteError::Denied)), "{result:?}");
+        assert_eq!(
+            devices.node(PHONE, &at(&album)).unwrap().names(),
+            ["b.jpg", "c.jpg"]
+        );
+    }
+
+    /// A storage, or the device itself, is no item to delete or rename.
+    #[test]
+    fn storages_are_not_items() {
+        let (devices, remotes) = phone();
+        let storage = url("mtp://pixel-7-3fa2c1/Internal shared storage");
+        assert!(matches!(
+            remotes.delete(&storage, &NoProgress),
             Err(RemoteError::ReadOnly)
         ));
         assert!(matches!(
-            remotes.create_empty(&dcim.join("a")),
+            remotes.rename(&storage, &storage.with_path("/Other")),
             Err(RemoteError::ReadOnly)
         ));
+        assert!(devices.journal().is_empty());
     }
 
     /// A locked phone and a pulled cable say what happened.
@@ -677,252 +1025,12 @@ mod tests {
     fn a_locked_or_unplugged_phone_says_so() {
         let (devices, remotes) = phone();
         let root = url("mtp://pixel-7-3fa2c1");
-        devices.set_locked("pixel-7-3fa2c1", true);
+        devices.set_locked(PHONE, true);
         assert!(matches!(remotes.list(&root), Err(RemoteError::Locked)));
-        devices.set_locked("pixel-7-3fa2c1", false);
+        devices.set_locked(PHONE, false);
         assert!(remotes.list(&root).is_ok());
-        devices.unplug("pixel-7-3fa2c1");
+        devices.unplug(PHONE);
         assert!(matches!(remotes.list(&root), Err(RemoteError::DeviceGone)));
         assert!(remotes.portable_devices().unwrap().is_empty());
-    }
-
-    fn writable_phone() -> FakeDevices {
-        let devices = FakeDevices::default();
-        devices.plug(
-            "phone",
-            "Phone",
-            Node::folder([(
-                "Storage",
-                Node::folder([
-                    (
-                        "DCIM",
-                        Node::folder([("IMG_0001.jpg", Node::file(b"jpeg bytes"))]),
-                    ),
-                    ("Download", Node::folder([])),
-                ]),
-            )]),
-        );
-        devices
-    }
-
-    fn write_bytes(
-        devices: &FakeDevices,
-        path: &str,
-        bytes: &[u8],
-        modified: Option<SystemTime>,
-    ) -> Result<u64, crate::mtp::WriteFailure> {
-        let mut reader = bytes;
-        devices.write(
-            "phone",
-            path,
-            &mut reader,
-            crate::mtp::NewFile {
-                len: bytes.len() as u64,
-                modified,
-            },
-            &NoProgress,
-        )
-    }
-
-    /// The fake device allows everything, counts its free space down, and refuses at the device
-    /// top just as a device does.
-    #[test]
-    fn a_fake_device_says_what_each_storage_allows() {
-        let devices = writable_phone();
-        assert_eq!(
-            devices.access("phone", "/Storage/DCIM").unwrap(),
-            crate::mtp::Access::ALL
-        );
-        assert_eq!(
-            devices.access("phone", "/").unwrap(),
-            crate::mtp::Access::default()
-        );
-        devices.set_access(
-            "phone",
-            crate::mtp::Access {
-                free: Some(5),
-                ..crate::mtp::Access::ALL
-            },
-        );
-        assert_eq!(devices.free("phone"), Some(5));
-        assert_eq!(devices.access("phone", "/Storage").unwrap().free, Some(5));
-    }
-
-    /// New folders and files are made on the fake device, and a written file keeps the date it
-    /// was given; the journal records what was asked of it.
-    #[test]
-    fn a_fake_device_makes_folders_and_writes_files_whole() {
-        let devices = writable_phone();
-        devices.create_folder("phone", "/Storage/Books").unwrap();
-        let then = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
-        assert_eq!(
-            write_bytes(&devices, "/Storage/Books/a.epub", b"an e-book", Some(then)).unwrap(),
-            9
-        );
-        assert_eq!(
-            devices.node("phone", "/Storage/Books").unwrap().names(),
-            ["a.epub"]
-        );
-        assert_eq!(
-            devices
-                .node("phone", "/Storage/Books/a.epub")
-                .unwrap()
-                .bytes(),
-            Some(&b"an e-book"[..])
-        );
-        assert_eq!(
-            devices.written_dates(),
-            [("/Storage/Books/a.epub".to_owned(), Some(then))]
-        );
-        assert_eq!(
-            devices.journal(),
-            ["new folder /Storage/Books", "write /Storage/Books/a.epub"]
-        );
-    }
-
-    /// Deleting takes a file or an empty folder, never a non-empty folder, and a taken name is
-    /// refused; renames and moves change what is where.
-    #[test]
-    fn a_fake_device_deletes_renames_and_moves() {
-        let devices = writable_phone();
-        assert!(matches!(
-            devices.delete("phone", "/Storage/DCIM"),
-            Err(RemoteError::Server(_))
-        ));
-        devices.create_folder("phone", "/Storage/Empty").unwrap();
-        devices.delete("phone", "/Storage/Empty").unwrap();
-        devices
-            .rename("phone", "/Storage/DCIM/IMG_0001.jpg", "beach.jpg")
-            .unwrap();
-        assert_eq!(
-            devices.node("phone", "/Storage/DCIM").unwrap().names(),
-            ["beach.jpg"]
-        );
-        devices
-            .move_into("phone", "/Storage/DCIM/beach.jpg", "/Storage/Download")
-            .unwrap();
-        assert!(
-            devices
-                .node("phone", "/Storage/DCIM")
-                .unwrap()
-                .names()
-                .is_empty()
-        );
-        assert_eq!(
-            devices
-                .node("phone", "/Storage/Download/beach.jpg")
-                .unwrap()
-                .bytes(),
-            Some(&b"jpeg bytes"[..])
-        );
-        assert!(matches!(
-            write_bytes(&devices, "/Storage/Download/beach.jpg", b"other", None),
-            Err(failure) if matches!(failure.error, RemoteError::Exists) && !failure.begun
-        ));
-        let journal = devices.journal();
-        assert!(journal.iter().any(|line| line == "delete /Storage/Empty"));
-        assert!(
-            journal
-                .iter()
-                .any(|line| line == "rename /Storage/DCIM/IMG_0001.jpg -> beach.jpg")
-        );
-        assert!(
-            journal
-                .iter()
-                .any(|line| line == "move /Storage/DCIM/beach.jpg -> /Storage/Download")
-        );
-    }
-
-    /// A read-only storage refuses every change before anything is noted.
-    #[test]
-    fn a_fake_read_only_storage_changes_nothing() {
-        let devices = writable_phone();
-        devices.set_access("phone", crate::mtp::Access::default());
-        assert!(matches!(
-            devices.create_folder("phone", "/Storage/New"),
-            Err(RemoteError::ReadOnly)
-        ));
-        assert!(matches!(
-            write_bytes(&devices, "/Storage/a.txt", b"a", None),
-            Err(failure) if matches!(failure.error, RemoteError::ReadOnly) && !failure.begun
-        ));
-        assert!(matches!(
-            devices.delete("phone", "/Storage/DCIM/IMG_0001.jpg"),
-            Err(RemoteError::ReadOnly)
-        ));
-        assert!(matches!(
-            devices.rename("phone", "/Storage/DCIM/IMG_0001.jpg", "b.jpg"),
-            Err(RemoteError::ReadOnly)
-        ));
-        assert!(matches!(
-            devices.move_into("phone", "/Storage/DCIM/IMG_0001.jpg", "/Storage/Download"),
-            Err(RemoteError::Unsupported)
-        ));
-        assert!(devices.journal().is_empty());
-    }
-
-    /// A device that ends a file short leaves what it took; a pulled cable or a locked screen
-    /// says the write was begun, and the part stays until it is unlocked or plugged back in.
-    #[test]
-    fn a_fake_device_trips_partway_through_a_write() {
-        let devices = writable_phone();
-        devices.trip("phone", 4, Trip::Short);
-        assert_eq!(
-            write_bytes(&devices, "/Storage/short.bin", b"0123456789", None).unwrap(),
-            4
-        );
-        assert_eq!(
-            devices.node("phone", "/Storage/short.bin").unwrap().bytes(),
-            Some(&b"0123"[..])
-        );
-
-        devices.trip("phone", 4, Trip::Unplug);
-        let result = write_bytes(&devices, "/Storage/gone.bin", b"0123456789", None);
-        assert!(
-            matches!(&result, Err(failure) if matches!(failure.error, RemoteError::DeviceGone) && failure.begun)
-        );
-        assert!(devices.devices().unwrap().is_empty());
-        devices.replug("phone");
-        assert_eq!(
-            devices.node("phone", "/Storage/gone.bin").unwrap().bytes(),
-            Some(&b"0123"[..])
-        );
-
-        devices.trip("phone", 4, Trip::Lock);
-        let result = write_bytes(&devices, "/Storage/locked.bin", b"0123456789", None);
-        assert!(
-            matches!(&result, Err(failure) if matches!(failure.error, RemoteError::Locked) && failure.begun)
-        );
-        assert!(matches!(
-            devices.stat("phone", "/Storage/locked.bin"),
-            Err(RemoteError::Locked)
-        ));
-        devices.set_locked("phone", false);
-        assert_eq!(
-            devices
-                .node("phone", "/Storage/locked.bin")
-                .unwrap()
-                .bytes(),
-            Some(&b"0123"[..])
-        );
-    }
-
-    /// A device that gives no dates shows none; the fake device can be told to keep a file.
-    #[test]
-    fn a_fake_device_can_be_undated_and_keep_a_file() {
-        let devices = writable_phone();
-        devices.set_undated("phone");
-        assert_eq!(
-            devices
-                .stat("phone", "/Storage/DCIM/IMG_0001.jpg")
-                .unwrap()
-                .modified,
-            None
-        );
-        devices.keep("phone", "/Storage/DCIM/IMG_0001.jpg");
-        assert!(matches!(
-            devices.delete("phone", "/Storage/DCIM/IMG_0001.jpg"),
-            Err(RemoteError::Denied)
-        ));
     }
 }

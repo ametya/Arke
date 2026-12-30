@@ -18,8 +18,10 @@ use crate::dav::{DavClient, Transport};
 use crate::error::{HostKey, RemoteError, RemoteResult};
 use crate::ftp;
 use crate::known_hosts::KnownHosts;
-use crate::mtp::{Device, Portable};
+use crate::mtp::{AccessBook, Device, Portable};
 use crate::sftp::{self, SftpConn, SshAuth};
+
+mod phone;
 
 /// One SFTP request (listing a folder may take a while on slow links).
 const OP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -72,6 +74,8 @@ pub struct Remotes {
     secrets: Arc<dyn SecretStore>,
     transport: Arc<dyn Transport>,
     portable: Arc<dyn Portable>,
+    /// What the devices said they let be done, as last asked (`hub/phone.rs`).
+    phones: Arc<AccessBook>,
     cache_dir: PathBuf,
     /// Passwords typed this session, by origin.
     session: Mutex<HashMap<String, String>>,
@@ -127,6 +131,7 @@ impl Remotes {
             secrets: config.secrets,
             transport: config.transport,
             portable: config.portable,
+            phones: Arc::default(),
             cache_dir: config.cache_dir,
             session: Mutex::default(),
             key_files: Mutex::default(),
@@ -407,7 +412,12 @@ impl Remotes {
     /// The folder's items as the server or device gives them.
     fn list_as_given(&self, url: &RemoteUrl) -> RemoteResult<Vec<Entry>> {
         if url.scheme.is_mtp() {
-            let objects = self.portable.list(&url.host, &url.path)?;
+            let objects = self.portable.list(&url.host, &url.path);
+            if matches!(objects, Err(RemoteError::DeviceGone)) {
+                self.phones.forget(&url.host);
+            }
+            let objects = objects?;
+            self.learn_access(url, &objects);
             return Ok(objects.iter().map(crate::mtp::Object::entry).collect());
         }
         if url.scheme.is_dav() {
@@ -467,7 +477,7 @@ impl Remotes {
     /// Creates a folder.
     pub fn mkdir(&self, url: &RemoteUrl) -> RemoteResult<()> {
         if url.scheme.is_mtp() {
-            return Err(RemoteError::ReadOnly);
+            return self.phone_mkdir(url);
         }
         if url.scheme.is_dav() {
             return self.dav(url).mkdir(&url.path);
@@ -484,19 +494,18 @@ impl Remotes {
 
     /// Creates an empty file; fails if the name is taken.
     pub fn create_empty(&self, url: &RemoteUrl) -> RemoteResult<()> {
-        if url.scheme.is_mtp() {
-            return Err(RemoteError::ReadOnly);
-        }
         if self.stat(url).is_ok() {
             return Err(RemoteError::Exists);
         }
         self.upload_file(Path::new(""), url, &mut std::io::empty(), 0, &NoProgress)
     }
 
-    /// Renames or moves on the same server; never replaces an existing item.
+    /// Renames or moves on the same server; never replaces an existing item. On a device that
+    /// can't move between its folders itself ([`Self::moves_on_device`]), a move is refused
+    /// ([`RemoteError::Unsupported`]): the caller copies by way of the PC.
     pub fn rename(&self, from: &RemoteUrl, to: &RemoteUrl) -> RemoteResult<()> {
         if from.scheme.is_mtp() {
-            return Err(RemoteError::ReadOnly);
+            return self.phone_rename(from, to);
         }
         if from.scheme.is_dav() {
             let is_dir = self.stat(from)?.is_dir_like();
@@ -518,7 +527,7 @@ impl Remotes {
     /// server: the caller must have confirmed.
     pub fn delete(&self, url: &RemoteUrl, sink: &dyn TransferSink) -> RemoteResult<()> {
         if url.scheme.is_mtp() {
-            return Err(RemoteError::ReadOnly);
+            self.phone_may_delete(url)?;
         }
         let entry = self.stat(url)?;
         if url.scheme.is_dav() {
@@ -529,8 +538,9 @@ impl Remotes {
         self.delete_tree(url, &entry, sink)
     }
 
-    /// Deletes an item of an SFTP or FTP server, a folder after what is in it (neither has a
-    /// call that removes a folder with its contents).
+    /// Deletes an item of an SFTP or FTP server or of a device, a folder after what is in it
+    /// (none has a call that removes a folder with its contents everywhere). It stops at the first
+    /// item that can't be deleted: what went before is gone, the rest stays.
     fn delete_tree(
         &self,
         url: &RemoteUrl,
@@ -556,9 +566,12 @@ impl Remotes {
         self.remove_one(url, false)
     }
 
-    /// Removes one file or empty folder of an SFTP or FTP server.
+    /// Removes one file or empty folder of an SFTP or FTP server or of a device.
     fn remove_one(&self, url: &RemoteUrl, is_dir: bool) -> RemoteResult<()> {
         let path = url.path.clone();
+        if url.scheme.is_mtp() {
+            return self.portable.delete(&url.host, &path);
+        }
         if url.scheme.is_ftp() {
             return self.ftp_run(url, true, &|| false, |s| {
                 if is_dir {
@@ -666,7 +679,9 @@ impl Remotes {
     }
 
     /// Uploads `len` bytes from `reader` to `url`, replacing a file of that name (callers pick
-    /// free names first). `source` is only for messages.
+    /// free names first). `source` is the local file read, if any (an empty path when there is
+    /// none): a copy on a phone is dated with the original's last change, not the time of the
+    /// copy.
     pub fn upload_file(
         &self,
         source: &Path,
@@ -675,9 +690,12 @@ impl Remotes {
         len: u64,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
-        let _ = source;
         if url.scheme.is_mtp() {
-            return Err(RemoteError::ReadOnly);
+            let modified = (!source.as_os_str().is_empty())
+                .then(|| std::fs::metadata(source).and_then(|m| m.modified()).ok())
+                .flatten();
+            let file = crate::mtp::NewFile { len, modified };
+            return self.phone_upload(url, reader, file, sink);
         }
         if url.scheme.is_dav() {
             let mut last = 0u64;
