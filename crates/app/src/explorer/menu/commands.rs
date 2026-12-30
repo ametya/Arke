@@ -19,6 +19,15 @@ use crate::explorer::preview::PreviewPane;
 use crate::explorer::{AppEvent, Explorer, ExplorerEvent, Refresh, ViewDetails, spawn_thread};
 use crate::settings::SettingsStore;
 
+/// The provider's own "Copy link" shell command, with the notices Arke has always shown for it.
+fn shell_cloud_link(shell: &(impl crate::shell::Shell + ?Sized), paths: &[PathBuf]) -> AppEvent {
+    match crate::shell::copy_cloud_link(shell, paths) {
+        Ok(true) => AppEvent::Notice(Ok(t!("cloud.link_copied").into_owned())),
+        Ok(false) => AppEvent::Notice(Err(t!("cloud.no_link").into_owned())),
+        Err(err) => AppEvent::Notice(Err(format!("{}: {err}", t!("cloud.copy_link")))),
+    }
+}
+
 impl Explorer {
     #[expect(
         clippy::too_many_lines,
@@ -213,12 +222,27 @@ impl Explorer {
                 let paths: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
                 let shell = Arc::clone(&self.services.shell);
                 let events = self.events_tx.clone();
+                let accounts = cx.global::<crate::cloud_accounts::CloudAccounts>().clone();
+                let settings = SettingsStore::global(cx).read(cx).settings.clone();
                 spawn_thread("cloud-link", move || {
-                    let notice = match crate::shell::copy_cloud_link(shell.as_ref(), &paths) {
-                        Ok(true) => AppEvent::Notice(Ok(t!("cloud.link_copied").into_owned())),
-                        Ok(false) => AppEvent::Notice(Err(t!("cloud.no_link").into_owned())),
+                    let notice = match accounts.share_links(&settings, &paths) {
+                        Ok(links) if !links.is_empty() => {
+                            match shell.set_clipboard_text(&links.join("\n")) {
+                                Ok(()) => {
+                                    AppEvent::Notice(Ok(t!("cloud.link_copied").into_owned()))
+                                }
+                                Err(err) => AppEvent::Notice(Err(format!(
+                                    "{}: {err}",
+                                    t!("cloud.copy_link")
+                                ))),
+                            }
+                        }
+                        Ok(_) => shell_cloud_link(shell.as_ref(), &paths),
                         Err(err) => {
-                            AppEvent::Notice(Err(format!("{}: {err}", t!("cloud.copy_link"))))
+                            log::info!(
+                                "cloud link API unavailable, falling back to the shell: {err}"
+                            );
+                            shell_cloud_link(shell.as_ref(), &paths)
                         }
                     };
                     let _ = events.send(notice);
