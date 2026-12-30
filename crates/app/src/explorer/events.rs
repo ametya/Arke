@@ -172,7 +172,9 @@ impl Explorer {
                 self.handle_extract_done(job, result, folder, cx);
             }
             AppEvent::ArchiveJobDropped(job) => self.handle_archive_job_dropped(job, cx),
+            AppEvent::ArchiveUnlocked => self.handle_archive_unlocked(cx),
             event @ (AppEvent::Preview { .. }
+            | AppEvent::PreviewUnpacked { .. }
             | AppEvent::PanePdfPage(_)
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }
@@ -482,6 +484,10 @@ impl Explorer {
                 path: path.clone(),
                 reason: error,
             });
+        } else if kind == FailKind::Declined {
+            // The user said no to the question for an archive's password: everything stays as it
+            // was, and nothing went wrong.
+            self.error = None;
         } else if kind == FailKind::Offline {
             // The reason names the server already; with the path in front as well, the toast
             // runs past its four lines and gets cut off.

@@ -60,14 +60,14 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::{OleInitialize, OleSetClipboard};
 use windows::Win32::UI::Shell::{
-    FD_ATTRIBUTES, FD_FILESIZE, FD_PROGRESSUI, FD_UNICODE, FD_WRITESTIME, FILEDESCRIPTORW,
-    SHCreateDataObject, SHCreateStdEnumFmtEtc,
+    CFSTR_ZONEIDENTIFIER, FD_ATTRIBUTES, FD_FILESIZE, FD_PROGRESSUI, FD_UNICODE, FD_WRITESTIME,
+    FILEDESCRIPTORW, SHCreateDataObject, SHCreateStdEnumFmtEtc,
 };
 use windows::core::{AgileReference, BOOL, HRESULT, PCWSTR, PWSTR, Ref, implement, w};
 
 use super::fileops::{DROPEFFECT_COPY, DROPEFFECT_MOVE, DragOutcome, Global};
 use super::virtual_drop::format_name;
-use crate::remote_shell::{Listing, RemoteItems, VirtualItem};
+use crate::remote_shell::{Listing, Origin, RemoteItems, VirtualItem};
 use crate::shell::{DragImage, ShellError};
 
 /// The target of this module's debug lines.
@@ -76,6 +76,8 @@ const LOG: &str = "arke::remote_clip";
 /// How long a read waits for the next piece of the file; the backends time out on their own
 /// before this (a step on a phone, a chunk on a server).
 const READ_WAIT: Duration = Duration::from_secs(120);
+/// The same for a file in an archive, which may be behind hours of others.
+const UNPACK_WAIT: Duration = Duration::from_hours(24);
 
 /// The formats the data object answers itself (others go to its store).
 #[derive(Clone, Copy)]
@@ -86,6 +88,8 @@ struct Formats {
     pasted: u16,
     performed: u16,
     logical: u16,
+    /// The zone the files came from, which the shell marks them with.
+    zone: u16,
 }
 
 impl Formats {
@@ -101,6 +105,7 @@ impl Formats {
                 pasted: register(w!("Paste Succeeded")),
                 performed: register(w!("Performed DropEffect")),
                 logical: register(w!("Logical Performed DropEffect")),
+                zone: register(CFSTR_ZONEIDENTIFIER),
             }
         })
     }
@@ -306,8 +311,8 @@ const fn hresult_of(err: &RemoteError) -> HRESULT {
 
 /// What a stream reads.
 struct Source {
-    remotes: Arc<Remotes>,
-    url: RemoteUrl,
+    items: Arc<RemoteItems>,
+    url: Origin,
     /// The file's name, for `Stat`.
     name: String,
     /// As listed, if known.
@@ -352,6 +357,8 @@ impl TransferSink for Halt {
 struct Download {
     pieces: flume::Receiver<Piece>,
     stop: Arc<AtomicBool>,
+    /// How long the next piece may take.
+    wait: Duration,
     /// The piece being read, and how far.
     piece: Vec<u8>,
     at: usize,
@@ -365,23 +372,30 @@ impl Download {
     fn start(source: &Source) -> Self {
         let (tx, pieces) = flume::bounded::<Piece>(4);
         let stop = Arc::new(AtomicBool::new(false));
-        let (remotes, url, halt) = (
-            Arc::clone(&source.remotes),
-            source.url.clone(),
+        let (items, listing, index, halt) = (
+            Arc::clone(&source.items),
+            Arc::clone(&source.listing),
+            source.index,
             Arc::clone(&stop),
         );
         // If the thread can't start, the sender is dropped with the closure and the first read
         // fails (no end was sent).
         crate::platform::spawn_thread("remote-stream", move || {
             let mut pipe = Pipe(tx.clone());
-            let piece = remotes
-                .download_to(&url, &mut pipe, &Halt(halt))
+            let piece = items
+                .send(&listing, index, &mut pipe, &Halt(halt))
                 .map(|()| None);
             let _ = tx.send(piece);
         });
         Self {
             pieces,
             stop,
+            wait: match source.url {
+                Origin::Server(_) => READ_WAIT,
+                // Everything before the file may have to be decoded first. That is at work as long
+                // as the thread is there, and ends by itself when it can't go on.
+                Origin::Archive(_) => UNPACK_WAIT,
+            },
             piece: Vec::new(),
             at: 0,
             offset: 0,
@@ -394,7 +408,7 @@ impl Download {
         if self.ended {
             return Ok(false);
         }
-        match self.pieces.recv_timeout(READ_WAIT) {
+        match self.pieces.recv_timeout(self.wait) {
             Ok(Ok(Some(bytes))) => {
                 self.piece = bytes;
                 self.at = 0;
@@ -472,7 +486,7 @@ impl Position {
             source.listing.mark_read(source.index);
             log::debug!(target: LOG, "read in full by another program: {}", source.url);
             if source.listing.moved_out() {
-                delete_moved(&source.remotes, source.listing.take_fully_read());
+                delete_moved(&source.items.remotes, source.listing.take_fully_read());
             }
         }
         Ok(filled)
@@ -698,6 +712,12 @@ impl RemoteData {
         })
     }
 
+    /// Where an archive the items are in came from, once they are listed: the shell marks the
+    /// files it makes with it, as it does those it takes out of a zip itself.
+    fn zone(&self) -> Option<u32> {
+        self.items.listed().and_then(|listing| listing.zone)
+    }
+
     /// Item `index`'s bytes as a stream.
     fn contents(&self, index: i32) -> windows::core::Result<STGMEDIUM> {
         let listing = self.listing()?;
@@ -710,7 +730,7 @@ impl RemoteData {
         let url = item.url.clone().ok_or(DV_E_LINDEX)?;
         let name = item.rel.rsplit('\\').next().unwrap_or(&item.rel).to_owned();
         let stream = make_stream(Source {
-            remotes: Arc::clone(&self.items.remotes),
+            items: Arc::clone(&self.items),
             url,
             name,
             size: item.size,
@@ -781,6 +801,14 @@ impl IDataObject_Impl for RemoteData_Impl {
             }
             return global_medium(&self.effect.to_le_bytes());
         }
+        if asked.cfFormat == formats.zone
+            && let Some(zone) = self.zone()
+        {
+            if asked.tymed & TYMED_HGLOBAL.0.cast_unsigned() == 0 {
+                return Err(DV_E_TYMED.into());
+            }
+            return global_medium(&zone.to_le_bytes());
+        }
         // SAFETY: the caller's request, passed on as it came.
         unsafe { self.store.GetData(format) }
     }
@@ -802,7 +830,9 @@ impl IDataObject_Impl for RemoteData_Impl {
         let formats = Formats::get();
         let tymed = if asked.cfFormat == formats.contents {
             TYMED_ISTREAM
-        } else if formats.in_memory(asked.cfFormat) {
+        } else if formats.in_memory(asked.cfFormat)
+            || (asked.cfFormat == formats.zone && self.zone().is_some())
+        {
             TYMED_HGLOBAL
         } else {
             // SAFETY: the caller's request, passed on as it came.
@@ -858,6 +888,9 @@ impl IDataObject_Impl for RemoteData_Impl {
             format_of(formats.contents, TYMED_ISTREAM),
             format_of(formats.effect, TYMED_HGLOBAL),
         ];
+        if self.zone().is_some() {
+            list.push(format_of(formats.zone, TYMED_HGLOBAL));
+        }
         // And what was set on it (a drag image), which drop targets look for.
         // SAFETY: asks the store for its formats.
         if let Ok(set) = unsafe { self.store.EnumFormatEtc(direction) } {
@@ -1087,7 +1120,7 @@ mod tests {
             },
             VirtualItem {
                 rel: r"DCIM\a.jpg".into(),
-                url: Some(file),
+                url: Some(Origin::Server(file)),
                 size: Some(5_000_000_000),
                 modified: None,
             },

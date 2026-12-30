@@ -529,16 +529,21 @@ impl Job {
     /// Starts listing `path`: its entries, or for `\\server` its shares (there is no folder to
     /// list; the bool says so). On failure reports it (or that `path` is a file) and returns
     /// `None`.
-    fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::DirIter, bool)> {
+    fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::Listed, bool)> {
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
-        let listed = match server {
-            Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
-                Box::new(crate::net::share_entries(&shares).into_iter().map(Ok))
-            }),
-            None => self.fs.read_dir(path),
+        let listed = if let Some((probe, server)) = server {
+            probe.shares(server).map(|shares| {
+                let entries = crate::net::share_entries(&shares);
+                let entries: crate::fs::DirIter = Box::new(entries.into_iter().map(Ok));
+                crate::fs::Listed::from(entries)
+            })
+        } else {
+            let job = self.clone();
+            self.fs
+                .read_dir_until(path, Box::new(move || job.is_stale()))
         };
         match listed {
-            Ok(iter) => Some((iter, server.is_some())),
+            Ok(listed) => Some((listed, server.is_some())),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 // A file (a path typed or pasted in full) or a place in an archive: the UI goes
@@ -597,7 +602,7 @@ impl Job {
             self.fail(path, error, kind);
             return;
         }
-        let Some((iter, shares)) = self.open_listing(&path, network) else {
+        let Some((listed, shares)) = self.open_listing(&path, network) else {
             return;
         };
         if self.is_stale() {
@@ -634,7 +639,7 @@ impl Job {
         let mut keyed = 0usize;
         let mut hidden_count = 0usize;
         let mut last_snapshot = start;
-        for (i, item) in iter.enumerate() {
+        for (i, item) in listed.entries.enumerate() {
             if i % 512 == 0 && self.is_stale() {
                 return;
             }

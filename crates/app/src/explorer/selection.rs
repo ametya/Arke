@@ -743,6 +743,10 @@ impl Explorer {
     /// Windows opens with Arke itself isn't handed over: that would only start Arke with it again,
     /// over and over (#913); the tab says so instead.
     pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
+        if arke_core::archive_path::in_archive(&path) {
+            self.open_packed(vec![path], cx);
+            return;
+        }
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
@@ -783,6 +787,13 @@ impl Explorer {
         });
     }
 
+    /// [`Self::open_file`] for a file that isn't in the folder shown, which has no view order to
+    /// step in: a recent file on Home, a favorite file in the sidebar (#348).
+    #[allow(dead_code)]
+    pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut App) {
+        self.open_file(path, cx);
+    }
+
     /// Opens several files at once (#747): those that open with the same program go to it in one
     /// call, as File Explorer hands them over, so three videos open as one playlist in one
     /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
@@ -794,6 +805,11 @@ impl Explorer {
             }
             return;
         }
+        // Files in archives are unpacked together.
+        let (packed, paths): (Vec<_>, Vec<_>) = paths
+            .into_iter()
+            .partition(|path| arke_core::archive_path::in_archive(path));
+        self.open_packed(packed, cx);
         let is_shortcut =
             |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
         let (shortcuts, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(is_shortcut);
