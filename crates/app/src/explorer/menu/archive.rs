@@ -139,6 +139,10 @@ impl Explorer {
         password: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        // Read from the disk by its path: not one in another archive yet.
+        if self.refused_in_archive(&archive_path, cx) {
+            return;
+        }
         let name = archive_path
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
@@ -172,6 +176,7 @@ impl Explorer {
             "extract",
             move |shell, progress, ops| {
                 let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
+                let local_time = |t: std::time::SystemTime| shell.local_parts(t);
                 let result = archive::extract(
                     &archive_path,
                     &dest,
@@ -180,8 +185,10 @@ impl Explorer {
                         cancel: &ops.cancel,
                         progress,
                         decode_legacy: &decode,
+                        local_time: &local_time,
                         password: password.as_deref(),
                         workers: archive_workers(shell, &archive_path, &parent),
+                        taken: None,
                     },
                 );
                 drop(password);
@@ -212,6 +219,13 @@ impl Explorer {
     /// items (made unique). Runs in the background with cancellable progress in the banner, after
     /// this tab's extraction or compression running now, if any (#407).
     pub(super) fn start_compress(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
+        // The zip goes beside the items, and both are read and written on the disk.
+        if targets
+            .iter()
+            .any(|(path, _)| self.refused_in_archive(path, cx))
+        {
+            return;
+        }
         let (Some((first, _)), Some(model)) = (targets.first(), self.model.as_ref()) else {
             return;
         };

@@ -237,14 +237,24 @@ impl Explorer {
         (loaded && self.can_paste_here(), loaded)
     }
 
-    /// Whether Paste has something for this folder: files, or a picture or text to make a file of
-    /// (#675), which a remote folder can't take.
-    pub(in crate::explorer) fn can_paste_here(&self) -> bool {
+    /// Whether there is something to paste into the folder `dest` (a format check only), as
+    /// `can_paste_here` says for the folder shown.
+    pub(crate) fn can_paste_into(&self, dest: &Path) -> bool {
         let shell = &self.services.shell;
-        if self.on_remote() {
-            shell.clipboard_has_files()
-        } else {
-            shell.clipboard_can_paste()
+        match arke_core::site::site_of(dest) {
+            arke_core::site::Site::Disk => shell.clipboard_can_paste(),
+            arke_core::site::Site::Server(_) => shell.clipboard_has_files(),
+            arke_core::site::Site::Archive(_) => false,
+            arke_core::site::Site::Unknown => false,
+        }
+    }
+
+    /// Whether Paste has something for this folder: files, or a picture or text to make a file of
+    /// (#675), which a remote folder can't take, and an archive takes neither yet.
+    pub(in crate::explorer) fn can_paste_here(&self) -> bool {
+        match self.display_path() {
+            Some(dir) => self.can_paste_into(dir),
+            None => self.services.shell.clipboard_can_paste(),
         }
     }
 
@@ -995,10 +1005,7 @@ impl Explorer {
 
 /// The other pane's folder as Copy to/Move to name it.
 fn peer_name(peer: &Path) -> String {
-    peer.file_name().map_or_else(
-        || peer.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
+    arke_core::path::shown_name(peer)
 }
 
 /// The selection's buttons, as [`hide_order`] lists them.

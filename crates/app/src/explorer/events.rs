@@ -84,15 +84,12 @@ impl Explorer {
                     self.navigate(target, NavKind::New, cx);
                 }
             }
-            AppEvent::RevealPath(path) => match (path.parent(), path.file_name()) {
-                (Some(parent), Some(name)) => self.navigate_selecting(
-                    parent.to_path_buf(),
-                    NavKind::New,
-                    Some(name.to_string_lossy().into()),
-                    cx,
-                ),
+            AppEvent::RevealPath(path) => match arke_core::path::folder_and_name(&path) {
+                Some((parent, name)) => {
+                    self.navigate_selecting(parent, NavKind::New, Some(name.into()), cx);
+                }
                 // Drive root: open it directly.
-                _ => self.navigate(path, NavKind::New, cx),
+                None => self.navigate(path, NavKind::New, cx),
             },
             AppEvent::Io(event) => self.handle_io(event, cx),
             AppEvent::CloudScan { dir, version, scan } => {
@@ -487,7 +484,7 @@ impl Explorer {
         self.error_action = match kind {
             FailKind::Offline => Some(ErrorAction::Retry(path.clone())),
             FailKind::NeedsLogin => Some(ErrorAction::Login(path.clone())),
-            FailKind::Other => None,
+            FailKind::Declined | FailKind::Other => None,
         };
         let offline = kind == FailKind::Offline;
         if offline && let Some(failed) = self.failed.as_mut() {
@@ -677,7 +674,8 @@ impl Explorer {
 }
 
 /// The item in `dir` on the way to `inner`: going up or back to any ancestor selects the folder
-/// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does.
+/// you came from, as in File Explorer (#7). Paths compare ignoring case, like Windows does. Out of
+/// an archive it is the archive file.
 fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if inner.parent() == Some(dir) {
         return inner
@@ -687,6 +685,8 @@ fn child_toward(dir: &Path, inner: &Path) -> Option<Arc<str>> {
     if !arke_core::path::is_within(inner, dir) || arke_core::path::same(inner, dir) {
         return None;
     }
+    // Shown, what is in an archive is a path through the archive file.
+    let (dir, inner) = (arke_core::path::shown(dir), arke_core::path::shown(inner));
     // By names rather than text: `inner` may be spelled unlike `dir` (`/`, `\\?\`), and the
     // prefix (drive, share) is no name.
     let depth = dir

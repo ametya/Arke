@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use arke_core::archive_path::in_archive;
 use gpui::App;
 
 use crate::explorer::Services;
@@ -324,6 +325,26 @@ pub(crate) fn follow_win_e_hook(
 /// The pinned and recent folders the jump list shows.
 type JumpLists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
 
+/// What of the settings goes on the jump list. Not places in archives: Windows has no name or
+/// icon for one.
+fn jump_lists(settings: &settings::Settings, recent: &[std::path::PathBuf]) -> JumpLists {
+    let pinned = settings
+        .favorites
+        .iter()
+        .flatten()
+        .chain(&settings.pinned)
+        .filter(|p| !in_archive(p))
+        .cloned()
+        .collect();
+    let recent = recent
+        .iter()
+        .filter(|p| !in_archive(p))
+        .take(12)
+        .cloned()
+        .collect();
+    (pinned, recent)
+}
+
 /// The jump list's thread, and what it was last given.
 struct JumpList {
     tx: flume::Sender<JumpLists>,
@@ -332,10 +353,6 @@ struct JumpList {
 
 impl gpui::Global for JumpList {}
 
-/// Keep the taskbar jump list in sync with pinned and recent folders: when the pins change, and
-/// the recent folders when the session is saved ([`crate::session_state::save_soon`]), which is
-/// before the taskbar button can be right-clicked (Arke is no longer in front then), not at every
-/// folder opened. One background thread handles only the latest request, so changes don't queue.
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
     // The jump list lives in the user's profile; portable mode writes nothing there (#345).
     if paths::is_portable() {
@@ -369,16 +386,7 @@ pub(crate) fn update_jump_list(cx: &mut App) {
     if !store.loaded {
         return;
     }
-    let s = &store.settings;
-    let pinned: Vec<_> = s
-        .favorites
-        .iter()
-        .flatten()
-        .chain(&s.pinned)
-        .cloned()
-        .collect();
-    let recent: Vec<_> = store.state.get().recent.iter().take(12).cloned().collect();
-    let lists = (pinned, recent);
+    let lists = jump_lists(&store.settings, &store.state.get().recent);
     let jump = cx.global_mut::<JumpList>();
     if jump.applied.as_ref() == Some(&lists) {
         return;
@@ -457,5 +465,26 @@ fn apply_language(locale: &str, cx: &mut App) {
     }
     if changed {
         cx.refresh_windows();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_jump_list_leaves_archives_out() {
+        let disk = std::path::PathBuf::from("/home/me/docs");
+        let archive = std::path::PathBuf::from("archive:///home/me/pack.zip!/photos");
+        let settings = settings::Settings {
+            favorites: Some(vec![archive.clone(), disk.clone()]),
+            pinned: vec![archive.clone()],
+            ..settings::Settings::default()
+        };
+        let recent = vec![archive, disk.clone()];
+        assert_eq!(
+            jump_lists(&settings, &recent),
+            (vec![disk.clone()], vec![disk])
+        );
     }
 }

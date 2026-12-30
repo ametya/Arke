@@ -37,6 +37,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::EntryKind;
 use arke_core::fs::Fs;
+use arke_core::site::off_disk;
 use gpui::{App, Context, Global};
 use parking_lot::{Condvar, Mutex};
 
@@ -205,7 +206,7 @@ pub(super) struct TotalWalk {
 impl TotalWalk {
     /// Starts working out the total of `path` on a low-priority thread; `done` is called from it
     /// with the result (`None`: unreadable, or stopped meanwhile). Nothing is walked for a folder
-    /// on a server.
+    /// on a server or in an archive.
     pub(super) fn start(
         path: PathBuf,
         fs: Arc<dyn Fs>,
@@ -216,7 +217,7 @@ impl TotalWalk {
         let walk = Self {
             cancel: Arc::clone(&cancel),
         };
-        if arke_core::remote::is_remote(&path) {
+        if off_disk(&path) {
             done(None);
             return walk;
         }

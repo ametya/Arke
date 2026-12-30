@@ -305,7 +305,7 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
         SidebarAction::HistoryJump { loc, .. } | SidebarAction::TimelineStep { loc, .. } => loc
             .as_folder()
             .and_then(arke_core::path::parent)
-            .map(|p| p.display().to_string().into()),
+            .map(|p| arke_core::path::shown_text(&p).into()),
         // How many tabs a saved workspace opens, as its row in the Workspaces panel says.
         SidebarAction::OpenWorkspace { tabs, .. } => {
             Some(tn!("workspaces.tabs", *tabs).into_owned().into())
@@ -453,9 +453,10 @@ impl Workspace {
             }
         }
 
-        // What the file list's menu has for a folder. An SFTP or WebDAV location is no folder
-        // Windows can open; a bare `\\server` only lists its shares (no Terminal or Properties).
-        let remote = arke_core::remote::is_remote(path);
+        // What the file list's menu has for a folder. An SFTP or WebDAV location or one in an
+        // archive is no folder Windows can open; a bare `\\server` only lists its shares (no
+        // Terminal or Properties).
+        let remote = arke_core::site::off_disk(path);
         let server = arke_core::net::bare_server(path).is_some();
         if !remote && !server {
             items.push(row(

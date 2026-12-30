@@ -1214,6 +1214,7 @@ struct Press {
 /// Path for messages: only the last two components (`…\Projects\Reports`), since a full path crowds
 /// out the reason.
 pub(crate) fn short_path(path: &Path) -> String {
+    let path = arke_core::path::shown(path);
     let parts: Vec<_> = path.components().collect();
     if parts.len() <= 3 {
         return path.display().to_string();
@@ -1619,7 +1620,7 @@ impl Explorer {
     /// Whether `dir` is on a local disk, whatever the setting for network locations says: for
     /// what reads folders, not only files (the pictures on a folder's icon, #324).
     pub(super) fn media_is_local(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        !arke_core::remote::is_remote(dir) && self.media.update(cx, |m, _| m.media_allowed(dir))
+        !arke_core::site::off_disk(dir) && self.media.update(cx, |m, _| m.media_allowed(dir))
     }
 
     /// Whether items in `dir` may be read for thumbnails and exe icons: yes on local disks, on
@@ -1627,8 +1628,9 @@ impl Explorer {
     /// locations only if the setting is on. Folder sizes ignore this and are never computed on
     /// network locations.
     pub(super) fn media_ok(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        // Thumbnails and file icons would download every file from the server.
-        if arke_core::remote::is_remote(dir) {
+        // Thumbnails and file icons would download every file from the server, or unpack every one
+        // in an archive.
+        if arke_core::site::off_disk(dir) {
             return false;
         }
         let network = self.display.network_thumbnails;

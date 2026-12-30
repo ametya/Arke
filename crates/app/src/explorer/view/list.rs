@@ -1215,10 +1215,7 @@ impl Explorer {
         failed: &super::super::FailedNav,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name = failed.path.file_name().map_or_else(
-            || failed.path.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        );
+        let name = arke_core::path::shown_name(&failed.path);
         let has_parent = arke_core::path::parent(&failed.path).is_some();
         let login = matches!(self.error_action, Some(ErrorAction::Login(_)));
         div()
@@ -1255,7 +1252,7 @@ impl Explorer {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis_start()
-                    .child(failed.path.display().to_string()),
+                    .child(arke_core::path::shown_text(&failed.path)),
             )
             .child(
                 div()

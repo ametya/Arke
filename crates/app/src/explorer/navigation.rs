@@ -53,10 +53,22 @@ impl Explorer {
         }
     }
 
-    /// The folder shown is on an SFTP or WebDAV server.
-    pub(crate) fn on_remote(&self) -> bool {
-        self.display_path()
-            .is_some_and(arke_core::remote::is_remote)
+    /// The folder shown isn't one on this PC's file system: it is on a server or a phone, or in
+    /// an archive.
+    #[allow(dead_code)]
+    pub(crate) fn off_disk(&self) -> bool {
+        self.display_path().is_some_and(arke_core::site::off_disk)
+    }
+
+    /// Whether `path` is in an archive, which can't be changed or copied out of yet: says so on
+    /// the pane then. For what would otherwise ask or start something first.
+    pub(super) fn refused_in_archive(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let refused = arke_core::archive_path::in_archive(path);
+        if refused {
+            self.error = Some(arke_core::archive_fs::not_available());
+            cx.notify();
+        }
+        refused
     }
 
     /// Tab title: the folder's ([`Self::folder_title`]), or "Search results in …" while search
@@ -119,9 +131,9 @@ impl Explorer {
         select: Vec<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
-        // Remote URLs in one spelling (`Path::join` adds backslashes), so history and the
-        // sidebar compare them right.
-        let path = arke_core::remote::canonical(path);
+        // Remote URLs and places in archives in one spelling (`Path::join` adds backslashes), so
+        // history and the sidebar compare them right.
+        let path = arke_core::site::canonical(path);
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });
@@ -154,8 +166,8 @@ impl Explorer {
         select: Vec<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
-        let path = arke_core::remote::canonical(path);
-        if arke_core::remote::is_remote(&path) || path.file_name().is_none() {
+        let path = arke_core::site::canonical(path);
+        if arke_core::site::off_disk(&path) || path.file_name().is_none() {
             cx.emit(ExplorerEvent::LockedNav { path, select });
             return;
         }
@@ -215,7 +227,7 @@ impl Explorer {
         kind: NavKind,
         cx: &mut Context<Self>,
     ) {
-        let path = arke_core::remote::canonical(path);
+        let path = arke_core::site::canonical(path);
         self.go_to(path, kind, Vec::new(), cx);
     }
 
@@ -291,7 +303,7 @@ impl Explorer {
     /// soon as the answer is in (#470). Other folders cost nothing, and other drives a thread
     /// that returns after one drive-type query; the listing itself never waits for it.
     fn probe_disc(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if path.parent().is_some() || arke_core::remote::is_remote(path) {
+        if path.parent().is_some() || arke_core::site::off_disk(path) {
             return;
         }
         let shell = Arc::clone(&self.services.shell);
@@ -374,8 +386,9 @@ impl Explorer {
     /// 10 min). Reopens automatically if the server is back and the user hasn't navigated away.
     /// Only probes; doesn't relist or repeat the error.
     pub(super) fn schedule_auto_retry(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        // SFTP and WebDAV servers aren't probed; Retry is one click.
-        if arke_core::remote::is_remote(&path) {
+        // SFTP and WebDAV servers aren't probed, nor the server an archive is on; Retry is one
+        // click.
+        if arke_core::site::off_disk(&path) {
             return;
         }
         let Some(probe) = self.services.shell.net_probe() else {
@@ -522,7 +535,7 @@ impl Explorer {
             });
         // The "path not found" of the old name no longer applies.
         self.error = None;
-        self.go_to(arke_core::remote::canonical(new), kind, select, cx);
+        self.go_to(arke_core::site::canonical(new), kind, select, cx);
     }
 
     /// The drive this pane was on is gone: opens `home` with nothing of the old folder left, no
@@ -884,10 +897,11 @@ pub(crate) fn rebased_path(path: &Path, from: &Path, to: &Path) -> Option<PathBu
 }
 
 /// Tab title for a path: its last component, the share name of a UNC root
-/// (`\\wsl.localhost\Ubuntu` -> `Ubuntu`), or the whole path for drive roots.
+/// (`\\wsl.localhost\Ubuntu` -> `Ubuntu`), or the whole path for drive roots. An archive's is the
+/// name of its file.
 fn tab_title_for(path: &Path) -> String {
-    if let Some(name) = path.file_name() {
-        return name.to_string_lossy().into_owned();
+    if let Some(name) = arke_core::path::leaf_name(path) {
+        return name;
     }
     if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
         && let std::path::Prefix::UNC(_, share) | std::path::Prefix::VerbatimUNC(_, share) =
@@ -914,5 +928,8 @@ mod tab_title_tests {
         );
         assert_eq!(tab_title_for(Path::new(r"\\nas\docs\")), "docs");
         assert_eq!(tab_title_for(Path::new(r"\\nas\docs\2026")), "2026");
+        let archive = Path::new("archive://C:/docs/new!!/pack.zip!");
+        assert_eq!(tab_title_for(archive), "pack.zip");
+        assert_eq!(tab_title_for(&archive.join("photos")), "photos");
     }
 }

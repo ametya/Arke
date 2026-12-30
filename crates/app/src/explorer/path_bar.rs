@@ -31,6 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use arke_core::NavKind;
 use arke_core::entry::Entry;
 use arke_core::filetype::FileKind;
+use arke_core::path::{folder_of, shown_name, shown_text};
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle,
     KeyBinding, MouseDownEvent, Pixels, SharedString, Window, actions, anchored, canvas, deferred,
@@ -755,7 +756,7 @@ impl Explorer {
         let mut items: Vec<PopupItem> = recent_locations(&recent)
             .into_iter()
             .map(|path| {
-                let name = path.display().to_string();
+                let name = shown_text(&path);
                 // A long path loses its middle, so the folders that look alike can be told apart;
                 // the whole path is the row's tooltip.
                 let short = elide_path(&name, RECENT_COLUMNS);
@@ -847,7 +848,7 @@ impl Explorer {
         let Some((_, path)) = self.path_bar.suggest.items.get(ix).cloned() else {
             return;
         };
-        let mut text = path.display().to_string();
+        let mut text = shown_text(&path);
         if !text.ends_with('\\') {
             text.push('\\');
         }
@@ -1380,7 +1381,7 @@ impl Explorer {
                     chevron_button(
                         ("crumb-sep", i),
                         open,
-                        here.as_deref().and_then(Path::parent),
+                        here.as_deref().and_then(folder_of).as_deref(),
                     )
                     .a11y_on_expand(crumb_folders(cx.entity().downgrade(), None, here.clone()))
                     .on_click(cx.listener({
@@ -1389,7 +1390,7 @@ impl Explorer {
                             cx.stop_propagation();
                             if let Some(here) = here.clone()
                                 && !this.reopens_dismissed(Menu::Levels, Some(&here), e)
-                                && let Some(parent) = here.parent().map(Path::to_path_buf)
+                                && let Some(parent) = folder_of(&here)
                             {
                                 this.show_folders(
                                     parent,
@@ -1945,7 +1946,7 @@ fn crumb_folders(
             } else if let Some(dir) = dir.clone() {
                 this.show_folders(dir, None, px(0.), true, window, cx);
             } else if let Some(here) = here.clone()
-                && let Some(parent) = here.parent().map(Path::to_path_buf)
+                && let Some(parent) = folder_of(&here)
             {
                 this.show_folders(parent, Some(here), px(0.), true, window, cx);
             }
@@ -1994,12 +1995,7 @@ fn chevron_button(
 ) -> gpui::Stateful<gpui::Div> {
     // Every › reads differently: "Subfolders of Users" (#322).
     // A drive root has no name of its own: "C:".
-    let name = of.map(|p| {
-        p.file_name().map_or_else(
-            || p.to_string_lossy().trim_end_matches('\\').to_owned(),
-            |n| n.to_string_lossy().into_owned(),
-        )
-    });
+    let name = of.map(|p| shown_name(p).trim_end_matches('\\').to_owned());
     let label = if let Some(name) = name {
         t!("a11y.subfolders_of", name = name)
     } else {
