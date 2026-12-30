@@ -1225,6 +1225,17 @@ pub(crate) struct Settings {
     pub(crate) onboarding_done: bool,
     /// What's new has shown, once, the entry offering the welcome page to someone who updated.
     pub(crate) onboarding_offered: bool,
+    /// Dropbox app key for cloud link sharing (OAuth 2.0 PKCE); the matching app secret is in the
+    /// platform secret store. Empty until the user enters one.
+    pub(crate) cloud_dropbox_app_key: String,
+    /// Google Drive OAuth client ID for cloud link sharing (PKCE); the matching client secret is
+    /// in the platform secret store. Empty until the user enters one.
+    pub(crate) cloud_google_client_id: String,
+    /// Local Dropbox folders selected for API links (paths under `cloud_places::provider_roots`
+    /// for Dropbox). Empty means none selected, so Copy cloud link falls back to the shell.
+    pub(crate) cloud_dropbox_roots: Vec<PathBuf>,
+    /// Local Google Drive folders selected for API links.
+    pub(crate) cloud_google_roots: Vec<PathBuf>,
     /// Keys this version doesn't know, such as a later version's settings: kept and written back
     /// as they were, so those settings survive going back to this version and forward again.
     /// Never holds [`HANDLED_KEYS`].
@@ -1375,6 +1386,10 @@ impl Default for Settings {
             start_menu_offered: false,
             onboarding_done: false,
             onboarding_offered: false,
+            cloud_dropbox_app_key: String::new(),
+            cloud_google_client_id: String::new(),
+            cloud_dropbox_roots: Vec::new(),
+            cloud_google_roots: Vec::new(),
             other: serde_json::Map::new(),
         }
     }
@@ -2476,6 +2491,38 @@ pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_settings_default_empty_and_round_trip() {
+        let s = Settings::default();
+        assert!(s.cloud_dropbox_app_key.is_empty());
+        assert!(s.cloud_google_client_id.is_empty());
+        assert!(s.cloud_dropbox_roots.is_empty());
+        assert!(s.cloud_google_roots.is_empty());
+
+        let s = Settings {
+            cloud_dropbox_app_key: "db-key".into(),
+            cloud_google_client_id: "google-id".into(),
+            cloud_dropbox_roots: vec![PathBuf::from(r"C:\Dropbox")],
+            cloud_google_roots: vec![PathBuf::from(r"G:\My Drive")],
+            ..Settings::default()
+        };
+        let json = serde_json::to_vec(&s).unwrap();
+        let back: Settings = serde_json::from_slice(&json).unwrap();
+        assert_eq!(back.cloud_dropbox_app_key, "db-key");
+        assert_eq!(back.cloud_google_client_id, "google-id");
+        assert_eq!(back.cloud_dropbox_roots, [PathBuf::from(r"C:\Dropbox")]);
+        assert_eq!(back.cloud_google_roots, [PathBuf::from(r"G:\My Drive")]);
+
+        // Unknown keys still load and are kept in `other`.
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["cloud_later_field"] = serde_json::json!("kept");
+        let later: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            later.other.get("cloud_later_field"),
+            Some(&serde_json::json!("kept"))
+        );
+    }
 
     #[test]
     fn saved_searches_round_trip_deduplicate_and_remove() {

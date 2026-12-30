@@ -21,7 +21,7 @@ use crate::theme;
 /// A provider Arke can tell from the path, for the badge and the provider link command. Sync state
 /// comes separately from Windows Cloud Files when the provider registers a sync root; some modern
 /// Dropbox installations do, while Google Drive is currently detected by path only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum CloudProvider {
     OneDrive,
     Dropbox,
@@ -55,19 +55,16 @@ impl CloudProvider {
 )]
 pub(crate) fn provider_places() -> Vec<(String, PathBuf)> {
     let mut places: Vec<(String, PathBuf)> = Vec::new();
-    for (provider, roots) in [
-        (CloudProvider::Dropbox, dropbox_roots()),
-        (CloudProvider::GoogleDrive, google_roots()),
-    ] {
-        for path in roots {
-            if !path.is_dir() || places.iter().any(|(_, seen)| seen == path) {
+    for provider in [CloudProvider::Dropbox, CloudProvider::GoogleDrive] {
+        for path in provider_roots(provider) {
+            if !path.is_dir() || places.iter().any(|(_, seen)| seen == &path) {
                 continue;
             }
             let label = path.file_name().map_or_else(
                 || provider.label(),
                 |name| name.to_string_lossy().into_owned(),
             );
-            places.push((label, path.clone()));
+            places.push((label, path));
         }
     }
     places
@@ -177,13 +174,64 @@ fn is_google_my_drive(path: &Path) -> bool {
     })
 }
 
+/// The local folders of `provider` Arke knows of. OneDrive has no API link support here.
+pub(crate) fn provider_roots(provider: CloudProvider) -> Vec<PathBuf> {
+    match provider {
+        CloudProvider::Dropbox => dropbox_roots().to_vec(),
+        CloudProvider::GoogleDrive => google_roots().to_vec(),
+        CloudProvider::OneDrive => Vec::new(),
+    }
+}
+
+/// The user's home folder: `USERPROFILE` (Windows), then `HOME` (Unix).
+fn home_dir() -> Option<PathBuf> {
+    home_dir_with(
+        std::env::var_os("USERPROFILE").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+fn home_dir_with(
+    profile: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    [profile, home]
+        .into_iter()
+        .flatten()
+        .find(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The usual Dropbox and Google Drive folders directly under `home`.
+fn home_roots(home: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    (
+        vec![home.join("Dropbox")],
+        vec![home.join("Google Drive"), home.join("My Drive")],
+    )
+}
+
+/// The deepest root of `roots` that contains `path`, or none.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "cloud accounts map a path to its selected root")
+)]
+pub(crate) fn root_for_path(roots: &[PathBuf], path: &Path) -> Option<PathBuf> {
+    let path_key = key(path);
+    roots
+        .iter()
+        .map(|root| (key(root), root))
+        .filter(|(root_key, _)| key_within(&path_key, root_key))
+        .max_by_key(|(root_key, _)| root_key.len())
+        .map(|(_, root)| root.clone())
+}
+
 /// The usual Dropbox folders, plus the paths its `info.json` names (a moved Dropbox).
 fn dropbox_roots() -> &'static [PathBuf] {
     static DROPBOX_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     DROPBOX_ROOTS.get_or_init(|| {
         let mut roots = Vec::new();
-        if let Some(home) = std::env::var_os("USERPROFILE") {
-            roots.push(PathBuf::from(home).join("Dropbox"));
+        if let Some(home) = home_dir() {
+            roots.extend(home_roots(&home).0);
         }
         if let Some(local) = std::env::var_os("LOCALAPPDATA")
             && let Ok(text) =
@@ -208,10 +256,8 @@ fn google_roots() -> &'static [PathBuf] {
     static GOOGLE_ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     GOOGLE_ROOTS.get_or_init(|| {
         let mut roots = Vec::new();
-        if let Some(home) = std::env::var_os("USERPROFILE") {
-            let home = PathBuf::from(home);
-            roots.push(home.join("Google Drive"));
-            roots.push(home.join("My Drive"));
+        if let Some(home) = home_dir() {
+            roots.extend(home_roots(&home).1);
         }
         #[cfg(windows)]
         for drive in crate::platform::sys::fixed_drive_roots() {
@@ -406,6 +452,53 @@ mod tests {
         let pinned = [pin("Docs", r"C:\Docs")];
         assert_eq!(labels(&pick(&roots, &pinned)), ["Docs"]);
         assert!(!key_within(r"c:\docs2", r"c:\docs"));
+    }
+
+    #[test]
+    fn home_falls_back_from_userprofile_to_home() {
+        let profile = std::ffi::OsStr::new(r"C:\Users\me");
+        let home = std::ffi::OsStr::new("/home/me");
+        assert_eq!(
+            home_dir_with(Some(profile), Some(home)),
+            Some(PathBuf::from(r"C:\Users\me"))
+        );
+        assert_eq!(
+            home_dir_with(None, Some(home)),
+            Some(PathBuf::from("/home/me"))
+        );
+        assert_eq!(home_dir_with(Some(std::ffi::OsStr::new("")), None), None);
+
+        let (dropbox, google) = home_roots(Path::new("/home/me"));
+        assert_eq!(dropbox, [PathBuf::from("/home/me/Dropbox")]);
+        assert_eq!(
+            google,
+            [
+                PathBuf::from("/home/me/Google Drive"),
+                PathBuf::from("/home/me/My Drive")
+            ]
+        );
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn roots_are_found_and_the_deepest_containing_one_wins() {
+        let roots = [
+            PathBuf::from(r"C:\Users\me\Dropbox"),
+            PathBuf::from(r"C:\Users\me\Dropbox\Work"),
+        ];
+        assert_eq!(
+            root_for_path(&roots, Path::new(r"C:\Users\me\Dropbox\Work\a.txt")),
+            Some(PathBuf::from(r"C:\Users\me\Dropbox\Work"))
+        );
+        assert_eq!(
+            root_for_path(&roots, Path::new(r"C:\Users\me\Dropbox\b.txt")),
+            Some(PathBuf::from(r"C:\Users\me\Dropbox"))
+        );
+        assert_eq!(
+            root_for_path(&roots, Path::new(r"C:\Users\me\Dropbox2\a.txt")),
+            None
+        );
+        assert!(provider_roots(CloudProvider::OneDrive).is_empty());
     }
 
     #[test]
