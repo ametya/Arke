@@ -45,12 +45,14 @@ Celulares e outros dispositivos USB podem ser alterados até onde cada dispositi
 
 Configurações › Menu de contexto › Personalizar ordem do menu é uma página própria: troque o tipo de menu, reordene linhas arrastando ou pelo teclado, oculte itens em uma bandeja, desfaça ou redefina e gerencie os comandos do Windows fixados e os programas "Abrir com". As pastas da barra lateral seguem a mesma ordem e os mesmos itens ocultos.
 
+Configurações › Contas na nuvem conecta o Dropbox ou o Google Drive com OAuth 2.0 PKCE usando suas próprias credenciais de aplicativo, para que Copiar link na nuvem crie links de compartilhamento pelas APIs oficiais em caminhos dentro das pastas locais selecionadas. Contas desconectadas, raízes não selecionadas e erros da API usam o comando Copiar link do Windows do provedor; o OneDrive continua com a extensão do shell. Segredos e tokens ficam no armazenamento de segredos do sistema, nunca em settings.json. Configuração: docs/cloud.md.
+
 - **Busca e organização:** busca de duplicados em três etapas (tamanho → primeiros 64 KiB → SHA-256), tags de sete cores com pastas inteligentes e buscas salvas para “Este PC” ou uma pasta e suas subpastas, com nome personalizado.
 - **Visualização do disco:** barras de tamanho em Detalhes e um Treemap com drill-down no menu de contexto que mostra toda a árvore de pastas como blocos proporcionais aninhados.
 - **Extensões e nuvem:** plugins Lua 5.4 e `.wasm` (com `wasmi` embutido, sem runtime externo) e painéis somente leitura; detecção de Google Drive montado (`My Drive` / `Shared drives`) e Dropbox (`info.json`).
 - **Desempenho e upstream:** a montagem de linhas de 100.000 itens caiu de 0,15 ms para 0,14 ms, sem mudar o ritmo dos quadros; inclui melhorias do upstream `main`, como a prévia Linux, miniaturas e indexação de HDD mais rápidas.
 
-Limitações: o Treemap só aninha até blocos pequenos demais para mostrar os filhos e agrupa os blocos menores de cada nível em “Outros”; os painéis de plugins são texto somente leitura; a nuvem usa caminhos/montagens locais, não APIs; os binários do Windows ainda não têm assinatura Authenticode.
+Limitações: o Treemap só aninha até blocos pequenos demais para mostrar os filhos e agrupa os blocos menores de cada nível em “Outros”; os painéis de plugins são texto somente leitura; as APIs da nuvem se limitam a criar links de compartilhamento (credenciais próprias do aplicativo, pastas locais selecionadas; caso contrário, comando do shell), o OneDrive continua com a extensão do shell; os binários do Windows ainda não têm assinatura Authenticode.
 
 <table align="center">
   <tr>

@@ -61,6 +61,8 @@ Phones and other USB devices can be written to as far as each device and storage
 
 Settings › Context menu › Customize menu order is a page of its own: switch menu kinds, drag or keyboard-reorder rows, hide entries into a tray, undo or reset, and manage pinned Windows commands and Open with programs. Sidebar folders follow the same order and hidden entries.
 
+Settings › Cloud accounts connects Dropbox or Google Drive with OAuth 2.0 PKCE using your own app credentials, so Copy cloud link creates share links through their official APIs for paths under the selected local folders. Disconnected accounts, unselected roots and API errors fall back to the provider's Windows copy-link command; OneDrive stays on the shell. Secrets and tokens live in the system secret store, never in settings.json. Setup: [docs/cloud.md](docs/cloud.md).
+
 ## Key features added in Arke+
 
 ### Search and organization
@@ -105,7 +107,10 @@ Settings › Context menu › Customize menu order is a page of its own: switch 
   tiles at each level are summed into **Other**.
 - **Plugin UI:** plugin panels are read-only text. Plugins cannot add arbitrary controls, settings
   pages or sidebar sections.
-- **Cloud integration:** this is local mount/path detection, not cloud APIs. Google Drive's native
+- **Cloud integration:** OAuth link sharing (Dropbox and Google Drive, with your own app
+  credentials) covers only Copy cloud link on paths under the selected local roots; there is no
+  browsing, upload, sync or share management, OneDrive stays on the shell extension, and unselected
+  roots or API errors fall back to it. See [docs/cloud.md](docs/cloud.md). Google Drive's native
   sync state appears only when its client registers a Windows Cloud Files root.
 - **Code signing:** the Authenticode infrastructure is integrated, but no trusted certificate is
   configured yet, so current Windows binaries are unsigned and SmartScreen may warn on first launch.
@@ -257,8 +262,9 @@ These come up often and are settled; [the reasons and what to use instead](docs/
   other programs work with it through the [integration API](docs/integration.md).
 - **Put code into other programs**, such as replacing their Open and Save dialogs.
 - **Run as administrator on its own.** Only the operation that needs it asks.
-- **Cloud providers' private APIs.** Dropbox and Google Drive are found by path; "Copy link" runs
-  their own Windows command.
+- **Broad cloud provider APIs.** Dropbox and Google Drive link sharing uses their official OAuth
+  APIs only for **Copy cloud link** on selected local roots; there is no browse, upload, sync or
+  share management, and OneDrive stays on the Windows shell command.
 - **Network access you didn't ask for**, or telemetry.
 - **A web browser** inside Arke.
 - **A setting for every preference**, or **anything that makes Arke slower**.

@@ -206,7 +206,10 @@ Dropbox/Google Drive detection, and writing to phones and other USB devices as f
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
   Dropbox and Google Drive folders are found by path too (including a mounted Google Drive's
   `My Drive` and `Shared drives`), listed in the sidebar, and mark their files with the provider's
-  badge; "Copy cloud link" runs the provider's own Windows command.
+  badge. **Settings › Cloud accounts** connects Dropbox and Google Drive with OAuth 2.0 PKCE
+  (using your own app credentials) so **Copy cloud link** creates a share link through their APIs
+  for paths under the selected local roots; otherwise it runs the provider's own Windows command.
+  OneDrive stays on the shell command. Setup: [docs/cloud.md](cloud.md).
 - Phones and other devices connected by USB show under This PC: browse them, open files and change
   them as far as each device and storage allows (copy, move, rename, delete, new folders and files).
   Read-only storages refuse changes up front; deleting on a device is permanent and asks first.

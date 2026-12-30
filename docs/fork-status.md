@@ -17,7 +17,7 @@ made partial, and what is still missing.
 | Smart folders and saved searches | Tag colors make automatic smart folders. A nonempty query can be saved from the search options panel in this PC or a folder scope; it appears in Favorites, reopens in that scope, and can be renamed from its row (F2 or Rename). | `crates/app/src/tags_window.rs`, `crates/app/src/workspace/sidebar/favorites.rs`, `crates/app/src/explorer/scope.rs` |
 | Lua plugins | Lua 5.4 is embedded. A `.lua` script returns a command table and gets `arke.toast`, `arke.copy`, `arke.read` and `arke.list`; it runs on a worker thread and is stopped after about 50 million instructions. A `panel = { title, body }` adds a read-only panel. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
 | Wasm plugins | `.wasm` commands run in a built-in [wasmi](https://wasmi-labs.github.io/wasmi/) interpreter with WASI; no `wasmtime` install is needed. Selected paths become arguments and `ARKE_FOLDER` names the folder. A sidecar JSON names the menu row and may declare a panel. | `crates/app/src/plugins.rs`, [plugins](plugins.md) |
-| Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), including a mounted Google Drive's `My Drive` and `Shared drives`, listed in the Windows sidebar, and marked with a provider badge. **Copy cloud link** runs the provider's own Windows context-menu command. Registered Windows Cloud Files roots also expose native state and Keep/Free actions; supported current Dropbox clients use this path. Provider APIs and account features are not implemented. | `crates/app/src/cloud_places.rs`, `crates/platform/src/windows/cloud.rs` |
+| Dropbox / Google Drive | Folders are found by path (and Dropbox's `info.json`), including a mounted Google Drive's `My Drive` and `Shared drives`, listed in the Windows sidebar, and marked with a provider badge. **Settings › Cloud accounts** connects Dropbox and Google Drive with OAuth 2.0 PKCE (your own app credentials; tokens in the platform secret store) so **Copy cloud link** creates share links through the official APIs for paths under the selected local roots; otherwise it runs the provider's Windows shell command. Link sharing only (no browse/upload/delete/sync/share management); OneDrive API is not used. Registered Windows Cloud Files roots also expose native state and Keep/Free actions; supported current Dropbox clients use this path. | `crates/app/src/cloud_places.rs`, `crates/app/src/cloud_accounts.rs`, `crates/app/src/cloud_accounts/share.rs`, `crates/platform/src/windows/cloud.rs` |
 | Update signing for the fork | Releases are signed with a fork-specific minisign key; both upstream's public key and this fork's are built into `update_sig.rs`, so updates from either repository verify. The secret lives in this fork's Actions. | `crates/app/src/update_sig.rs`, `.github/workflows/release.yml` |
 | Archives as folders | Zip, 7z, rar, tar and similar archives open as folders, with zip editing, extract-all, columns/properties, limited undo and administrator elevation. Fork-only features (plugins, tags, Treemap, duplicates, cloud places, search/index) ignore archive entries. | `crates/core/src/archive*.rs`, `crates/app/src/remote_shell/archive_ops.rs`, `crates/app/src/explorer/menu/archive/` |
 | Writable phones and USB devices | Copy, move, rename, delete, and create folders and files on MTP devices as far as each device and storage allows, with permission and free-space checks, partial-write cleanup, whole-copy-before-delete moves, and menus/drops that reflect device permissions. | `crates/remote/src/hub/phone.rs`, `crates/remote/src/wpd/change.rs`, `crates/app/src/remote_shell/phone.rs` |
@@ -72,11 +72,17 @@ fork.
 - **Plugin panels are read-only.** Plugins add context-menu commands and a declared text panel, not
   arbitrary controls, sidebar sections or startup work. Lua has an instruction limit; Wasm runs in
   the built-in interpreter with WASI and no filesystem preopens.
-- **Dropbox / Google Drive APIs.** There are no credentials, provider API calls, account features,
-  or share management. Dropbox paths registered with Windows Cloud Files can use the generic native
-  sync-state and pinning support; other paths show a provider badge. The link command is the
-  provider's own Windows shell extension and may be missing in some versions. Google Drive's
-  mounted `My Drive` and `Shared drives` are detected by path; native sync state appears only where
-  the installed client registers a Windows Cloud Files sync root.
-- **Provisioned signing certificate, plugin marketplace and provider API/account features** are
-  therefore the main outstanding pieces from the original request.
+- **Dropbox / Google Drive link sharing.** **Settings › Cloud accounts** connects one Dropbox or
+  Google Drive account per provider with OAuth 2.0 PKCE and your own app/client credentials to
+  create share links for **Copy cloud link** on paths under the selected local roots. There is no
+  listing, upload, download, delete, sync or permission management, and OneDrive stays on the
+  provider's shell extension. Unselected roots, ambiguous Google Drive matches, legacy Google Drive
+  backup folders, API errors and disconnected accounts fall back to the provider's Windows shell
+  command (on Linux, which has no shell extension, Arke shows its "no link" notice). Secrets and
+  tokens live in the platform secret store, never in `settings.json`. See [cloud.md](cloud.md).
+  Dropbox paths registered with Windows Cloud Files can use the generic native sync-state and
+  pinning support; other paths show a provider badge. Google Drive's mounted `My Drive` and
+  `Shared drives` are detected by path; native sync state appears only where the installed client
+  registers a Windows Cloud Files sync root.
+- **Provisioned signing certificate, plugin marketplace and broad provider API/account features**
+  (beyond link sharing) are therefore the main outstanding pieces from the original request.
