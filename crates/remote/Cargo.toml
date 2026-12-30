@@ -60,6 +60,7 @@ test-support = []
 
 [dev-dependencies]
 tempfile.workspace = true
+arke-core = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
