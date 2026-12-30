@@ -97,6 +97,7 @@ pub use arke_formats::{
 };
 
 pub mod archive;
+pub mod archive_path;
 pub mod collate;
 pub mod compare;
 pub mod content;
@@ -139,6 +140,7 @@ pub mod scrub;
 pub mod search;
 pub mod selection;
 pub mod service;
+pub mod site;
 pub mod sort;
 pub mod takeover;
 pub mod thumb_cache;
