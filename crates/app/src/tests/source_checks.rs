@@ -303,6 +303,8 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_sync_toggle",
     "explorer/compare.rs render_compare_toggle",
     "explorer/view/context_bar.rs selection_button",
+    // Shorthand for `action_button` (IconButton), one button of the pane bar.
+    "explorer/view/context_bar.rs extract_button",
     "explorer/bar_layout.rs edit_layout_button",
     // Named like a control, but only lays out a version's highlight cards in What's new (one
     // large, the others under it); `highlight_view` draws each card.
@@ -1265,6 +1267,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "workspace/settings_panel/search.rs REVEAL",
         "set by the Settings page's own handlers, which notify it",
+    ),
+    (
+        "explorer/packed.rs SAID",
+        "whether the copy notice was shown; never drawn",
+    ),
+    (
+        "remote_shell/unpack.rs NEXT",
+        "staging folder counter; never drawn",
     ),
     ("workspace/tabdrag.rs NEXT", "id counter; never drawn"),
     (

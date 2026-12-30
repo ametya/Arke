@@ -151,7 +151,11 @@ pub(crate) fn warm() {
 
 /// Whether `plugin` applies to these targets (path, is a folder).
 pub(crate) fn applies(plugin: &Plugin, targets: &[(PathBuf, bool)]) -> bool {
-    if targets.is_empty() {
+    if targets.is_empty()
+        || targets
+            .iter()
+            .any(|(path, _)| arke_core::archive_path::in_archive(path))
+    {
         return false;
     }
     if targets.iter().any(|(_, folder)| *folder) && !plugin.folders {
@@ -184,7 +188,7 @@ pub(crate) fn run(
     let Some(plugin) = all().get(index).cloned() else {
         return;
     };
-    if !plugin.command {
+    if !plugin.command || paths.iter().any(|p| arke_core::archive_path::in_archive(p)) {
         return;
     }
     crate::explorer::spawn_thread("plugin-run", move || {

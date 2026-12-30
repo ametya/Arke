@@ -789,7 +789,10 @@ impl Explorer {
 
     /// [`Self::open_file`] for a file that isn't in the folder shown, which has no view order to
     /// step in: a recent file on Home, a favorite file in the sidebar (#348).
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "opens a file outside the folder shown, as Home does"
+    )]
     pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut App) {
         self.open_file(path, cx);
     }

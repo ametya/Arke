@@ -39,13 +39,13 @@ impl Made {
 
     /// Whether all that is in the folder now was extracted there and hasn't changed since. Items
     /// taken out of it meanwhile don't matter. Background thread.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "used when an extraction undo checks what it made")]
     pub(super) fn untouched(&self) -> bool {
         items_in(&self.folder).is_ok_and(|now| now.is_subset(&self.items))
     }
 
     /// The folder's name.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "names the folder an extraction made")]
     pub(super) fn name(&self) -> String {
         super::confirm::item_name(&self.folder)
     }
@@ -128,7 +128,7 @@ impl Explorer {
             ExtractUndo::Mixed if files == 0 => {}
             // Where there is no Recycle Bin, undoing would delete for good.
             ExtractUndo::Folder(made) if self.services.shell.has_recycle_bin(&made.folder) => {
-                let undo = Undo::Remove(vec![made.folder.clone()]);
+                let undo = Undo::Remove(vec![made.folder]);
                 let id = UndoHistory::push(cx, VERB, undo, None, true);
                 crate::op_center::OpCenter::set_undo(cx, job, id);
             }

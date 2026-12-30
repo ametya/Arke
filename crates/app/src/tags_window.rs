@@ -145,6 +145,9 @@ impl TagWindow {
     }
 
     fn open_item(&mut self, path: PathBuf, _: &ClickEvent, _: &mut Window, _: &mut Context<Self>) {
+        if arke_core::archive_path::in_archive(&path) {
+            return;
+        }
         let shell = Arc::clone(&self.shell);
         spawn_thread("tag-open", move || {
             if let Err(err) = shell.open(&path, None) {

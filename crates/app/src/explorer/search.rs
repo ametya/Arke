@@ -131,6 +131,13 @@ impl Explorer {
         else {
             return;
         };
+        // Archive contents are not searched or indexed: they aren't on the disk.
+        if arke_core::archive_path::in_archive(&root) {
+            self.search.results = None;
+            self.search.cursor = None;
+            cx.notify();
+            return;
+        }
         let key = (root.clone(), self.display.show_hidden);
         // Names as typed first; similar ones once asked for (#396, `explorer/similar.rs`).
         let query = self.search_query();

@@ -30,6 +30,7 @@ use crate::workspace::{CloseTab, NewTab, Workspace};
 
 mod a11y_tree;
 mod archive_admin;
+mod archive_boundaries;
 mod archive_in;
 mod archive_out;
 mod archive_password;
@@ -493,13 +494,13 @@ struct FakeShell {
     cloud_scans: Mutex<Vec<(PathBuf, Vec<Arc<str>>)>>,
     /// The programs that mark files, each with what the names of the files it marks start with;
     /// `None`: it hangs.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "fake mark programs for tests that ask for marks")]
     mark_programs: Mutex<Vec<(crate::shell::MarkSource, Option<&'static str>)>>,
     /// What each program was asked about.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "fake mark questions for tests that ask for marks")]
     mark_questions: Mutex<Vec<(usize, Vec<Arc<str>>)>>,
     /// The folder followed for the programs' notices, and what hears them.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "fake mark notices for tests that follow marks")]
     mark_notices: Mutex<Option<MarkNotices>>,
     /// Items `cloud_verify` finds to be placeholders although they listed as plain ones.
     cloud_placeholders: Mutex<Vec<Arc<str>>>,

@@ -55,7 +55,7 @@ impl Explorer {
 
     /// The folder shown isn't one on this PC's file system: it is on a server or a phone, or in
     /// an archive.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "asks whether the folder shown is off the disk")]
     pub(crate) fn off_disk(&self) -> bool {
         self.display_path().is_some_and(arke_core::site::off_disk)
     }

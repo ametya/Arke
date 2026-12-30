@@ -1222,7 +1222,7 @@ impl DisplayPrefs {
 
     /// Takes over what `settings` say of what only has to be drawn again. Changes that need more
     /// than that are made where they are found (`on_settings_changed`).
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "takes over settings that only redraw the view")]
     fn follow(&mut self, settings: &crate::settings::Settings) {
         self.density = settings.density;
         self.preview_pane = settings.preview_pane;
@@ -1581,6 +1581,7 @@ impl Explorer {
                         .set_key_file(&url, place.key_file.clone());
                 }
             }
+            self.display.density = settings.density;
             if settings.preview_pane && !self.display.preview_pane {
                 self.preview_cue.fire();
             }

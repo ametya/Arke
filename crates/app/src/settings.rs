@@ -3649,6 +3649,8 @@ mod tests {
                 "location",
                 "modified",
                 "name",
+                "packed",
+                "ratio",
                 "size",
                 "type"
             ]

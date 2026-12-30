@@ -269,8 +269,7 @@ impl Explorer {
         match arke_core::site::site_of(dest) {
             arke_core::site::Site::Disk => shell.clipboard_can_paste(),
             arke_core::site::Site::Server(_) => shell.clipboard_has_files(),
-            arke_core::site::Site::Archive(_) => false,
-            arke_core::site::Site::Unknown => false,
+            arke_core::site::Site::Archive(_) | arke_core::site::Site::Unknown => false,
         }
     }
 

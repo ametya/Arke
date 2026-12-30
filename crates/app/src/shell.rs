@@ -693,7 +693,10 @@ pub(crate) enum KnownFolder {
 
 /// What an icon of the system's own is of ([`Shell::system_icon`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "the system icon kind, used when Windows icons are enabled"
+)]
 pub(crate) enum SystemIcon {
     /// An ordinary folder.
     Folder,
@@ -920,8 +923,14 @@ fn cloud_link_item(entries: &[ShellMenuEntry]) -> Option<u32> {
 }
 
 /// A program that marks files with something of its own ([`Shell::mark_sources`]).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "a program that marks files, listed when marks are read"
+    )
+)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) struct MarkSource {
     /// What the program is called, "Google Drive".
     pub(crate) name: gpui::SharedString,

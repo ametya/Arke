@@ -55,6 +55,8 @@ upstream license and notices are preserved. The rest of this README describes th
 manager; the detailed, honest status of this fork is in
 **[docs/fork-status.md](docs/fork-status.md)**.
 
+Archives can also be opened as folders, edited like folders when they are zip files, and extracted from the toolbar or menu.
+
 ## Key features added in Arke+
 
 ### Search and organization

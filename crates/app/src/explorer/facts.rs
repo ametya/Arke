@@ -193,7 +193,10 @@ impl Explorer {
     }
 
     /// Which of the rows named `names` need a password to be taken out.
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "used for the lock mark on items that need a password"
+    )]
     pub(super) fn locked_flags(&self, names: &[Arc<str>]) -> Vec<bool> {
         if self.facts.dir.is_none() {
             return Vec::new();

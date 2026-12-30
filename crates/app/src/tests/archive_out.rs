@@ -195,7 +195,7 @@ fn items_are_copied_out_of_an_archive(cx: &mut TestAppContext) {
         let out = world.folder(&format!("out-{n}"));
         let sources = ["docs", "note.txt"].map(|name| root.join(name)).to_vec();
         view.update(cx, |v, cx| {
-            v.transfer_paths(sources, out.clone(), false, cx)
+            v.transfer_paths(sources, out.clone(), false, cx);
         });
         wait_until_app(cx, &view, "copied", |_, cx| done(cx) == n + 1);
         assert_unpacked(&out);
@@ -357,7 +357,8 @@ fn moving_out_into_a_locked_folder_asks_first(cx: &mut TestAppContext) {
     let undo = cx.update(|_, cx| OpCenter::jobs(cx).last().unwrap().undo);
     assert_eq!(undo, None);
     assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
-    for path in std::mem::take(&mut *copied.lock()) {
+    let taken = std::mem::take(&mut *copied.lock());
+    for path in taken {
         assert!(!path.exists(), "it is gone again: {path:?}");
     }
 }
@@ -553,7 +554,7 @@ fn compressing_in_an_archive_makes_the_zip_beside_it(cx: &mut TestAppContext) {
     let names: Vec<String> = made
         .file_names()
         .filter_map(Result::ok)
-        .map(|n| n.into_owned())
+        .map(std::borrow::Cow::into_owned)
         .collect();
     for name in ["docs/a.txt", "docs/deep/b.txt", "note.txt"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");

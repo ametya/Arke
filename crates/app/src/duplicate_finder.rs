@@ -81,6 +81,9 @@ pub(crate) fn open(
     root: PathBuf,
     cx: &mut App,
 ) -> Option<WindowHandle<DuplicatesWindow>> {
+    if arke_core::archive_path::in_archive(&root) {
+        return None;
+    }
     // The monitor of the window this was asked for in, like Properties.
     let display = cx.active_window().and_then(|handle| {
         handle

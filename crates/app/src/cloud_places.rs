@@ -76,6 +76,9 @@ pub(crate) fn provider_places() -> Vec<(String, PathBuf)> {
 /// Which known provider root contains `path`. Dropbox roots may also come from `info.json`; no
 /// provider APIs are called and no sync client is started.
 pub(crate) fn provider_of(path: &Path) -> Option<CloudProvider> {
+    if arke_core::archive_path::in_archive(path) {
+        return None;
+    }
     let (dropbox, google, onedrive) = provider_root_keys();
     provider_of_key(path, &key(path), dropbox, google, onedrive)
 }

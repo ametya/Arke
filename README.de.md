@@ -39,6 +39,8 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 **Arke+** ist ein unabhängiger, veränderter Fork von [Arke](https://github.com/Koimsurai/Arke) mit Dateiorganisation, Datenträger-Visualisierung, Cloud-Erkennung und Plugin-Erweiterungen, der die Reaktionsfähigkeit der ursprünglichen App beibehält. Der Rest dieser README beschreibt den gemeinsamen Dateimanager; der vollständige Fork-Status steht in [docs/fork-status.md](docs/fork-status.md) (Englisch).
 
+Archive lassen sich auch als Ordner öffnen, Zips wie Ordner bearbeiten und über die Symbolleiste oder das Menü extrahieren.
+
 - **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
 - **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
 - **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit schreibgeschützten Panels; Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).

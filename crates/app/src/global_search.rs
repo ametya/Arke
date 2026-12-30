@@ -98,6 +98,9 @@ pub(crate) fn indexed_tree(
     cancel: &AtomicBool,
     found: &mut ItemSink<'_>,
 ) -> Option<arke_core::index::IndexedTree> {
+    if arke_core::archive_path::in_archive(dir) {
+        return None;
+    }
     let services = NET_SERVICES.read().clone();
     let mut handed = false;
     for service in services {
@@ -567,6 +570,9 @@ impl GlobalSearch {
     /// A path was opened: if it's inside a network location that isn't awake yet, wake its index
     /// (the NAS is up, so it can update).
     pub(crate) fn wake(path: &std::path::Path, cx: &mut App) {
+        if arke_core::archive_path::in_archive(path) {
+            return;
+        }
         let Some(global) = Self::global(cx) else {
             return;
         };

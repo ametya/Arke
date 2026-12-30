@@ -743,6 +743,9 @@ fn scan(
     cancel: &AtomicBool,
     mut progress: impl FnMut(Usage),
 ) -> Option<Data> {
+    if arke_core::archive_path::in_archive(root) {
+        return None;
+    }
     let root_name = root.file_name().map_or_else(
         || root.display().to_string(),
         |name| name.to_string_lossy().into_owned(),

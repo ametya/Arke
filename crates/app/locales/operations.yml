@@ -3630,3 +3630,15 @@ elevate.polkit_message:
   ru: "Arke нужны права администратора, чтобы изменить файлы, которые может менять только администратор"
   fr: "Arke a besoin de l'autorisation d'administrateur pour modifier des fichiers que seul un administrateur peut modifier"
   ko: "관리자만 변경할 수 있는 파일을 변경하려면 Arke에 관리자 권한이 필요합니다"
+
+elevate.no_room:
+  en: "there isn't enough space on %{drive}, where it is put together first"
+  zh-TW: "%{drive} 空間不足，要先在那裡做好才能放過去"
+  zh-CN: "%{drive} 空间不足，要先在那里做好才能放过去"
+  de: "auf %{drive}, wo es zuerst zusammengestellt wird, ist nicht genug Platz"
+  es: "no hay espacio suficiente en %{drive}, donde se prepara primero"
+  pt-BR: "não há espaço suficiente em %{drive}, onde é preparado primeiro"
+  ja: "先に作業する %{drive} の空き領域が足りません"
+  ru: "на %{drive}, где это сначала готовится, недостаточно места"
+  fr: "il n'y a pas assez d'espace sur %{drive}, où tout est d'abord préparé"
+  ko: "먼저 작업하는 %{drive}의 공간이 부족합니다"

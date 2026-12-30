@@ -82,6 +82,9 @@ pub(crate) type Tags = BTreeMap<String, TaggedPath>;
 impl crate::settings::Settings {
     /// The tag of `path`, if it has one.
     pub(crate) fn tag_of(&self, path: &Path) -> Option<TagColor> {
+        if arke_core::archive_path::in_archive(path) {
+            return None;
+        }
         // Most folders have no tags. Avoid allocating and lowercasing every row's full path just
         // to miss in an empty map while the virtual list is rendered.
         if self.tags.is_empty() {
@@ -94,6 +97,9 @@ impl crate::settings::Settings {
     pub(crate) fn set_tag(&mut self, paths: &[PathBuf], tag: Option<TagColor>) -> bool {
         let mut changed = false;
         for path in paths {
+            if arke_core::archive_path::in_archive(path) {
+                continue;
+            }
             let k = key(path);
             match tag {
                 Some(color) => {
@@ -141,6 +147,7 @@ impl crate::settings::Settings {
             .tags
             .values()
             .filter(|tag| tag.color == color)
+            .filter(|tag| !arke_core::archive_path::in_archive(&tag.path))
             .map(|tag| tag.path.clone())
             .collect();
         paths.sort_by_cached_key(|path| path.to_string_lossy().to_lowercase());

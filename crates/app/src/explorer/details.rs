@@ -115,7 +115,7 @@ impl Render for HeaderGhost {
 
 impl Explorer {
     /// Whether `col` is switched on here. A zip always has its own two.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "kept for the columns of a zip beside the list")]
     pub(super) fn col_shown(&self, col: Col) -> bool {
         if Col::OF_ZIP.contains(&col) {
             return self.zip_columns();
@@ -124,7 +124,7 @@ impl Explorer {
     }
 
     /// `col`'s width here.
-    pub(super) fn col_width(&self, col: Col) -> Pixels {
+    pub(super) fn col_width(col: Col) -> Pixels {
         crate::prefs::width(col)
     }
 
@@ -484,7 +484,7 @@ impl Explorer {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
         }
-        let cell = cell.w(self.col_width(col)).flex_none();
+        let cell = cell.w(Self::col_width(col)).flex_none();
         let cell = if matches!(col, Col::Size | Col::Packed | Col::Ratio) {
             cell.justify_end()
         } else {

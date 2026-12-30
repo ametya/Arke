@@ -39,6 +39,8 @@ GPU 渲染，用 Rust 写成，只有一个小小的 exe。</p>
 
 **Arke+** 是 [Arke](https://github.com/Koimsurai/Arke) 的独立修改分支，增加了文件整理、磁盘可视化、云盘检测和插件扩展，同时保留原应用的响应速度。下面的 README 仍介绍共享的文件管理器功能；完整的分支状态见 [docs/fork-status.md](docs/fork-status.md)（英文）。
 
+压缩包可以作为文件夹打开；zip 压缩包可以像文件夹一样编辑，也可以从工具栏或菜单解压。
+
 - **搜索与整理：** 三阶段重复文件查找（大小 → 前 64 KiB → SHA-256）、7 色标签与智能文件夹、可按“此电脑”或文件夹范围保存并自定义名称的搜索。
 - **磁盘可视化：** 详细信息中的大小条，以及右键菜单中的可下钻 Treemap；它会把整个文件夹树以嵌套比例瓷砖显示。
 - **扩展与云盘：** Lua 5.4 / `.wasm` 插件（内嵌 `wasmi`，无需外部运行时）和只读面板；检测已挂载的 Google Drive（`My Drive` / `Shared drives`）和 Dropbox（`info.json`）。

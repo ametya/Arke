@@ -153,7 +153,8 @@ impl Explorer {
 
     /// A password was given: what is previewed is read again.
     pub(super) fn handle_archive_unlocked(&mut self, cx: &mut Context<Self>) {
-        self.preview.update(cx, |preview, cx| preview.unlocked(cx));
+        self.preview
+            .update(cx, super::preview::PreviewPane::unlocked);
         cx.notify();
     }
 }
@@ -165,7 +166,7 @@ pub(super) fn folder_on_disk(folder: &Path) -> PathBuf {
         return folder.to_path_buf();
     }
     let file = arke_core::archive_path::holding_file(folder);
-    file.parent().map(Path::to_path_buf).unwrap_or_default()
+    file.parent().map_or_default(Path::to_path_buf)
 }
 
 /// What is said the first time in a run that a file in an archive is opened: changes to it don't
