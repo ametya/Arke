@@ -484,8 +484,8 @@ pub(crate) enum AppEvent {
         generation: u64,
         image: Option<Arc<gpui::RenderImage>>,
     },
-    /// A listing, change or failure for the column view's parent column (`column` tells it apart
-    /// from an earlier parent's).
+    /// A listing, change or failure for one of the column view's levels above the current folder
+    /// (`column` tells which, and it apart from an earlier one's).
     ParentIo {
         column: u64,
         event: IoEvent,
@@ -921,7 +921,7 @@ pub(crate) struct Explorer {
     details: details::DetailsView,
     /// Picture sizes of the Dimensions column and of a sort by it (`dimensions.rs` keeps them).
     dimensions: dimensions::Dimensions,
-    /// The column view's parent column and divider drag (`columns.rs` keeps them).
+    /// The column view's levels above the folder and divider drag (`columns.rs` keeps them).
     column_view: columns::ColumnView,
     /// A drop whose menu is still open (Alt, or a right drag).
     pub(crate) pending_drop: Option<PendingDrop>,
@@ -1608,7 +1608,7 @@ impl Explorer {
             self.display.hidden_rules = rules;
             self.display.show_hidden = show_hidden;
             self.reload(cx);
-            self.parent_relist();
+            self.levels_relist();
             if self.search.mode {
                 self.update_search(cx);
             }

@@ -1478,7 +1478,6 @@ impl Explorer {
     }
 
     /// List content: rows, tiles, search results, or the empty/loading state.
-    #[expect(clippy::too_many_lines, reason = "one match over every list state")]
     fn list_body(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let message = |text: SharedString| {
             div()
@@ -1521,7 +1520,7 @@ impl Explorer {
             }
         } else {
             let view_len = self.view().map(|v| v.len());
-            match &self.model {
+            let body = match &self.model {
                 _ if self.blank_disc.is_some() && view_len.unwrap_or(0) == 0 => {
                     Self::blank_disc_page(cx)
                 }
@@ -1558,36 +1557,20 @@ impl Explorer {
                 Some(_) if self.view_mode == ViewMode::Icons => {
                     self.grid_list(view_len.unwrap_or(0), focused, cx)
                 }
-                Some(_) => {
-                    let list = self.details_list(view_len.unwrap_or(0), focused, cx);
-                    if self.columns_active() {
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .child(self.render_parent_column(cx))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .pt(theme::s_4())
-                                    .child(list),
-                            )
-                            .child(self.render_parent_divider(cx))
-                            .into_any_element()
-                    } else {
-                        list
-                    }
-                }
+                Some(_) => self.details_list(view_len.unwrap_or(0), focused, cx),
                 None if self.failed.is_some() => match &self.failed {
                     Some(failed) => self.render_failed(failed, cx),
                     None => message(t!("list.cannot_show").to_string().into()),
                 },
                 None if self.error.is_some() => message(t!("list.cannot_show").to_string().into()),
                 None => message(t!("info.loading").to_string().into()),
+            };
+            // The levels above stay beside whatever the folder has to say, too: that it is empty,
+            // or that nothing matches.
+            if self.model.is_some() && self.columns_active() {
+                self.render_strip(body, cx)
+            } else {
+                body
             }
         }
     }
@@ -1776,7 +1759,7 @@ fn provider_badge(path: &Path, _cx: &App) -> Option<AnyElement> {
 /// Scrolls the list only along the axis of the gesture: a sideways swipe on a touchpad is back
 /// or forward (#70), and without this GPUI turns it into a scroll down a list that only scrolls
 /// vertically.
-pub(super) fn sideways_is_not_down(mut list: gpui::UniformList) -> gpui::UniformList {
+pub(in crate::explorer) fn sideways_is_not_down(mut list: gpui::UniformList) -> gpui::UniformList {
     list.style().restrict_scroll_to_axis = Some(true);
     list
 }

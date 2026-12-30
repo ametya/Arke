@@ -664,6 +664,11 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "dialog-role:plugin_panel.rs",
         "a plugin's read-only panel, a window of its own: tests::plugin_panel::a_plugin_panel_shows_its_text",
     ),
+    (
+        "list:explorer/columns.rs",
+        "the column view's folders above the current one: the pointer and screen readers go to \
+         them, and Left goes up into each, where it is the current list",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {

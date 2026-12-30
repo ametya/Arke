@@ -39,6 +39,11 @@ done.
   Saved searches in Favorites, reopens in that scope, and can be renamed from its row (F2 or
   Rename).
 - Each folder remembers its view and sort.
+- The columns view has a column for every level of the path, from the drives down, with the folder
+  you went into marked in each, then the current folder and the preview. The levels above stay in
+  view as far as they fit beside a roomy current folder; scroll sideways (Shift+mouse wheel, a
+  touchpad or the scrollbar) for the rest. A click goes to any folder in them, and they take drops
+  and drag out like the list.
 - User folders you moved to another drive (Desktop, Downloads, Documents and so on) keep their names
   and icons in the list, the path bar and tab titles.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.

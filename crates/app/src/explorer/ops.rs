@@ -2391,6 +2391,7 @@ impl Explorer {
         {
             self.selection.select_only(&view, ix);
             self.cursor = Some(ix);
+            self.follow_current();
             self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
         self.renaming = Some(Renaming {
