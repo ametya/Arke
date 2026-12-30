@@ -1027,6 +1027,61 @@ menuorder.always_shown:
   ru: "Этот пункт показывается всегда"
   fr: "Cet élément est toujours affiché"
   ko: "이 항목은 항상 표시됩니다"
+menuorder.hidden_done:
+  en: Hidden
+  zh-TW: 已隱藏
+  zh-CN: 已隐藏
+  de: Ausgeblendet
+  es: Oculto
+  pt-BR: Oculto
+  ja: 非表示にしました
+  ru: Скрыто
+  fr: Masqué
+  ko: 숨김
+menuorder.shown_done:
+  en: Shown
+  zh-TW: 已顯示
+  zh-CN: 已显示
+  de: Angezeigt
+  es: Mostrado
+  pt-BR: Mostrado
+  ja: 表示しました
+  ru: Показано
+  fr: Affiché
+  ko: 표시됨
+menuorder.moved_done:
+  en: Moved
+  zh-TW: 已移動
+  zh-CN: 已移动
+  de: Verschoben
+  es: Movido
+  pt-BR: Movido
+  ja: 移動しました
+  ru: Перемещено
+  fr: Déplacé
+  ko: 이동됨
+menuorder.reset_done:
+  en: Menu order reset
+  zh-TW: 已重設選單順序
+  zh-CN: 已重置菜单顺序
+  de: Menüreihenfolge zurückgesetzt
+  es: Orden del menú restablecido
+  pt-BR: Ordem do menu redefinida
+  ja: メニューの並び順をリセットしました
+  ru: Порядок меню сброшен
+  fr: Ordre du menu réinitialisé
+  ko: 메뉴 순서 초기화됨
+menuorder.undone_done:
+  en: Undone
+  zh-TW: 已復原
+  zh-CN: 已撤销
+  de: Rückgängig gemacht
+  es: Deshecho
+  pt-BR: Desfeito
+  ja: 元に戻しました
+  ru: Отменено
+  fr: Annulé
+  ko: 실행 취소됨
 report.title:
   en: Report a problem
   zh-TW: 回報問題

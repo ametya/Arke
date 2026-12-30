@@ -11,7 +11,7 @@ use gpui::{Bounds, Pixels, px, size};
 use super::*;
 use crate::cloud_accounts::test_support::{FakeStore, FakeTransport, Reply};
 use crate::cloud_accounts::{CloudAccounts, CloudStatus, load_tokens, secret_key, token_key};
-use crate::cloud_places::{CloudProvider, provider_roots};
+use crate::cloud_places::{CloudProvider, existing_roots};
 
 fn workspace(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     let fs = FakeFs::new();
@@ -44,6 +44,19 @@ fn drawn(cx: &mut VisualTestContext, selector: &str) -> Bounds<Pixels> {
     let selector: &'static str = selector.to_owned().leak();
     cx.debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} drawn"))
+}
+
+fn test_roots() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let dropbox = tmp.path().join("Dropbox");
+    std::fs::create_dir_all(&dropbox).unwrap();
+    let google = tmp.path().join("My Drive");
+    std::fs::create_dir_all(&google).unwrap();
+    crate::cloud_places::set_test_roots(Some(vec![
+        (CloudProvider::Dropbox, vec![dropbox.clone()]),
+        (CloudProvider::GoogleDrive, vec![google.clone()]),
+    ]));
+    (tmp, dropbox, google)
 }
 
 fn open_cloud(cx: &mut VisualTestContext) {
@@ -135,6 +148,7 @@ fn status_labels(cx: &mut VisualTestContext) -> Vec<String> {
 
 #[gpui::test]
 fn cloud_accounts_page_lists_providers_and_roots(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![]));
     let (_ws, cx) = workspace(cx);
@@ -156,7 +170,7 @@ fn cloud_accounts_page_lists_providers_and_roots(cx: &mut TestAppContext) {
             "{selector} should be drawn"
         );
     }
-    let roots = provider_roots(CloudProvider::Dropbox);
+    let roots = existing_roots(CloudProvider::Dropbox);
     assert!(!roots.is_empty());
     for root in &roots {
         let selector: &'static str = format!("cloud-dropbox-root {}", root.display()).leak();
@@ -193,6 +207,7 @@ fn cloud_accounts_page_lists_providers_and_roots(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn connecting_dropbox_opens_browser_and_connects(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![Reply::Status(
         200,
@@ -207,6 +222,7 @@ fn connecting_dropbox_opens_browser_and_connects(cx: &mut TestAppContext) {
     cx.run_until_parked();
     click_drawn(cx, "cloud-dropbox-secret");
     cx.simulate_input("db-secret");
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     refresh(cx);
     assert_eq!(settings(cx).cloud_dropbox_app_key, "db-key");
@@ -256,6 +272,7 @@ fn connecting_dropbox_opens_browser_and_connects(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn exchange_failure_shows_connect_failed(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![Reply::Error]));
     let (_ws, cx) = workspace(cx);
@@ -288,6 +305,7 @@ fn exchange_failure_shows_connect_failed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn cancel_and_disconnect_update_status(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![Reply::Status(
         200,
@@ -349,13 +367,14 @@ fn cancel_and_disconnect_update_status(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn root_selection_is_saved_and_used(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![]));
     let (_ws, cx) = workspace(cx);
     let _accounts = fake_accounts(cx, transport, store);
     open_cloud(cx);
 
-    let roots = provider_roots(CloudProvider::Dropbox);
+    let roots = existing_roots(CloudProvider::Dropbox);
     assert!(!roots.is_empty());
     let first = roots[0].clone();
     let initially_checked = settings(cx)
@@ -388,8 +407,29 @@ fn root_selection_is_saved_and_used(cx: &mut TestAppContext) {
             .any(|path| arke_core::path::same(path, &first)),
         initially_checked
     );
+    if initially_checked {
+        click_drawn(cx, selector);
+        refresh(cx);
+        assert!(settings(cx).cloud_dropbox_roots.is_empty());
+        settings_category(cx, &t!("settings.page_general"));
+        refresh(cx);
+        settings_category(cx, &t!("settings.cloud_accounts"));
+        refresh(cx);
+        assert!(
+            settings(cx).cloud_dropbox_roots.is_empty(),
+            "re-entering the page does not re-check the single root"
+        );
+        click_drawn(cx, selector);
+        refresh(cx);
+        assert!(
+            settings(cx)
+                .cloud_dropbox_roots
+                .iter()
+                .any(|path| arke_core::path::same(path, &first))
+        );
+    }
 
-    let google = provider_roots(CloudProvider::GoogleDrive);
+    let google = existing_roots(CloudProvider::GoogleDrive);
     assert!(!google.is_empty());
     let google_root = google[0].clone();
     let google_selector: &'static str =
@@ -412,6 +452,7 @@ fn root_selection_is_saved_and_used(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn secret_store_failure_shows_error(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     store
         .fail_writes
@@ -423,6 +464,7 @@ fn secret_store_failure_shows_error(cx: &mut TestAppContext) {
 
     click_drawn(cx, "cloud-dropbox-secret");
     cx.simulate_input("shh");
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     refresh(cx);
     let statuses = status_labels(cx);
@@ -440,7 +482,11 @@ fn secret_store_failure_shows_error(cx: &mut TestAppContext) {
             .is_none()
     );
 
-    // A connect without an app key shows a localized failure as well.
+    // A connect without an app key (and with no secret) shows a localized failure as well.
+    click_drawn(cx, "cloud-dropbox-secret");
+    cx.simulate_keystrokes("ctrl-a backspace enter");
+    cx.run_until_parked();
+    refresh(cx);
     click_drawn(cx, "cloud-dropbox-connect");
     refresh(cx);
     let statuses = status_labels(cx);
@@ -453,6 +499,7 @@ fn secret_store_failure_shows_error(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn flow_survives_leaving_cloud_page(cx: &mut TestAppContext) {
+    let (_tmp, _dropbox_root, _google_root) = test_roots();
     let store = Arc::new(FakeStore::default());
     let transport = Arc::new(FakeTransport::new(vec![Reply::Status(
         200,

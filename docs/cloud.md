@@ -20,9 +20,10 @@ http://127.0.0.1:<port>/callback
 ```
 
 A random free port is chosen for each connection, and the listener closes when the callback
-arrives, you click **Cancel**, or five minutes pass. Register a loopback redirect URI for your
-own provider app/client as required by its console (some consoles accept a fixed loopback URL or
-a port range; see the console's instructions).
+arrives, you click **Cancel**, or five minutes pass. Google **Desktop app** OAuth clients accept
+loopback redirects without registering a URI. Dropbox apps match redirect URIs in their App
+Console: register the loopback redirect URI your console accepts (some consoles allow a fixed
+loopback URL or a port range; see the console's instructions).
 
 ### Dropbox
 

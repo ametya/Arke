@@ -202,6 +202,27 @@ fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
         ["Compress with 7-Zip", "Send to › Desktop"]
     );
     assert!(settings(cx).menu_order.is_empty(), "the entries stay put");
+    assert!(
+        cx.debug_bounds("menu-pinned Compress with 7-Zip").is_some(),
+        "the dropped pinned row is visible again"
+    );
+
+    // Dropping on the end zone moves an entry after the last row.
+    let (from, to) = (
+        drawn(cx, "menu-row properties"),
+        drawn(cx, "menuorder-drop-end"),
+    );
+    drag(cx, from, to);
+    assert_eq!(
+        settings(cx).menu_order.last().map(String::as_str),
+        Some("properties")
+    );
+    let (from, to) = (
+        drawn(cx, "menu-row properties"),
+        drawn(cx, "menu-row more_options"),
+    );
+    drag(cx, from, to);
+    assert!(settings(cx).menu_order.is_empty());
 
     // Reset brings back the order and the entries turned off.
     change(cx, |st| {
@@ -355,6 +376,20 @@ fn menu_editor_keyboard_reorders_and_undoes(cx: &mut TestAppContext) {
     refresh(cx);
     assert!(settings(cx).menu_hidden.is_empty());
 
+    // Ctrl+Z works with the keyboard on the hidden tray too.
+    let shelf = drawn(cx, "menu-row shelf");
+    cx.simulate_click(shelf.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    let hidden = drawn(cx, "menu-hidden shelf");
+    cx.simulate_click(hidden.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("ctrl-z");
+    refresh(cx);
+    assert!(settings(cx).menu_hidden.is_empty());
+
     change(cx, |st| {
         st.menu_order = first("more_options");
         st.menu_hidden = vec!["shelf".into()];
@@ -369,6 +404,40 @@ fn menu_editor_keyboard_reorders_and_undoes(cx: &mut TestAppContext) {
     refresh(cx);
     assert_eq!(settings(cx).menu_order, first("more_options"));
     assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+}
+
+/// Hiding in a kind without an "Open" row keeps the keyboard on the next row, so the next key
+/// hides it too instead of being lost on a detached handle.
+#[gpui::test]
+fn menu_editor_focus_stays_after_hide_in_background(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(size(px(1400.), px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    open_menu_editor(cx);
+    let kind = drawn(cx, "menuorder-kind");
+    cx.simulate_click(kind.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("down down enter");
+    refresh(cx);
+    let row = drawn(cx, "menu-row view");
+    cx.simulate_click(row.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["view"]);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(
+        settings(cx).menu_hidden.len(),
+        2,
+        "the keyboard moved to the next row after hiding: {:?}",
+        settings(cx).menu_hidden
+    );
 }
 
 /// Follow rows have no key of their own: they are not separate focusable rows and stay under

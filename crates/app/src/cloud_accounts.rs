@@ -658,6 +658,14 @@ impl CloudAccounts {
         if app.client_id.trim().is_empty() {
             return Err(CloudError::NotConfigured);
         }
+        if provider == CloudProvider::GoogleDrive
+            && app
+                .client_secret
+                .as_deref()
+                .is_none_or(|secret| secret.trim().is_empty())
+        {
+            return Err(CloudError::NotConfigured);
+        }
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|err| CloudError::Network(format!("cannot listen on 127.0.0.1: {err}")))?;
         let port = listener
@@ -726,8 +734,8 @@ impl CloudAccounts {
         let mut state = self.0.state.lock();
         if let Some(flow) = state.flows.remove(&provider) {
             flow.cancel.store(true, Ordering::SeqCst);
+            state.statuses.insert(provider, CloudStatus::NotConnected);
         }
-        state.statuses.insert(provider, CloudStatus::NotConnected);
     }
 
     /// Forgets the stored tokens for `provider` and stops any waiting flow.
@@ -888,7 +896,18 @@ fn run_flow(inner: Arc<Inner>, job: FlowJob) {
         }
         save_tokens(inner.secrets.as_ref(), provider, &tokens).inspect_err(|_| {
             forget_tokens(inner.secrets.as_ref(), provider);
-        })
+        })?;
+        let active = inner
+            .state
+            .lock()
+            .flows
+            .get(&provider)
+            .is_some_and(|flow| flow.id == id);
+        if !active || cancel.load(Ordering::SeqCst) {
+            forget_tokens(inner.secrets.as_ref(), provider);
+            return Err(CloudError::Cancelled);
+        }
+        Ok(())
     })();
     let mut current = inner.state.lock();
     if current
@@ -1715,6 +1734,40 @@ mod tests {
         assert_eq!(accounts.app_secret(CloudProvider::Dropbox), None);
         assert!(matches!(
             accounts.save_app_secret(CloudProvider::OneDrive, Some("x")),
+            Err(CloudError::NotConfigured)
+        ));
+    }
+
+    #[test]
+    fn cancel_keeps_a_connected_account_and_google_needs_its_secret() {
+        let store = Arc::new(FakeStore::default());
+        let tokens = Tokens {
+            access_token: "a".into(),
+            refresh_token: Some("r".into()),
+            expires_at: None,
+        };
+        save_tokens(store.as_ref(), CloudProvider::Dropbox, &tokens).unwrap();
+        let accounts = CloudAccounts::new(None, as_secrets(&store));
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Connected
+        );
+        accounts.cancel(CloudProvider::Dropbox);
+        assert_eq!(
+            accounts.status(CloudProvider::Dropbox),
+            CloudStatus::Connected
+        );
+        assert!(load_tokens(store.as_ref(), CloudProvider::Dropbox).is_some());
+
+        let google = CloudAccounts::new(None, Arc::new(FakeStore::default()));
+        assert!(matches!(
+            google.begin_connect(
+                CloudProvider::GoogleDrive,
+                CloudAppConfig {
+                    client_id: "gid".into(),
+                    client_secret: None,
+                },
+            ),
             Err(CloudError::NotConfigured)
         ));
     }

@@ -183,6 +183,40 @@ pub(crate) fn provider_roots(provider: CloudProvider) -> Vec<PathBuf> {
     }
 }
 
+/// Folders for `provider` that exist on this PC (the Cloud accounts page and its defaults).
+pub(crate) fn existing_roots(provider: CloudProvider) -> Vec<PathBuf> {
+    #[cfg(test)]
+    {
+        let roots = TEST_ROOTS.with(|roots| {
+            roots
+                .lock()
+                .as_ref()
+                .and_then(|map| map.get(&provider).cloned())
+        });
+        if let Some(roots) = roots {
+            return roots;
+        }
+    }
+    provider_roots(provider)
+        .into_iter()
+        .filter(|root| root.is_dir())
+        .collect()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Roots tests inject for the Cloud accounts page (per test thread).
+    static TEST_ROOTS: parking_lot::Mutex<Option<std::collections::HashMap<CloudProvider, Vec<PathBuf>>>> =
+        const { parking_lot::Mutex::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_roots(roots: Option<Vec<(CloudProvider, Vec<PathBuf>)>>) {
+    TEST_ROOTS.with(|slot| {
+        *slot.lock() = roots.map(|roots| roots.into_iter().collect());
+    });
+}
+
 /// The user's home folder: `USERPROFILE` (Windows), then `HOME` (Unix).
 fn home_dir() -> Option<PathBuf> {
     home_dir_with(

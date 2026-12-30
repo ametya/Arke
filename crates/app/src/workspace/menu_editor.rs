@@ -284,6 +284,107 @@ fn groups(rows: Vec<SampleRow>) -> Vec<Group> {
     out
 }
 
+/// The keyed rows of the current sample that are not hidden, in menu order.
+fn visible_keys(editor: &Editor, s: &Settings) -> Vec<&'static str> {
+    let mut keys = Vec::new();
+    for row in menu_sample(editor.kind, s) {
+        if let RowKind::Key(key) = row.kind
+            && !s.menu_hidden.iter().any(|hidden| hidden == key)
+            && !keys.contains(&key)
+        {
+            keys.push(key);
+        }
+    }
+    keys
+}
+
+fn hide_and_focus(
+    weak: &WeakEntity<SettingsPanel>,
+    key: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let target = weak
+        .update(cx, |panel, cx| {
+            let store = SettingsStore::global(cx);
+            let before = store.read(cx).settings.clone();
+            let editor = panel.menu_editor.as_mut()?;
+            let visible = visible_keys(editor, &before);
+            let at = visible.iter().position(|k| *k == key).unwrap_or(0);
+            let neighbor = visible
+                .get(at + 1)
+                .or_else(|| at.checked_sub(1).and_then(|prev| visible.get(prev)))
+                .copied();
+            let mut hidden = false;
+            store.update(cx, |store, cx| {
+                store.update(
+                    |s| {
+                        hidden = editor.hide_key(s, key);
+                        if !hidden && menu_order::CORE.contains(&key) {
+                            editor
+                                .said
+                                .replace(Some(t!("menuorder.always_shown").into_owned()));
+                        }
+                    },
+                    cx,
+                );
+            });
+            if hidden {
+                editor
+                    .said
+                    .replace(Some(t!("menuorder.hidden_done").into_owned()));
+            }
+            let after = &store.read(cx).settings;
+            let still = |k: &&'static str| !after.menu_hidden.iter().any(|h| h == *k);
+            let next = neighbor.filter(|k| still(k)).or_else(|| {
+                visible_keys(editor, after)
+                    .into_iter()
+                    .find(|k| !menu_order::CORE.contains(k))
+            });
+            Some(next.map_or_else(|| panel.focus.clone(), |k| focus_for(editor, k, cx)))
+        })
+        .ok()
+        .flatten();
+    if let Some(handle) = target {
+        window.defer(cx, move |window, cx| window.focus(&handle, cx));
+    }
+}
+
+fn show_and_focus(
+    weak: &WeakEntity<SettingsPanel>,
+    key: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let target = weak
+        .update(cx, |panel, cx| {
+            let store = SettingsStore::global(cx);
+            let editor = panel.menu_editor.as_mut()?;
+            store.update(cx, |store, cx| {
+                store.update(|s| editor.show_key(s, key), cx);
+            });
+            editor
+                .said
+                .replace(Some(t!("menuorder.shown_done").into_owned()));
+            let s = &store.read(cx).settings;
+            let in_kind = menu_sample(editor.kind, s).iter().any(|row| {
+                matches!(row.kind, RowKind::Key(k) if k == key)
+                    && !s.menu_hidden.iter().any(|h| h == key)
+            });
+            let next = if in_kind {
+                Some(key)
+            } else {
+                visible_keys(editor, s).first().copied()
+            };
+            Some(next.map_or_else(|| panel.focus.clone(), |k| focus_for(editor, k, cx)))
+        })
+        .ok()
+        .flatten();
+    if let Some(handle) = target {
+        window.defer(cx, move |window, cx| window.focus(&handle, cx));
+    }
+}
+
 fn with_editor(
     weak: &WeakEntity<SettingsPanel>,
     cx: &mut App,
@@ -373,8 +474,14 @@ fn drop_on_row(
             let hidden = s.menu_hidden.iter().any(|h| h == &key);
             if hidden {
                 editor.show_key_before(s, &key, target);
+                editor
+                    .said
+                    .replace(Some(t!("menuorder.shown_done").into_owned()));
             } else {
                 editor.move_key_before(s, &key, target);
+                editor
+                    .said
+                    .replace(Some(t!("menuorder.moved_done").into_owned()));
             }
         });
     }
@@ -386,7 +493,11 @@ fn drop_hidden(
     move |drag, _, cx| {
         let key = drag.key.clone();
         with_editor(&weak, cx, move |editor, s| {
-            if !editor.hide_key(s, &key) && menu_order::CORE.contains(&key.as_ref()) {
+            if editor.hide_key(s, &key) {
+                editor
+                    .said
+                    .replace(Some(t!("menuorder.hidden_done").into_owned()));
+            } else if menu_order::CORE.contains(&key.as_ref()) {
                 editor
                     .said
                     .replace(Some(t!("menuorder.always_shown").into_owned()));
@@ -410,6 +521,7 @@ pub(super) fn draw(
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let weak = cx.entity().downgrade();
+    super::menuprefs::frame_drag(cx);
     let options: Vec<(MenuKind, std::borrow::Cow<'static, str>)> = MenuKind::ALL
         .into_iter()
         .map(|kind| (kind, kind.label()))
@@ -437,7 +549,13 @@ pub(super) fn draw(
         .in_row()
         .key_stop()
         .on_click(move |_: &ClickEvent, _, cx| {
-            with_editor(&reset_weak, cx, Editor::reset);
+            with_editor(&reset_weak, cx, |editor, s| {
+                let changed = !s.menu_order.is_empty() || !s.menu_hidden.is_empty();
+                editor.reset(s);
+                editor
+                    .said
+                    .replace(changed.then(|| t!("menuorder.reset_done").into_owned()));
+            });
         })
         .into_any_element();
     let undo_weak = weak.clone();
@@ -446,13 +564,15 @@ pub(super) fn draw(
         .key_stop()
         .on_click(move |_: &ClickEvent, _, cx| {
             with_editor(&undo_weak, cx, |editor, s| {
-                editor.undo(s);
+                let undone = editor.undo(s);
+                editor
+                    .said
+                    .replace(undone.then(|| t!("menuorder.undone_done").into_owned()));
             });
         })
         .into_any_element();
 
     let rows = menu_sample(editor.kind, s);
-    let open_focus = focus_for(editor, "open", cx);
     let mut menu_rows: Vec<AnyElement> = Vec::new();
     for group in groups(rows) {
         if group.line {
@@ -500,10 +620,17 @@ pub(super) fn draw(
         let drag_label = first.label.clone();
         let focus = focus_for(editor, key, cx);
         let focus_click = focus.clone();
-        let row_name = first.label.clone();
+        let row_name = if children.is_empty() {
+            first.label.clone()
+        } else {
+            let labels: Vec<String> = children
+                .iter()
+                .map(|child| child.label.to_string())
+                .collect();
+            SharedString::from(format!("{}: {}", first.label, labels.join(", ")))
+        };
         let content = menu_row_content(first, children, true);
         let weak_hide = weak.clone();
-        let open_focus = open_focus.clone();
         let weak_earlier = weak.clone();
         let weak_later = weak.clone();
         let weak_first = weak.clone();
@@ -525,44 +652,51 @@ pub(super) fn draw(
                 window.focus(&focus_click, cx);
             })
             .on_action(move |_: &HideOrShow, window, cx| {
-                let weak = weak_hide.clone();
-                with_editor(&weak, cx, move |editor, s| {
-                    if !editor.hide_key(s, key) && menu_order::CORE.contains(&key) {
-                        editor
-                            .said
-                            .replace(Some(t!("menuorder.always_shown").into_owned()));
-                    }
-                });
-                window.focus(&open_focus, cx);
+                hide_and_focus(&weak_hide, key, window, cx);
             })
             .on_action(move |_: &MoveEarlier, _, cx| {
                 let weak = weak_earlier.clone();
                 with_editor(&weak, cx, move |editor, s| {
                     editor.move_key_by(s, key, KeyMove::Earlier);
+                    editor
+                        .said
+                        .replace(Some(t!("menuorder.moved_done").into_owned()));
                 });
             })
             .on_action(move |_: &MoveLater, _, cx| {
                 let weak = weak_later.clone();
                 with_editor(&weak, cx, move |editor, s| {
                     editor.move_key_by(s, key, KeyMove::Later);
+                    editor
+                        .said
+                        .replace(Some(t!("menuorder.moved_done").into_owned()));
                 });
             })
             .on_action(move |_: &MoveFirst, _, cx| {
                 let weak = weak_first.clone();
                 with_editor(&weak, cx, move |editor, s| {
                     editor.move_key_by(s, key, KeyMove::First);
+                    editor
+                        .said
+                        .replace(Some(t!("menuorder.moved_done").into_owned()));
                 });
             })
             .on_action(move |_: &MoveLast, _, cx| {
                 let weak = weak_last.clone();
                 with_editor(&weak, cx, move |editor, s| {
                     editor.move_key_by(s, key, KeyMove::Last);
+                    editor
+                        .said
+                        .replace(Some(t!("menuorder.moved_done").into_owned()));
                 });
             })
             .on_action(move |_: &UndoMenuChange, _, cx| {
                 let weak = weak_undo.clone();
                 with_editor(&weak, cx, |editor, s| {
-                    editor.undo(s);
+                    let undone = editor.undo(s);
+                    editor
+                        .said
+                        .replace(undone.then(|| t!("menuorder.undone_done").into_owned()));
                 });
             })
             .on_drag(DraggedKey { key: key.into() }, move |_drag, _, _, cx| {
@@ -587,7 +721,14 @@ pub(super) fn draw(
         .border_color(theme::line())
         .py(theme::s_4())
         .on_drop(drop_on_row(weak.clone(), None))
-        .children(menu_rows);
+        .children(menu_rows)
+        .child(
+            div()
+                .id("menuorder-drop-end")
+                .debug_selector(|| "menuorder-drop-end".to_owned())
+                .h(px(12.))
+                .on_drop(drop_on_row(weak.clone(), None)),
+        );
 
     let mut hidden_rows: Vec<AnyElement> = Vec::new();
     for key in &s.menu_hidden {
@@ -598,6 +739,7 @@ pub(super) fn draw(
         let focus = focus_for(editor, pref_key, cx);
         let focus_click = focus.clone();
         let weak_show = weak.clone();
+        let weak_undo_hidden = weak.clone();
         let weak_drag = weak.clone();
         let label = pref.label();
         let icon = pref.icon();
@@ -619,9 +761,17 @@ pub(super) fn draw(
             .on_click(move |_: &ClickEvent, window, cx| {
                 window.focus(&focus_click, cx);
             })
-            .on_action(move |_: &HideOrShow, _, cx| {
-                let weak = weak_show.clone();
-                with_editor(&weak, cx, move |editor, s| editor.show_key(s, pref_key));
+            .on_action(move |_: &HideOrShow, window, cx| {
+                show_and_focus(&weak_show, pref_key, window, cx);
+            })
+            .on_action(move |_: &UndoMenuChange, _, cx| {
+                let weak = weak_undo_hidden.clone();
+                with_editor(&weak, cx, |editor, s| {
+                    let undone = editor.undo(s);
+                    editor
+                        .said
+                        .replace(undone.then(|| t!("menuorder.undone_done").into_owned()));
+                });
             })
             .on_drag(
                 DraggedKey {
@@ -658,7 +808,7 @@ pub(super) fn draw(
         .bg(theme::card())
         .border_1()
         .border_color(theme::line())
-        .on_drop(drop_hidden(weak))
+        .on_drop(drop_hidden(weak.clone()))
         .child(
             div()
                 .text_size(theme::fs_12())
@@ -692,9 +842,20 @@ pub(super) fn draw(
         cx,
     );
 
+    let weak_page_undo = weak;
     div()
         .id("menuorder-page")
         .key_context(PAGE_CONTEXT)
+        .on_action(move |_: &UndoMenuChange, _, cx| {
+            let weak = weak_page_undo.clone();
+            with_editor(&weak, cx, |editor, s| {
+                let undone = editor.undo(s);
+                editor
+                    .said
+                    .replace(undone.then(|| t!("menuorder.undone_done").into_owned()));
+            });
+        })
+        .a11y_announce(|| editor.said.borrow().clone())
         .flex()
         .flex_col()
         .gap(theme::s_8())

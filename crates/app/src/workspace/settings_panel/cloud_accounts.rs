@@ -14,7 +14,7 @@ use super::rows::{group_with, set};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::cloud_accounts::{CloudAccounts, CloudAppConfig, CloudStatus};
-use crate::cloud_places::{CloudProvider, provider_roots};
+use crate::cloud_places::{CloudProvider, existing_roots};
 use crate::components::{Button, Checkbox, field_frame};
 use crate::settings::SettingsStore;
 use crate::text_input::{InputEvent, TextInput};
@@ -176,52 +176,38 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
 
 /// Picks the one detected root by default when the user has not chosen yet.
 pub(super) fn ensure_default_roots(cx: &mut App) {
-    for provider in PROVIDERS {
-        let detected = provider_roots(provider);
-        if detected.len() != 1 {
-            continue;
-        }
-        let empty = match provider {
-            CloudProvider::Dropbox => SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .cloud_dropbox_roots
-                .is_empty(),
-            CloudProvider::GoogleDrive => SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .cloud_google_roots
-                .is_empty(),
-            CloudProvider::OneDrive => false,
-        };
-        if !empty {
-            continue;
-        }
-        let root = detected[0].clone();
-        SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |st| {
-                    let roots = match provider {
+    if SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .cloud_roots_defaulted
+    {
+        return;
+    }
+    let detected: Vec<(CloudProvider, Vec<PathBuf>)> = PROVIDERS
+        .into_iter()
+        .map(|provider| (provider, existing_roots(provider)))
+        .collect();
+    SettingsStore::global(cx).update(cx, |store, cx| {
+        store.update(
+            |st| {
+                if st.cloud_roots_defaulted {
+                    return;
+                }
+                st.cloud_roots_defaulted = true;
+                for (provider, roots) in &detected {
+                    let selected = match provider {
                         CloudProvider::Dropbox => &mut st.cloud_dropbox_roots,
                         CloudProvider::GoogleDrive => &mut st.cloud_google_roots,
-                        CloudProvider::OneDrive => return,
+                        CloudProvider::OneDrive => continue,
                     };
-                    if roots.is_empty() {
-                        roots.push(root);
+                    if roots.len() == 1 && selected.is_empty() {
+                        selected.push(roots[0].clone());
                     }
-                },
-                cx,
-            );
-        });
-    }
-}
-
-fn cloud_waiting(cx: &App) -> bool {
-    cx.try_global::<CloudAccounts>().is_some_and(|accounts| {
-        PROVIDERS
-            .iter()
-            .any(|provider| accounts.status(*provider) == CloudStatus::Waiting)
-    })
+                }
+            },
+            cx,
+        );
+    });
 }
 
 impl SettingsPanel {
@@ -236,15 +222,19 @@ impl SettingsPanel {
     ) {
         let idx = provider_index(provider);
         if secret {
-            let text = input.read(cx).committed_text();
-            let saved = cx
-                .global::<CloudAccounts>()
-                .save_app_secret(provider, Some(&text));
-            self.cloud.notice[idx] = match saved {
-                Ok(()) if text.trim().is_empty() => None,
-                Ok(()) => Some(Notice::Saved),
-                Err(_) => Some(Notice::SaveFailed),
-            };
+            if matches!(event, InputEvent::Confirm) {
+                let text = input.read(cx).committed_text();
+                let saved = cx
+                    .global::<CloudAccounts>()
+                    .save_app_secret(provider, Some(&text));
+                self.cloud.notice[idx] = match saved {
+                    Ok(()) if text.trim().is_empty() => None,
+                    Ok(()) => Some(Notice::Saved),
+                    Err(_) => Some(Notice::SaveFailed),
+                };
+            } else {
+                self.cloud.notice[idx] = None;
+            }
             cx.notify();
         } else {
             let text = input.read(cx).committed_text().trim().to_owned();
@@ -266,7 +256,7 @@ impl SettingsPanel {
         }
     }
 
-    /// Keeps the credential boxes in step with settings and the secret store changed elsewhere.
+    /// Keeps the app key / client ID boxes in step with settings changed elsewhere.
     pub(super) fn sync_cloud_inputs(&mut self, window: &Window, cx: &mut Context<Self>) {
         let (key, id) = {
             let s = &SettingsStore::global(cx).read(cx).settings;
@@ -275,18 +265,9 @@ impl SettingsPanel {
                 s.cloud_google_client_id.clone(),
             )
         };
-        let accounts = cx.global::<CloudAccounts>().clone();
-        let dropbox_secret = accounts
-            .app_secret(CloudProvider::Dropbox)
-            .unwrap_or_default();
-        let google_secret = accounts
-            .app_secret(CloudProvider::GoogleDrive)
-            .unwrap_or_default();
         for (input, text) in [
             (self.cloud.dropbox_key.clone(), key),
-            (self.cloud.dropbox_secret.clone(), dropbox_secret),
             (self.cloud.google_id.clone(), id),
-            (self.cloud.google_secret.clone(), google_secret),
         ] {
             if input.focus_handle(cx).is_focused(window) {
                 continue;
@@ -304,6 +285,23 @@ impl SettingsPanel {
         self.cloud.notice[idx] = None;
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let accounts = cx.global::<CloudAccounts>().clone();
+        let secret_input = match provider {
+            CloudProvider::Dropbox => self.cloud.dropbox_secret.clone(),
+            CloudProvider::GoogleDrive | CloudProvider::OneDrive => {
+                self.cloud.google_secret.clone()
+            }
+        };
+        let secret_text = secret_input.read(cx).committed_text();
+        if !secret_text.trim().is_empty()
+            && accounts.app_secret(provider).as_deref() != Some(secret_text.trim())
+            && accounts
+                .save_app_secret(provider, Some(&secret_text))
+                .is_err()
+        {
+            self.cloud.notice[idx] = Some(Notice::SaveFailed);
+            cx.notify();
+            return;
+        }
         let client_id = match provider {
             CloudProvider::Dropbox => settings.cloud_dropbox_app_key.trim().to_owned(),
             CloudProvider::GoogleDrive => settings.cloud_google_client_id.trim().to_owned(),
@@ -339,23 +337,16 @@ impl SettingsPanel {
         cx.notify();
     }
 
-    /// Redraws the page while a flow waits for the browser, so Connected or an error shows.
+    /// Redraws the Cloud accounts page while it is shown, so background status changes (a
+    /// completed flow, a reconnect from Copy cloud link) appear without leaving the page.
     pub(super) fn watch_cloud(&mut self, cx: &mut Context<Self>) {
-        if !cloud_waiting(cx) {
-            self.cloud_watch = None;
-            return;
-        }
         if self.cloud_watch.is_some() {
             return;
         }
         self.cloud_watch = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(CLOUD_POLL).await;
-                let waiting = this.update(cx, |_, cx| {
-                    cx.notify();
-                    cloud_waiting(cx)
-                });
-                if !waiting.unwrap_or(false) {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
                     return;
                 }
             }
@@ -543,7 +534,7 @@ fn roots_row(p: &Page<'_>, provider: CloudProvider) -> AnyElement {
         CloudProvider::OneDrive => &[],
     };
     let mut list = div().flex().flex_col().gap(theme::s_6());
-    for root in provider_roots(provider) {
+    for root in existing_roots(provider) {
         let checked = selected
             .iter()
             .any(|path| arke_core::path::same(path, &root));

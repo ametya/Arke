@@ -83,7 +83,14 @@ pub(crate) fn rows(kind: MenuKind, settings: &Settings) -> Vec<SampleRow> {
         MenuKind::Folder => folder(),
         MenuKind::Background => background(),
         MenuKind::Several => several(),
-        MenuKind::Archive => archive_menu(file(), false),
+        MenuKind::Archive => {
+            let mut entries = vec![
+                item(t!("menu.extract_here"), None, C::ExtractHere),
+                MenuEntry::Separator,
+            ];
+            entries.extend(archive_menu(file(), false));
+            entries
+        }
         MenuKind::Remote => remote_menu(file()),
         MenuKind::Search => search(),
         MenuKind::Sidebar => sidebar(),
@@ -147,11 +154,11 @@ pub(crate) fn rows(kind: MenuKind, settings: &Settings) -> Vec<SampleRow> {
             }
         }
     }
-    if !settings.menu_pinned.is_empty() {
-        let at = out
+    if !settings.menu_pinned.is_empty()
+        && let Some(at) = out
             .iter()
             .position(|row| row.kind == RowKind::Key("more_options"))
-            .unwrap_or(out.len());
+    {
         let pinned = settings.menu_pinned.iter().map(|key| SampleRow {
             kind: RowKind::Pinned,
             label: key.clone().into(),
@@ -295,6 +302,7 @@ fn common_tail(include_relative: bool) -> Vec<MenuEntry> {
             Some("Ctrl+Shift+A"),
             C::AddToShelf,
         ),
+        item(t!("menu.keep_on_device"), None, C::KeepOnDevice),
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
     ];
     if include_relative {
@@ -416,6 +424,8 @@ fn background() -> Vec<MenuEntry> {
         item(t!("menu.treemap"), None, C::Treemap),
         plugins_submenu(),
         MenuEntry::Separator,
+        item(t!("menu.set_background"), None, C::SetBackground),
+        item(t!("menu.import_settings"), None, C::ImportSettings),
         item(lab("pin", t!("sidebar.add_favorite")), None, C::TogglePin),
         item(
             lab("props", t!("menu.properties")),

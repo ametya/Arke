@@ -704,6 +704,11 @@ fn pref_row(ix: usize, pref: &'static MenuPref, s: &Settings) -> AnyElement {
     draggable(row, drag)
 }
 
+/// Before the rows are drawn: a drag that ended puts its row back and settles its slide.
+pub(super) fn frame_drag(cx: &mut App) {
+    REORDER.with(|r| r.frame(cx.has_active_drag()));
+}
+
 /// "Reset": every entry on again, in the built-in order; shown only when something changed.
 fn reset_button() -> AnyElement {
     crate::components::Button::new("menu-pref-reset", t!("menupref.reset").into_owned())

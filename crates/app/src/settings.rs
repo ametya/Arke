@@ -1236,6 +1236,9 @@ pub(crate) struct Settings {
     pub(crate) cloud_dropbox_roots: Vec<PathBuf>,
     /// Local Google Drive folders selected for API links.
     pub(crate) cloud_google_roots: Vec<PathBuf>,
+    /// Whether the Cloud accounts page has applied its one-root default selection once, so an
+    /// explicit empty selection is not re-checked on the next visit.
+    pub(crate) cloud_roots_defaulted: bool,
     /// Keys this version doesn't know, such as a later version's settings: kept and written back
     /// as they were, so those settings survive going back to this version and forward again.
     /// Never holds [`HANDLED_KEYS`].
@@ -1390,6 +1393,7 @@ impl Default for Settings {
             cloud_google_client_id: String::new(),
             cloud_dropbox_roots: Vec::new(),
             cloud_google_roots: Vec::new(),
+            cloud_roots_defaulted: false,
             other: serde_json::Map::new(),
         }
     }

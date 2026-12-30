@@ -652,6 +652,7 @@ impl SettingsPanel {
         };
         self.category = hit.page;
         self.dropdown = None;
+        self.menu_editor = None;
         if super::registry::PAGES[hit.page].id == super::registry::PageId::Cloud {
             super::cloud_accounts::ensure_default_roots(cx);
             self.watch_cloud(cx);
