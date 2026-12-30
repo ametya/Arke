@@ -18,6 +18,8 @@ use sha2::{Digest, Sha256};
 
 use crate::cloud_places::CloudProvider;
 
+mod share;
+
 /// Where a provider account is in the connection lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CloudStatus {

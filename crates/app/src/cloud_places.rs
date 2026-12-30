@@ -211,10 +211,6 @@ fn home_roots(home: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 /// The deepest root of `roots` that contains `path`, or none.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "cloud accounts map a path to its selected root")
-)]
 pub(crate) fn root_for_path(roots: &[PathBuf], path: &Path) -> Option<PathBuf> {
     let path_key = key(path);
     roots
