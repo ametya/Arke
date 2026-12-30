@@ -23,11 +23,19 @@ the fork's older/partly different base rather than re-inventing its behaviour.
 - Open files from an archive as copies on disk; copy/drag/compress out of an archive; keep the
   mark-of-the-web of a downloaded archive on files taken out.
 - Preview files in an archive; preview archives themselves (first level) as before.
-- Zip files can be changed like folders: paste/drop into, new folder, rename, delete, copy/move
-  within, replace/keep both/skip with the normal conflict rules. Writes go through a complete
-  rewrite and put the new zip in place only after reading it back; undo/redo follows the normal
-  operation history.
+- Zip files can be changed like folders: paste/drop into, new folder, new file, rename, delete,
+  copy/move within, cut/move out, replace/keep both/skip with the normal conflict rules, and
+  "Extract all" from the toolbar and background menu. Writes go through a complete rewrite and put
+  the new zip in place only after reading it back. As upstream, undo covers what can be restored
+  from the staged rewrite (not deletions or replaced files), and is invalidated once anything else
+  changes the zip.
+- Administrator elevation matches upstream: compress/extract and copy/move out of an archive can
+  ask to run as administrator; the archive itself is read/written without elevation and only the
+  result is put in place elevated.
 - Other archive formats are read-only; operations that cannot work there are omitted or say why.
+- Fork-only consumers stay disk/server-focused: Lua/Wasm plugin file APIs, colour tags and smart
+  folders, Treemap, duplicate finder and cloud-place detection do not act on items inside archives
+  (they are left out or refused with a clear message where relevant).
 - Password-protected archives ask for the password only when needed; passwords stay in memory,
   are never logged or saved; wrong passwords are asked again.
 - Archives changed on disk (or renamed, or their containing folder renamed) are relisted/followed.
@@ -96,8 +104,9 @@ the fork's older/partly different base rather than re-inventing its behaviour.
 ### App integration
 
 - Add `RemoteShell`/`RoutingFs` archive support and archive operations: list/stat/read, unpack for
-  open/preview, extract/copy/move/delete/rename/new-folder/copy-within for zip via rewrite,
-  password unlock/ask, staged undo/redo, and mark-of-the-web propagation.
+  open/preview, extract/copy/move/delete/rename/new-folder/new-file/copy-within/move-out for zip via
+  rewrite, administrator-elevated compress/extract/copy-out/move-out as upstream, password
+  unlock/ask, staged undo/redo (upstream limited undo rules), and mark-of-the-web propagation.
 - Navigation: canonicalize archive paths, recognize archive file opens as folder entry (double
   click/Enter/Open, new tab/split, CLI/other-app paths, "Open as a folder"), Up from archive root
   selects the archive file in its folder, tabs/titles/history/favorites/path bar show the archive
@@ -112,6 +121,9 @@ the fork's older/partly different base rather than re-inventing its behaviour.
   path bar and favorites where supported; changes on disk relist/follow renames.
 - Search/index/watch: do not index archive contents; exclude archive paths from OS watch/shell
   paths; preview/thumbnail paths for archive entries go through archive service copies.
+- Fork-only features: plugin file APIs, tags/smart folders, Treemap, duplicate finder and cloud
+  places treat archive entries as out of scope (omitted/refused clearly); they continue to work on
+  disk/server paths unchanged.
 - Locales: add all new UI strings in the fork's 10 languages.
 
 ### Testing
@@ -119,9 +131,11 @@ the fork's older/partly different base rather than re-inventing its behaviour.
 - Core unit tests for archive paths, site classification, format sniffing, tree listing, zip
   read/write/rewrite, extraction, service cache/password/cancel/change serialization, fake archives.
 - App tests for opening/navigating archive folders, path bar/tabs/history, preview/open as copy,
-  copy/drag out, zip edits (paste/drop/new folder/rename/delete), conflicts, undo/redo, read-only
-  formats, password prompt, changed archive relist, renamed archive follow, setting toggle, menus and
-  drop policy, and shell-never-sees-archive-path invariant.
+  copy/drag out, zip edits (paste/drop/new folder/new file/rename/delete/cut-move out), extract all
+  from toolbar/background, conflicts, limited undo/redo, elevated operations, read-only formats,
+  password prompt, changed archive relist, renamed archive follow, setting toggle, menus and drop
+  policy, fork-only features refusing/omitting archive entries, and shell-never-sees-archive-path
+  invariant.
 - Full workspace fmt/clippy/nextest before completion; 10-language changesets + docs/README updates.
 
 ## Parts left to the builder
