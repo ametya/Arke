@@ -52,6 +52,13 @@ fn first(key: &str) -> Vec<String> {
         .collect()
 }
 
+/// Opens Settings › Context menu › Customize menu order.
+fn open_menu_editor(cx: &mut VisualTestContext) {
+    let edit = drawn(cx, "menu-order-edit");
+    cx.simulate_click(edit.center(), Modifiers::none());
+    refresh(cx);
+}
+
 /// Highlights the row labelled `label` in the level the keys move in, as the keyboard does.
 fn highlight(cx: &mut VisualTestContext, label: &str) {
     super::popup_menus::highlight_row(cx, label);
@@ -147,8 +154,9 @@ fn turning_view_off_takes_sort_by_off_too(cx: &mut TestAppContext) {
     assert!(!labels.contains(&sort), "{labels:?}");
 }
 
-/// Settings › Context menu: a row dragged onto another takes its place, the list and the
-/// preview follow at once, and only a changed order is stored. Reset puts it back (#263).
+/// Settings › Context menu › Customize menu order: a row dragged onto another takes its place,
+/// the sample menu follows at once, and only a changed order is stored. Pinned commands drag on
+/// the same page, and Reset puts the order and hidden entries back (#263, #1431).
 #[gpui::test]
 fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -159,30 +167,22 @@ fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
     cx.run_until_parked();
     settings_category(cx, &t!("settings.context_menu"));
     refresh(cx);
-    let above = |cx: &mut VisualTestContext, what: &str, a: &str, b: &str| {
-        drawn(cx, &format!("{what} {a}")).top() < drawn(cx, &format!("{what} {b}")).top()
+    open_menu_editor(cx);
+    let above = |cx: &mut VisualTestContext, a: &str, b: &str| {
+        drawn(cx, &format!("menu-row {a}")).top() < drawn(cx, &format!("menu-row {b}")).top()
     };
-    assert!(above(cx, "menu-row", "open", "properties"));
-    assert!(above(cx, "menu-preview", "open", "properties"));
-    // The preview shows the menu opened down from the pointer: the icon row on top (#671).
-    assert!(above(cx, "menu-preview", "actions", "open"));
+    assert!(above(cx, "open", "properties"));
 
     // Properties dragged up onto Open.
     let (from, to) = (drawn(cx, "menu-row properties"), drawn(cx, "menu-row open"));
     drag(cx, from, to);
     assert_eq!(settings(cx).menu_order, first("properties"));
-    assert!(above(cx, "menu-row", "properties", "open"));
-    assert!(above(cx, "menu-preview", "properties", "open"));
-    assert!(
-        above(cx, "menu-preview", "open", "new_tab"),
-        "the rest stay"
-    );
+    assert!(above(cx, "properties", "open"));
 
-    // Dragged back down onto the row it came after: the built-in order again, so nothing is
-    // stored.
+    // Dragged back before More options: the built-in order again, so nothing is stored.
     let (from, to) = (
         drawn(cx, "menu-row properties"),
-        drawn(cx, "menu-row reveal"),
+        drawn(cx, "menu-row more_options"),
     );
     drag(cx, from, to);
     assert!(settings(cx).menu_order.is_empty());
@@ -209,20 +209,25 @@ fn menu_entries_reorder_by_drag_in_settings(cx: &mut TestAppContext) {
         st.menu_hidden = vec!["shelf".into()];
     });
     refresh(cx);
-    assert!(above(cx, "menu-preview", "more_options", "open"));
-    let reset = drawn(cx, "menu-pref-reset");
+    assert!(above(cx, "more_options", "open"));
+    let reset = drawn(cx, "menuorder-reset");
     cx.simulate_click(reset.center(), Modifiers::none());
     refresh(cx);
     let st = settings(cx);
     assert!(st.menu_order.is_empty() && st.menu_hidden.is_empty());
-    assert!(above(cx, "menu-preview", "open", "more_options"));
+    assert!(above(cx, "open", "more_options"));
+
+    // Back returns to the Context menu page.
+    let back = drawn(cx, "menuorder-back");
+    cx.simulate_click(back.center(), Modifiers::none());
+    refresh(cx);
+    assert!(cx.debug_bounds("menu-order-edit").is_some());
 }
 
-/// Settings › Context menu drags with the favorites' reorder (`arke_ui::reorder`): the order
-/// changes and is saved while the row is still held, the row's own place stays empty meanwhile,
-/// and once let go it is drawn in its new place.
+/// The menu kind picker switches the sample between the menus Arke builds, so fork-only rows
+/// and the restrictions of each kind are visible.
 #[gpui::test]
-fn menu_rows_reorder_live_with_the_shared_drag(cx: &mut TestAppContext) {
+fn menu_editor_switches_menu_kinds(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -231,31 +236,201 @@ fn menu_rows_reorder_live_with_the_shared_drag(cx: &mut TestAppContext) {
     cx.run_until_parked();
     settings_category(cx, &t!("settings.context_menu"));
     refresh(cx);
-    let (from, to) = (drawn(cx, "menu-row properties"), drawn(cx, "menu-row open"));
-    cx.simulate_mouse_down(from.center(), MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_move(
-        from.center() + point(px(8.), px(-2.)),
-        Some(MouseButton::Left),
-        Modifiers::none(),
-    );
-    refresh(cx);
-    cx.simulate_mouse_move(to.center(), Some(MouseButton::Left), Modifiers::none());
-    refresh(cx);
-    // Held: already in its new place in the stored order.
-    assert_eq!(settings(cx).menu_order, first("properties"));
-    let open = drawn(cx, "menu-row open");
+    open_menu_editor(cx);
+    assert!(cx.debug_bounds("menu-row open").is_some());
     assert!(
-        open.top() > to.top(),
-        "Open made room below: {open:?} {to:?}"
+        cx.debug_bounds("menu-row new").is_none(),
+        "file menu has no New"
     );
-    cx.simulate_mouse_up(to.center(), MouseButton::Left, Modifiers::none());
+
+    // File -> Folder: the second option.
+    let kind = drawn(cx, "menuorder-kind");
+    cx.simulate_click(kind.center(), Modifiers::none());
     refresh(cx);
-    assert_eq!(settings(cx).menu_order, first("properties"));
+    cx.simulate_keystrokes("down enter");
+    refresh(cx);
+    assert!(
+        cx.debug_bounds("menu-row new").is_some(),
+        "folder menu has New"
+    );
+    assert!(cx.debug_bounds("menu-row terminal").is_some());
+
+    // Folder -> Remote: remote menus leave out local-only commands.
+    let kind = drawn(cx, "menuorder-kind");
+    cx.simulate_click(kind.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("down down down down enter");
+    refresh(cx);
+    assert!(cx.debug_bounds("menu-row open").is_some());
+    assert!(cx.debug_bounds("menu-row terminal").is_none());
+    assert!(cx.debug_bounds("menu-row properties").is_none());
+}
+
+/// Hiding through Space/Delete or the tray removes a key from the menu and puts it in the tray;
+/// restoring returns it to its saved order position. Core entries stay shown.
+#[gpui::test]
+fn menu_editor_hides_and_restores_through_tray(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(size(px(1400.), px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    open_menu_editor(cx);
+
     let properties = drawn(cx, "menu-row properties");
+    cx.simulate_click(properties.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["properties"]);
+    assert!(cx.debug_bounds("menu-row properties").is_none());
+    assert!(cx.debug_bounds("menu-hidden properties").is_some());
+
+    // Space on the hidden row shows it again where the order has it.
+    let hidden = drawn(cx, "menu-hidden properties");
+    cx.simulate_click(hidden.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("space");
+    refresh(cx);
+    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(cx.debug_bounds("menu-row properties").is_some());
+    assert!(cx.debug_bounds("menu-hidden properties").is_none());
+
+    // Core Open cannot be hidden.
+    let open = drawn(cx, "menu-row open");
+    cx.simulate_click(open.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(cx.debug_bounds("menu-row open").is_some());
+
+    // Drag shelf to the tray, then drag it back out before Open.
+    let shelf = drawn(cx, "menu-row shelf");
+    let tray = drawn(cx, "menuorder-hidden");
+    drag(cx, shelf, tray);
+    assert!(settings(cx).menu_hidden.contains(&"shelf".to_owned()));
+    assert!(cx.debug_bounds("menu-hidden shelf").is_some());
+    let hidden = drawn(cx, "menu-hidden shelf");
+    let open = drawn(cx, "menu-row open");
+    drag(cx, hidden, open);
+    assert!(!settings(cx).menu_hidden.contains(&"shelf".to_owned()));
+    assert_eq!(settings(cx).menu_order[0], "shelf");
+}
+
+/// Shift+Alt with the arrows moves the focused row, Ctrl+Z takes the last change back, and Reset
+/// is undoable too.
+#[gpui::test]
+fn menu_editor_keyboard_reorders_and_undoes(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(size(px(1400.), px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    open_menu_editor(cx);
+
+    let properties = drawn(cx, "menu-row properties");
+    cx.simulate_click(properties.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("alt-shift-home");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_order, first("properties"));
+    cx.simulate_keystrokes("ctrl-z");
+    refresh(cx);
+    assert!(settings(cx).menu_order.is_empty());
+
+    let shelf = drawn(cx, "menu-row shelf");
+    cx.simulate_click(shelf.center(), Modifiers::none());
+    refresh(cx);
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+    cx.simulate_keystrokes("ctrl-z");
+    refresh(cx);
+    assert!(settings(cx).menu_hidden.is_empty());
+
+    change(cx, |st| {
+        st.menu_order = first("more_options");
+        st.menu_hidden = vec!["shelf".into()];
+    });
+    refresh(cx);
+    let reset = drawn(cx, "menuorder-reset");
+    cx.simulate_click(reset.center(), Modifiers::none());
+    refresh(cx);
+    assert!(settings(cx).menu_order.is_empty() && settings(cx).menu_hidden.is_empty());
+    let undo = drawn(cx, "menuorder-undo");
+    cx.simulate_click(undo.center(), Modifiers::none());
+    refresh(cx);
+    assert_eq!(settings(cx).menu_order, first("more_options"));
+    assert_eq!(settings(cx).menu_hidden, ["shelf"]);
+}
+
+/// Follow rows have no key of their own: they are not separate focusable rows and stay under
+/// their keyed row when it moves or hides.
+#[gpui::test]
+fn menu_editor_follow_rows_stay_with_their_key() {
+    let s = crate::settings::Settings::default();
+    let rows = crate::explorer::menu_sample(crate::explorer::MenuKind::Folder, &s);
+    let keys: Vec<Option<&'static str>> = rows
+        .iter()
+        .filter_map(|row| match row.kind {
+            crate::explorer::RowKind::Key(key) => Some(Some(key)),
+            crate::explorer::RowKind::Follow => Some(None),
+            _ => None,
+        })
+        .collect();
+    // Treemap follows Find duplicates (no key of its own), so the keyed order only sees
+    // find_duplicates there.
+    let find = keys
+        .iter()
+        .position(|k| *k == Some("find_duplicates"))
+        .unwrap();
+    assert_eq!(keys[find + 1], None);
+    let order = crate::menu_order::resolve(&first("properties"));
+    let find_ix = order.iter().position(|k| *k == "find_duplicates").unwrap();
+    assert!(find_ix > 0);
+}
+
+/// Back, Esc and switching category leave the menu order page cleanly.
+#[gpui::test]
+fn menu_editor_back_escape_and_category_switch(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(size(px(1400.), px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    open_menu_editor(cx);
+
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
     assert!(
-        properties.top() < drawn(cx, "menu-row open").top(),
-        "drawn at the top once let go: {properties:?}"
+        cx.debug_bounds("menu-order-edit").is_some(),
+        "Esc goes back to Context menu"
     );
+    assert!(cx.debug_bounds("menu-row open").is_none());
+
+    open_menu_editor(cx);
+    let back = drawn(cx, "menuorder-back");
+    cx.simulate_click(back.center(), Modifiers::none());
+    refresh(cx);
+    assert!(cx.debug_bounds("menu-order-edit").is_some());
+
+    open_menu_editor(cx);
+    settings_category(cx, &t!("settings.page_general"));
+    refresh(cx);
+    settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    assert!(cx.debug_bounds("menu-order-edit").is_some());
+    assert!(cx.debug_bounds("menu-row open").is_none());
 }
 
 /// The menus follow the order set in Settings: an entry moved to the top comes first in a
@@ -483,6 +658,8 @@ fn menu_rows_page<'a>(
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.context_menu"));
+    refresh(cx);
+    open_menu_editor(cx);
     let pinned: Vec<String> = pinned.iter().map(ToString::to_string).collect();
     let programs: Vec<PathBuf> = programs.iter().map(PathBuf::from).collect();
     change(cx, move |st| {

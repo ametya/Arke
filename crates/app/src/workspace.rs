@@ -34,7 +34,6 @@ mod events;
 mod follow_rename;
 mod home_page;
 mod look;
-#[expect(dead_code, reason = "used by the menu editor page next")]
 mod menu_editor;
 pub(crate) mod menuprefs;
 mod nav;
@@ -168,6 +167,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         crate::key_reorder::Layout::Column,
     );
     menuprefs::bind_keys(cx);
+    menu_editor::bind_keys(cx);
     // The folder keys also work on the pages that cover a tab (Home, Settings, the Recycle Bin,
     // What's new), which step aside for the folder under them (#77).
     for page in ["HomePage", "SettingsPage", "RecycleBin", "WhatsNewPage"] {

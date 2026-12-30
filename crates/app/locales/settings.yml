@@ -939,6 +939,94 @@ menuorder.kind_sidebar:
   ru: "Папка боковой панели"
   fr: "Dossier de la barre latérale"
   ko: "사이드바 폴더"
+menuorder.title:
+  en: Customize menu order
+  zh-TW: 自訂選單順序
+  zh-CN: 自定义菜单顺序
+  de: Menüreihenfolge anpassen
+  es: Personalizar orden del menú
+  pt-BR: Personalizar ordem do menu
+  ja: メニューの並び順をカスタマイズ
+  ru: "Настроить порядок меню"
+  fr: "Personnaliser l'ordre du menu"
+  ko: "메뉴 순서 사용자 지정"
+menuorder.edit:
+  en: Edit
+  zh-TW: 編輯
+  zh-CN: 编辑
+  de: Bearbeiten
+  es: Editar
+  pt-BR: Editar
+  ja: 編集
+  ru: "Изменить"
+  fr: "Modifier"
+  ko: "편집"
+menuorder.back:
+  en: Back
+  zh-TW: 返回
+  zh-CN: 返回
+  de: Zurück
+  es: Volver
+  pt-BR: Voltar
+  ja: 戻る
+  ru: "Назад"
+  fr: "Retour"
+  ko: "뒤로"
+menuorder.reset:
+  en: Reset
+  zh-TW: 重設
+  zh-CN: 重置
+  de: Zurücksetzen
+  es: Restablecer
+  pt-BR: Redefinir
+  ja: リセット
+  ru: "Сбросить"
+  fr: "Réinitialiser"
+  ko: "초기화"
+menuorder.undo:
+  en: Undo
+  zh-TW: 復原
+  zh-CN: 撤销
+  de: Rückgängig
+  es: Deshacer
+  pt-BR: Desfazer
+  ja: 元に戻す
+  ru: "Отменить"
+  fr: "Annuler"
+  ko: "실행 취소"
+menuorder.hidden_title:
+  en: Hidden entries
+  zh-TW: 已隱藏的項目
+  zh-CN: 已隐藏的项
+  de: Ausgeblendete Einträge
+  es: Elementos ocultos
+  pt-BR: Itens ocultos
+  ja: 非表示の項目
+  ru: "Скрытые пункты"
+  fr: "Éléments masqués"
+  ko: "숨긴 항목"
+menuorder.hidden_empty:
+  en: Nothing hidden
+  zh-TW: 沒有隱藏的項目
+  zh-CN: 没有隐藏的项
+  de: Nichts ausgeblendet
+  es: Nada oculto
+  pt-BR: Nada oculto
+  ja: 非表示の項目はありません
+  ru: "Ничего не скрыто"
+  fr: "Rien de masqué"
+  ko: "숨긴 항목 없음"
+menuorder.always_shown:
+  en: This entry is always shown
+  zh-TW: 這個項目一定會顯示
+  zh-CN: 此项始终显示
+  de: Dieser Eintrag wird immer angezeigt
+  es: Este elemento siempre se muestra
+  pt-BR: Este item é sempre exibido
+  ja: この項目は常に表示されます
+  ru: "Этот пункт показывается всегда"
+  fr: "Cet élément est toujours affiché"
+  ko: "이 항목은 항상 표시됩니다"
 report.title:
   en: Report a problem
   zh-TW: 回報問題

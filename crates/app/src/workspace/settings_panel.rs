@@ -193,9 +193,12 @@ pub(crate) struct SettingsPanel {
     /// Settings import path input; the last export/import result is in `backup`.
     import_input: Entity<TextInput>,
     /// Path input for adding an "Open with" app.
-    app_input: Entity<TextInput>,
+    pub(super) app_input: Entity<TextInput>,
     /// The keyboard on the rows of the pinned commands and the "Open with" programs (#836).
-    menu_rows: super::menuprefs::RowKeys,
+    pub(super) menu_rows: super::menuprefs::RowKeys,
+    /// Context menu › Customize menu order, while it is open: a page of its own over the Context
+    /// menu page (#1431).
+    pub(super) menu_editor: Option<super::menu_editor::Editor>,
     /// About › Updates: the download route (`update_route.rs`).
     route_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
@@ -799,6 +802,7 @@ impl SettingsPanel {
             import_input,
             app_input,
             menu_rows: super::menuprefs::RowKeys::default(),
+            menu_editor: None,
             route_input,
             copy_input,
             preview_input,
@@ -846,11 +850,33 @@ impl SettingsPanel {
         cx.notify();
     }
 
-    /// Esc: an open dropdown closes first, then the page is left.
-    fn close(&mut self, _: &CloseSettings, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.close_dropdown(cx) {
-            cx.emit(SettingsEvent::Close);
+    /// Esc: an open dropdown closes first, then the menu order's page goes back to Context menu,
+    /// then the page is left.
+    fn close(&mut self, _: &CloseSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_dropdown(cx) {
+            return;
         }
+        if self.menu_editor.is_some() {
+            self.close_menu_editor(window, cx);
+            return;
+        }
+        cx.emit(SettingsEvent::Close);
+    }
+
+    /// Context menu › "Customize menu order": its page, from the top.
+    pub(super) fn open_menu_editor(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_editor = Some(super::menu_editor::Editor::new(cx));
+        self.dropdown = None;
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    /// Back from the menu order's page to the Context menu page.
+    pub(super) fn close_menu_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu_editor = None;
+        self.dropdown = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
     }
 
     /// Closes the open dropdown; `false` when none was open.
@@ -986,6 +1012,7 @@ impl SettingsPanel {
         if self.category != ix {
             self.category = ix;
             self.dropdown = None;
+            self.menu_editor = None;
             // "Undo" belongs to the page the reset was done on.
             self.reset_note = None;
             self.layout_undo = None;
@@ -1213,7 +1240,15 @@ impl SettingsPanel {
         if query.is_empty() {
             let def = &PAGES[selected];
             search::page(selected);
-            let cards = registry::draw_page(def.id, &page, cx);
+            let cards = if def.id == registry::PageId::ContextMenu {
+                if let Some(editor) = &self.menu_editor {
+                    vec![super::menu_editor::draw(editor, s, self, window, &ui, cx)]
+                } else {
+                    registry::draw_page(def.id, &page, cx)
+                }
+            } else {
+                registry::draw_page(def.id, &page, cx)
+            };
             search::finish();
             let title = page_title(def);
             let reset = self.page_reset(def.id, s, cx);

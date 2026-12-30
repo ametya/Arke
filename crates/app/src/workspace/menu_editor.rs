@@ -1,18 +1,33 @@
 //! Settings › Context menu › Customize menu order: editor state and the changes it makes to
 //! `Settings::menu_order` / `menu_hidden` (#263, #1431).
 
-use gpui::App;
+use std::cell::RefCell;
+use std::collections::HashMap;
 
-use crate::explorer::MenuKind;
-use crate::key_reorder::KeyMove;
+use gpui::{
+    AnyElement, App, ClickEvent, Context, FocusHandle, KeyBinding, SharedString, WeakEntity,
+    Window, actions, div, prelude::*, px, svg,
+};
+use rust_i18n::t;
+
+use super::settings_panel::{SettingsPanel, Ui, choice_with};
+use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
+use crate::components::Button;
+use crate::explorer::{MenuKind, RowKind, SampleRow, menu_sample};
+use crate::key_reorder::{self, KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
+use crate::keynav::KeyStop as _;
 use crate::menu_order;
-use crate::settings::Settings;
+use crate::settings::{Settings, SettingsStore};
+use crate::theme::{self, UiFont as _};
 
 /// The menu order editor's state: which kind of menu is shown, and the previous settings for
 /// Undo.
 pub(in crate::workspace) struct Editor {
     pub kind: MenuKind,
     undo: Vec<(Vec<String>, Vec<String>)>,
+    focus: RefCell<HashMap<&'static str, FocusHandle>>,
+    said: RefCell<Option<String>>,
 }
 
 impl Editor {
@@ -22,6 +37,8 @@ impl Editor {
         Self {
             kind: MenuKind::File,
             undo: Vec::new(),
+            focus: RefCell::default(),
+            said: RefCell::default(),
         }
     }
 
@@ -156,6 +173,555 @@ impl Editor {
     }
 }
 
+/// The key context of a row of the menu or hidden tray while it has the keyboard.
+pub(crate) const ROW_CONTEXT: &str = "MenuEditorRow";
+/// The key context of the menu order page.
+const PAGE_CONTEXT: &str = "MenuEditor";
+
+actions!(
+    menu_editor,
+    [
+        /// Space or Delete on a row: hide it, or show it again from the tray.
+        HideOrShow,
+        /// Ctrl+Z on the page: take the last change back.
+        UndoMenuChange
+    ]
+);
+
+pub(crate) fn bind_keys(cx: &mut App) {
+    let row = Some(ROW_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("space", HideOrShow, row),
+        KeyBinding::new("delete", HideOrShow, row),
+        KeyBinding::new("ctrl-z", UndoMenuChange, row),
+        KeyBinding::new("ctrl-z", UndoMenuChange, Some(PAGE_CONTEXT)),
+        KeyBinding::new("alt-up", MoveEarlier, row),
+        KeyBinding::new("alt-down", MoveLater, row),
+        KeyBinding::new("alt-home", MoveFirst, row),
+        KeyBinding::new("alt-end", MoveLast, row),
+    ]);
+    key_reorder::bind_keys(cx, ROW_CONTEXT, key_reorder::Layout::Column);
+}
+
+#[derive(Clone)]
+struct DraggedKey {
+    key: SharedString,
+}
+
+struct KeyPreview {
+    label: SharedString,
+}
+
+impl Render for KeyPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(theme::s_12())
+            .py(theme::s_8())
+            .rounded(theme::r_8())
+            .bg(theme::overlay())
+            .shadow(theme::elev_float())
+            .ui_font()
+            .text_size(theme::fs_14())
+            .text_color(theme::text())
+            .child(self.label.clone())
+    }
+}
+
+struct Group {
+    key: Option<&'static str>,
+    pinned: bool,
+    line: bool,
+    rows: Vec<SampleRow>,
+}
+
+fn groups(rows: Vec<SampleRow>) -> Vec<Group> {
+    let mut out: Vec<Group> = Vec::new();
+    let mut line = false;
+    for row in rows {
+        match row.kind {
+            RowKind::Line => line = true,
+            RowKind::Key(key) => {
+                if !line
+                    && let Some(last) = out.last_mut()
+                    && last.key == Some(key)
+                    && !last.pinned
+                {
+                    last.rows.push(row);
+                } else {
+                    out.push(Group {
+                        key: Some(key),
+                        pinned: false,
+                        line,
+                        rows: vec![row],
+                    });
+                    line = false;
+                }
+            }
+            RowKind::Pinned => {
+                out.push(Group {
+                    key: None,
+                    pinned: true,
+                    line,
+                    rows: vec![row],
+                });
+                line = false;
+            }
+            RowKind::Follow => {
+                if let Some(last) = out.last_mut() {
+                    last.rows.push(row);
+                } else {
+                    out.push(Group {
+                        key: None,
+                        pinned: false,
+                        line,
+                        rows: vec![row],
+                    });
+                    line = false;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn with_editor(
+    weak: &WeakEntity<SettingsPanel>,
+    cx: &mut App,
+    f: impl FnOnce(&mut Editor, &mut Settings) + 'static,
+) {
+    let weak = weak.clone();
+    let _ = weak.update(cx, move |panel, cx| {
+        let store = SettingsStore::global(cx);
+        let Some(editor) = panel.menu_editor.as_mut() else {
+            return;
+        };
+        store.update(cx, |store, cx| {
+            store.update(|s| f(editor, s), cx);
+        });
+    });
+}
+
+fn focus_for(editor: &Editor, key: &'static str, cx: &mut App) -> FocusHandle {
+    editor
+        .focus
+        .borrow_mut()
+        .entry(key)
+        .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
+        .clone()
+}
+
+fn row_icon(icon: Option<Icon>) -> AnyElement {
+    let icon = icon.unwrap_or(Icon::Menu);
+    super::settings_panel::row_icon(icon, theme::text_muted()).into_any_element()
+}
+
+fn menu_row_content(row: &SampleRow, children: &[SampleRow], dragging: bool) -> AnyElement {
+    let mut content = div()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .child(row_icon(row.icon))
+        .child(div().flex_1().min_w_0().truncate().child(row.label.clone()))
+        .when_some(row.shortcut, |d, shortcut| {
+            d.child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(shortcut),
+            )
+        })
+        .when(dragging, |d| {
+            d.child(
+                svg()
+                    .path(Icon::Grip.path())
+                    .size(theme::icon_sm())
+                    .text_color(theme::text_subtle()),
+            )
+        });
+    if !children.is_empty() {
+        let mut lines = div().flex().flex_col().gap(theme::s_2());
+        for child in children {
+            lines = lines.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_8())
+                    .pl(theme::s_12())
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(child.label.clone()),
+            );
+        }
+        content = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_4())
+            .child(content)
+            .child(lines);
+    }
+    content.into_any_element()
+}
+
+fn drop_on_row(
+    weak: WeakEntity<SettingsPanel>,
+    target: Option<&'static str>,
+) -> impl Fn(&DraggedKey, &mut Window, &mut App) + 'static {
+    move |drag, _, cx| {
+        let key = drag.key.clone();
+        with_editor(&weak, cx, move |editor, s| {
+            let key = key.to_string();
+            let hidden = s.menu_hidden.iter().any(|h| h == &key);
+            if hidden {
+                editor.show_key_before(s, &key, target);
+            } else {
+                editor.move_key_before(s, &key, target);
+            }
+        });
+    }
+}
+
+fn drop_hidden(
+    weak: WeakEntity<SettingsPanel>,
+) -> impl Fn(&DraggedKey, &mut Window, &mut App) + 'static {
+    move |drag, _, cx| {
+        let key = drag.key.clone();
+        with_editor(&weak, cx, move |editor, s| {
+            if !editor.hide_key(s, &key) && menu_order::CORE.contains(&key.as_ref()) {
+                editor
+                    .said
+                    .replace(Some(t!("menuorder.always_shown").into_owned()));
+            }
+        });
+    }
+}
+
+/// The Customize menu order page: header (back, kind picker, reset), the sample menu with the
+/// hidden tray, then the pinned commands and "Open with" cards.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the page, its menu rows, hidden tray and cards are built together"
+)]
+pub(super) fn draw(
+    editor: &Editor,
+    s: &Settings,
+    panel: &SettingsPanel,
+    window: &Window,
+    ui: &Ui,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    let weak = cx.entity().downgrade();
+    let options: Vec<(MenuKind, std::borrow::Cow<'static, str>)> = MenuKind::ALL
+        .into_iter()
+        .map(|kind| (kind, kind.label()))
+        .collect();
+    let view = cx.entity().downgrade();
+    let pick = move |kind: MenuKind, cx: &mut App| {
+        let _ = view.update(cx, |panel, cx| {
+            if let Some(editor) = &mut panel.menu_editor {
+                editor.set_kind(kind);
+            }
+            cx.notify();
+        });
+    };
+    let kind = choice_with("menuorder-kind", &options, editor.kind, pick, None, ui);
+
+    let back = Button::new("menuorder-back", t!("menuorder.back").into_owned())
+        .in_row()
+        .key_stop()
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.close_menu_editor(window, cx);
+        }))
+        .into_any_element();
+    let reset_weak = weak.clone();
+    let reset = Button::new("menuorder-reset", t!("menuorder.reset").into_owned())
+        .in_row()
+        .key_stop()
+        .on_click(move |_: &ClickEvent, _, cx| {
+            with_editor(&reset_weak, cx, Editor::reset);
+        })
+        .into_any_element();
+    let undo_weak = weak.clone();
+    let undo = Button::new("menuorder-undo", t!("menuorder.undo").into_owned())
+        .in_row()
+        .key_stop()
+        .on_click(move |_: &ClickEvent, _, cx| {
+            with_editor(&undo_weak, cx, |editor, s| {
+                editor.undo(s);
+            });
+        })
+        .into_any_element();
+
+    let rows = menu_sample(editor.kind, s);
+    let open_focus = focus_for(editor, "open", cx);
+    let mut menu_rows: Vec<AnyElement> = Vec::new();
+    for group in groups(rows) {
+        if group.line {
+            menu_rows.push(
+                div()
+                    .h(px(1.))
+                    .mx(theme::s_8())
+                    .bg(theme::line())
+                    .into_any_element(),
+            );
+        }
+        if group.pinned {
+            for row in &group.rows {
+                menu_rows.push(
+                    div()
+                        .px(theme::s_12())
+                        .py(theme::s_8())
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .child(row_icon(Some(Icon::Pin)))
+                        .child(div().flex_1().min_w_0().truncate().child(row.label.clone()))
+                        .into_any_element(),
+                );
+            }
+            continue;
+        }
+        let Some(key) = group.key else {
+            for row in &group.rows {
+                menu_rows.push(
+                    div()
+                        .px(theme::s_12())
+                        .py(theme::s_6())
+                        .pl(theme::s_24())
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_muted())
+                        .child(row.label.clone())
+                        .into_any_element(),
+                );
+            }
+            continue;
+        };
+        let first = &group.rows[0];
+        let children = &group.rows[1..];
+        let drag_label = first.label.clone();
+        let focus = focus_for(editor, key, cx);
+        let focus_click = focus.clone();
+        let row_name = first.label.clone();
+        let content = menu_row_content(first, children, true);
+        let weak_hide = weak.clone();
+        let open_focus = open_focus.clone();
+        let weak_earlier = weak.clone();
+        let weak_later = weak.clone();
+        let weak_first = weak.clone();
+        let weak_last = weak.clone();
+        let weak_undo = weak.clone();
+        let drop = drop_on_row(weak.clone(), Some(key));
+        let row = div()
+            .id(SharedString::from(format!("menu-row-{key}")))
+            .debug_selector(move || format!("menu-row {key}"))
+            .a11y(gpui::Role::ListItem, row_name)
+            .px(theme::s_12())
+            .py(theme::s_8())
+            .rounded(theme::r_4())
+            .hover(|d| d.bg(theme::wash()))
+            .track_focus(&focus)
+            .key_stop()
+            .key_context(ROW_CONTEXT)
+            .on_click(move |_: &ClickEvent, window, cx| {
+                window.focus(&focus_click, cx);
+            })
+            .on_action(move |_: &HideOrShow, window, cx| {
+                let weak = weak_hide.clone();
+                with_editor(&weak, cx, move |editor, s| {
+                    if !editor.hide_key(s, key) && menu_order::CORE.contains(&key) {
+                        editor
+                            .said
+                            .replace(Some(t!("menuorder.always_shown").into_owned()));
+                    }
+                });
+                window.focus(&open_focus, cx);
+            })
+            .on_action(move |_: &MoveEarlier, _, cx| {
+                let weak = weak_earlier.clone();
+                with_editor(&weak, cx, move |editor, s| {
+                    editor.move_key_by(s, key, KeyMove::Earlier);
+                });
+            })
+            .on_action(move |_: &MoveLater, _, cx| {
+                let weak = weak_later.clone();
+                with_editor(&weak, cx, move |editor, s| {
+                    editor.move_key_by(s, key, KeyMove::Later);
+                });
+            })
+            .on_action(move |_: &MoveFirst, _, cx| {
+                let weak = weak_first.clone();
+                with_editor(&weak, cx, move |editor, s| {
+                    editor.move_key_by(s, key, KeyMove::First);
+                });
+            })
+            .on_action(move |_: &MoveLast, _, cx| {
+                let weak = weak_last.clone();
+                with_editor(&weak, cx, move |editor, s| {
+                    editor.move_key_by(s, key, KeyMove::Last);
+                });
+            })
+            .on_action(move |_: &UndoMenuChange, _, cx| {
+                let weak = weak_undo.clone();
+                with_editor(&weak, cx, |editor, s| {
+                    editor.undo(s);
+                });
+            })
+            .on_drag(DraggedKey { key: key.into() }, move |_drag, _, _, cx| {
+                cx.new(|_| KeyPreview {
+                    label: drag_label.clone(),
+                })
+            })
+            .on_drop(drop)
+            .child(content);
+        menu_rows.push(row.into_any_element());
+    }
+    let menu_panel = div()
+        .id("menuorder-menu")
+        .debug_selector(|| "menuorder-menu".to_owned())
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .rounded(theme::r_8())
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::line())
+        .py(theme::s_4())
+        .on_drop(drop_on_row(weak.clone(), None))
+        .children(menu_rows);
+
+    let mut hidden_rows: Vec<AnyElement> = Vec::new();
+    for key in &s.menu_hidden {
+        let Some(pref) = super::menuprefs::pref(key) else {
+            continue;
+        };
+        let pref_key = pref.key;
+        let focus = focus_for(editor, pref_key, cx);
+        let focus_click = focus.clone();
+        let weak_show = weak.clone();
+        let weak_drag = weak.clone();
+        let label = pref.label();
+        let icon = pref.icon();
+        let row_name = label.clone();
+        let row = div()
+            .id(SharedString::from(format!("menu-hidden-{pref_key}")))
+            .debug_selector(move || format!("menu-hidden {pref_key}"))
+            .a11y(gpui::Role::ListItem, row_name)
+            .px(theme::s_12())
+            .py(theme::s_8())
+            .rounded(theme::r_4())
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .hover(|d| d.bg(theme::wash()))
+            .track_focus(&focus)
+            .key_stop()
+            .key_context(ROW_CONTEXT)
+            .on_click(move |_: &ClickEvent, window, cx| {
+                window.focus(&focus_click, cx);
+            })
+            .on_action(move |_: &HideOrShow, _, cx| {
+                let weak = weak_show.clone();
+                with_editor(&weak, cx, move |editor, s| editor.show_key(s, pref_key));
+            })
+            .on_drag(
+                DraggedKey {
+                    key: pref_key.into(),
+                },
+                move |drag, _, _, cx| {
+                    cx.new(|_| KeyPreview {
+                        label: drag.key.clone(),
+                    })
+                },
+            )
+            .child(row_icon(Some(icon)))
+            .child(div().flex_1().min_w_0().truncate().child(label));
+        let _ = weak_drag;
+        hidden_rows.push(row.into_any_element());
+    }
+    let hidden_empty = hidden_rows.is_empty().then(|| {
+        div()
+            .text_size(theme::fs_12())
+            .text_color(theme::text_subtle())
+            .child(t!("menuorder.hidden_empty").into_owned())
+            .into_any_element()
+    });
+    let tray = div()
+        .id("menuorder-hidden")
+        .debug_selector(|| "menuorder-hidden".to_owned())
+        .w(crate::theme::scaled_px(220.))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(theme::s_4())
+        .p(theme::s_8())
+        .rounded(theme::r_8())
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::line())
+        .on_drop(drop_hidden(weak))
+        .child(
+            div()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .px(theme::s_4())
+                .pb(theme::s_4())
+                .child(t!("menuorder.hidden_title").into_owned()),
+        )
+        .children(hidden_rows)
+        .children(hidden_empty);
+
+    let said = editor
+        .said
+        .borrow()
+        .clone()
+        .map(|text| {
+            div()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .child(text)
+                .into_any_element()
+        })
+        .into_iter();
+
+    let pinned = super::menuprefs::pinned_card(s, (&panel.menu_rows, &panel.focus), cx);
+    let open_with = super::menuprefs::open_with_card(
+        s,
+        &panel.app_input,
+        (&panel.menu_rows, &panel.focus),
+        window,
+        cx,
+    );
+
+    div()
+        .id("menuorder-page")
+        .key_context(PAGE_CONTEXT)
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .child(back)
+                .child(kind)
+                .child(reset)
+                .child(undo),
+        )
+        .children(said)
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(theme::s_12())
+                .child(menu_panel)
+                .child(tray),
+        )
+        .child(pinned)
+        .child(open_with)
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +731,8 @@ mod tests {
         Editor {
             kind: MenuKind::File,
             undo: Vec::new(),
+            focus: RefCell::default(),
+            said: RefCell::default(),
         }
     }
 

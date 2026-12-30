@@ -2,7 +2,7 @@
 //! extra "Open with" programs (`menuprefs.rs` draws them). The page's own state is the box a
 //! program's path is typed into.
 
-use gpui::{AnyElement, Context, Entity, Window, div, prelude::*};
+use gpui::{AnyElement, Context, Entity, Window};
 
 use rust_i18n::t;
 
@@ -11,7 +11,6 @@ use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::SettingsStore;
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme;
 
 /// "Show More options in the menu itself": the switch that puts the Windows and other programs'
 /// items in the main menu.
@@ -26,21 +25,25 @@ pub(super) fn expand_more(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEl
     )
 }
 
-/// The whole page: its groups, one under the other as a page's are.
+/// "Customize menu order": its page, where the menus are arranged by dragging.
+pub(super) fn customize(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::ViewList,
+        t!("menuorder.title"),
+        None,
+        super::rows::text_button(
+            "menu-order-edit",
+            t!("menuorder.edit"),
+            cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
+                this.open_menu_editor(window, cx);
+            }),
+        ),
+    )
+}
+
+/// The whole page: the way to the menu order's page.
 pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let sections = super::super::menuprefs::menu_section(
-        p.s,
-        &p.panel.app_input,
-        (&p.panel.menu_rows, &p.panel.focus),
-        p.window,
-        cx,
-    );
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme::s_8())
-        .children(sections)
-        .into_any_element()
+    customize(p, cx)
 }
 
 impl SettingsPanel {

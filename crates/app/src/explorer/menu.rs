@@ -52,7 +52,6 @@ mod new_types;
 mod open_with;
 mod parts;
 mod render;
-#[expect(dead_code, reason = "used by the menu editor page next")]
 pub(crate) mod sample;
 mod windows_menu;
 use access::own_access;

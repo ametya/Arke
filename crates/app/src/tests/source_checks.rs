@@ -283,6 +283,9 @@ const STAYS_LOCAL: &[&str] = &[
     // Not a switch control: a text field row for the message sent on a selection change (the
     // external previewer's "Switch" line), drawn with the same command field as its neighbours.
     "workspace/settings_panel/files.rs external_preview_switch",
+    // One row of the menu editor's sample menu: a menu row (label, shortcut, grip and its
+    // follow rows), not a standalone control; the row around it takes clicks and keys.
+    "workspace/menu_editor.rs menu_row_content",
     // A row of the network dialog's chips read as one radio group, one Tab stop whose arrows
     // pick (#795): the chips are the dialog's own, and the settings' radio group draws tiles.
     "net_dialog.rs chip_group",

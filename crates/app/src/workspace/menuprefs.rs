@@ -11,6 +11,11 @@
 //! to the next row; Shift+Alt with the arrows, Home or End moves a pinned command, as dragging it
 //! does, with the keyboard staying on it (`key_reorder.rs`).
 
+#![expect(
+    dead_code,
+    reason = "old inline menu editor is replaced by menu_editor; removed after its tests move"
+)]
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -243,6 +248,20 @@ pub(crate) struct MenuPref {
     note: Option<&'static str>,
 }
 
+impl MenuPref {
+    pub(super) const fn icon(&self) -> Icon {
+        self.icon
+    }
+
+    pub(super) fn label(&self) -> String {
+        label(self)
+    }
+
+    pub(super) const fn can_hide(&self) -> bool {
+        self.switch_id.is_some()
+    }
+}
+
 /// The locale key of the menu's row that shows an item in the system's file manager, as
 /// `explorer::menu::reveal_in_file_manager_label` picks it: File Explorer's name on Windows.
 const REVEAL: &str = if cfg!(target_os = "linux") {
@@ -402,11 +421,11 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
     },
 ];
 
-fn pref(key: &str) -> Option<&'static MenuPref> {
+pub(super) fn pref(key: &str) -> Option<&'static MenuPref> {
     MENU_PREFS.iter().find(|p| p.key == key)
 }
 
-fn hidden(s: &Settings, key: &str) -> bool {
+pub(super) fn hidden(s: &Settings, key: &str) -> bool {
     s.menu_hidden.iter().any(|k| k == key)
 }
 
@@ -788,7 +807,11 @@ pub(super) fn menu_section(
 /// Windows commands pinned to the main menu, each removable, dragged to reorder them. Pinning
 /// happens via the pin button under "More options". Each row is a Tab stop: Delete removes it,
 /// Shift+Alt with the arrows moves it (#836).
-fn pinned_card(s: &Settings, keys: (&RowKeys, &FocusHandle), cx: &mut App) -> AnyElement {
+pub(super) fn pinned_card(
+    s: &Settings,
+    keys: (&RowKeys, &FocusHandle),
+    cx: &mut App,
+) -> AnyElement {
     let focus = keys.0.handles(RowList::Pinned, &s.menu_pinned, cx);
     let rows: Vec<AnyElement> = s
         .menu_pinned
@@ -852,7 +875,7 @@ fn pinned_card(s: &Settings, keys: (&RowKeys, &FocusHandle), cx: &mut App) -> An
 }
 
 /// "Open with" apps: added by exe path, and removed again (Delete on a program's row too).
-fn open_with_card(
+pub(super) fn open_with_card(
     s: &Settings,
     input: &Entity<TextInput>,
     keys: (&RowKeys, &FocusHandle),
