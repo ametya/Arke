@@ -652,6 +652,12 @@ impl SettingsPanel {
         };
         self.category = hit.page;
         self.dropdown = None;
+        if super::registry::PAGES[hit.page].id == super::registry::PageId::Cloud {
+            super::cloud_accounts::ensure_default_roots(cx);
+            self.watch_cloud(cx);
+        } else {
+            self.cloud_watch = None;
+        }
         crate::components::Switch::settle();
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.search.jumps += 1;

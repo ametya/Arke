@@ -14,8 +14,8 @@ use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, plugins,
-    reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, cloud_accounts, context_menu, files,
+    general, plugins, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -38,6 +38,7 @@ pub(super) enum PageId {
     Plugins,
     Shortcuts,
     Integration,
+    Cloud,
     About,
 }
 
@@ -57,7 +58,7 @@ pub(super) struct PageDef {
 
 /// The categories, in the order the list shows them; a line goes before the last one, which is
 /// about Arke rather than a setting.
-pub(super) const PAGES: [PageDef; 12] = [
+pub(super) const PAGES: [PageDef; 13] = [
     PageDef {
         id: PageId::General,
         title: "settings.page_general",
@@ -114,6 +115,11 @@ pub(super) const PAGES: [PageDef; 12] = [
         icon: Icon::WindowStart,
     },
     PageDef {
+        id: PageId::Cloud,
+        title: "settings.cloud_accounts",
+        icon: Icon::Cloud,
+    },
+    PageDef {
         id: PageId::About,
         title: "settings.about",
         icon: Icon::Info,
@@ -149,6 +155,7 @@ pub(super) enum GroupId {
     IntegrationNote,
     WindowsShell,
     Programs,
+    Cloud,
     AboutHead,
     AboutRows,
     AboutAdvanced,
@@ -326,6 +333,7 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::Integration,
         Some("settings.group_programs"),
     ),
+    GroupDef::bare(GroupId::Cloud, PageId::Cloud),
     GroupDef::bare(GroupId::AboutHead, PageId::About),
     GroupDef::boxed(GroupId::AboutRows, PageId::About, None),
     GroupDef::boxed(
@@ -1287,6 +1295,14 @@ pub(super) static ROWS: &[Row] = &[
         files::external_copy,
     )
     .holds(plain!(external_copy, |s| command_words(&s.external_copy))),
+    Row::new(
+        (P::Cloud, G::Cloud, 10),
+        "cloud-accounts",
+        "settings.cloud_accounts",
+        cloud_accounts::draw,
+    )
+    .holds(Holds::UserData)
+    .words(&["dropbox", "google drive", "oauth", "link"]),
     // About and updates.
     Row::new(
         (P::About, G::AboutHead, 10),

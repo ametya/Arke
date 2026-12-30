@@ -982,6 +982,127 @@ fn respond(stream: &mut TcpStream, status: u16, reason: &str, body: &str) -> std
 }
 
 #[cfg(test)]
+pub(crate) mod test_support {
+    use std::collections::{HashMap, VecDeque};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use arke_core::remote::RemoteUrl;
+    use arke_remote::RemoteError;
+    use arke_remote::creds::SecretStore;
+    use arke_remote::dav::{Body, Progress, Request, Transport};
+    use parking_lot::Mutex;
+
+    #[derive(Clone, Debug)]
+    pub(crate) struct Recorded {
+        pub(crate) method: String,
+        pub(crate) url: String,
+        pub(crate) headers: Vec<(String, String)>,
+        pub(crate) body: String,
+    }
+
+    pub(crate) enum Reply {
+        Status(u16, &'static str),
+        Error,
+    }
+
+    pub(crate) struct FakeTransport {
+        pub(crate) requests: Mutex<Vec<Recorded>>,
+        pub(crate) replies: Mutex<VecDeque<Reply>>,
+    }
+
+    impl FakeTransport {
+        pub(crate) fn new(replies: Vec<Reply>) -> Self {
+            Self {
+                requests: Mutex::new(Vec::new()),
+                replies: Mutex::new(replies.into()),
+            }
+        }
+
+        pub(crate) fn take_requests(&self) -> Vec<Recorded> {
+            std::mem::take(&mut *self.requests.lock())
+        }
+    }
+
+    impl Transport for FakeTransport {
+        fn send(
+            &self,
+            request: Request<'_>,
+            out: &mut dyn std::io::Write,
+            _progress: Progress<'_>,
+        ) -> arke_remote::RemoteResult<u16> {
+            let body = match request.body {
+                Body::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+                Body::Empty | Body::Stream { .. } => String::new(),
+            };
+            self.requests.lock().push(Recorded {
+                method: request.method.to_owned(),
+                url: request.url,
+                headers: request
+                    .headers
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value))
+                    .collect(),
+                body,
+            });
+            let reply = self
+                .replies
+                .lock()
+                .pop_front()
+                .expect("a fake reply for every request");
+            match reply {
+                Reply::Status(status, body) => {
+                    out.write_all(body.as_bytes()).unwrap();
+                    Ok(status)
+                }
+                Reply::Error => Err(RemoteError::Timeout),
+            }
+        }
+    }
+
+    #[derive(Default)]
+    pub(crate) struct FakeStore {
+        pub(crate) items: Mutex<HashMap<String, String>>,
+        pub(crate) fail_writes: AtomicBool,
+    }
+
+    impl FakeStore {
+        pub(crate) fn put(&self, name: &str, value: &str) {
+            self.items.lock().insert(name.to_owned(), value.to_owned());
+        }
+    }
+
+    impl SecretStore for FakeStore {
+        fn load(&self, _: &RemoteUrl) -> Option<String> {
+            None
+        }
+        fn save(&self, _: &RemoteUrl, _: &str) {}
+        fn forget(&self, _: &RemoteUrl) {}
+        fn load_named(&self, name: &str) -> Option<String> {
+            self.items.lock().get(name).cloned()
+        }
+        fn save_named(&self, name: &str, secret: &str) {
+            if !self.fail_writes.load(Ordering::SeqCst) {
+                self.put(name, secret);
+            }
+        }
+        fn forget_named(&self, name: &str) {
+            self.items.lock().remove(name);
+        }
+    }
+
+    pub(crate) fn transport(fake: &Arc<FakeTransport>) -> Arc<dyn Transport> {
+        let cloned: Arc<FakeTransport> = Arc::clone(fake);
+        cloned
+    }
+
+    pub(crate) fn secrets(store: &Arc<FakeStore>) -> Arc<dyn SecretStore> {
+        let cloned: Arc<FakeStore> = Arc::clone(store);
+        cloned
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::collections::{HashMap, VecDeque};
     use std::sync::Arc;

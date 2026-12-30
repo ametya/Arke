@@ -44,6 +44,7 @@ mod about;
 mod appearance;
 mod arrangement;
 mod backup;
+mod cloud_accounts;
 mod context_menu;
 mod exclude_box;
 mod files;
@@ -199,6 +200,10 @@ pub(crate) struct SettingsPanel {
     /// Context menu › Customize menu order, while it is open: a page of its own over the Context
     /// menu page (#1431).
     pub(super) menu_editor: Option<super::menu_editor::Editor>,
+    /// Settings › Cloud accounts: credential fields and last notice per provider.
+    pub(super) cloud: cloud_accounts::Inputs,
+    /// Redraws the Cloud accounts page while a flow waits for the browser.
+    cloud_watch: Option<gpui::Task<()>>,
     /// About › Updates: the download route (`update_route.rs`).
     route_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
@@ -736,9 +741,12 @@ impl SettingsPanel {
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
             this.sync_text_boxes(window, cx);
+            this.sync_cloud_inputs(window, cx);
             this.sync_exclude_box(window, cx);
             cx.notify();
         }));
+        subscriptions
+            .push(cx.observe_global::<crate::cloud_accounts::CloudAccounts>(|_, cx| cx.notify()));
         // What the pages show of the rest of the app: the update and the problem report (About),
         // why the global shortcut isn't registered (Shortcuts), the search history and the index
         // (Search), the views remembered per folder (Sorting).
@@ -753,6 +761,7 @@ impl SettingsPanel {
         ));
         let shortcuts = shortcuts::Page::new(window, cx);
         let search = search::Search::new(window, cx);
+        let cloud = cloud_accounts::Inputs::new(window, cx);
         // List fonts in the background; there can be hundreds.
         let text_system = Arc::clone(cx.text_system());
         cx.spawn(async move |this, cx| {
@@ -803,6 +812,8 @@ impl SettingsPanel {
             app_input,
             menu_rows: super::menuprefs::RowKeys::default(),
             menu_editor: None,
+            cloud,
+            cloud_watch: None,
             route_input,
             copy_input,
             preview_input,
@@ -1009,6 +1020,7 @@ impl SettingsPanel {
     /// Shows category `ix` from its top, ending a search.
     fn show_category(&mut self, ix: usize, cx: &mut Context<Self>) {
         let mut changed = self.search.left(cx);
+        let was_cloud = PAGES[self.category.min(PAGES.len() - 1)].id == registry::PageId::Cloud;
         if self.category != ix {
             self.category = ix;
             self.dropdown = None;
@@ -1020,6 +1032,12 @@ impl SettingsPanel {
             // Start at the top when switching category.
             self.scroll.set_offset(point(px(0.), px(0.)));
             changed = true;
+            if PAGES[ix].id == registry::PageId::Cloud {
+                cloud_accounts::ensure_default_roots(cx);
+                self.watch_cloud(cx);
+            } else if was_cloud {
+                self.cloud_watch = None;
+            }
             self.watch_index(cx);
         }
         if changed {
