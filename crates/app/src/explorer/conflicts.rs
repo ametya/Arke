@@ -281,11 +281,12 @@ impl Scanner<'_> {
             incoming,
             existing,
             // Replacing is allowed only while the file there is the one listed, which takes
-            // knowing when it was last written. Some programs give what they zip no date: its size
-            // has to do then, and the zip is looked at once more before it is replaced.
+            // knowing when it was last written. Some programs give what they zip no date, and
+            // some devices and servers give none either: the size has to do then, and the file is
+            // looked at once more before it is replaced.
             replaceable: !incoming.is_dir
                 && !existing.is_dir
-                && (existing.modified.is_some() || in_archive(folder)),
+                && (existing.modified.is_some() || in_archive(folder) || is_remote(folder)),
         };
         Some(self.ask(conflict, folder))
     }

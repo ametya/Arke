@@ -1080,6 +1080,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = paths;
         false
     }
+    /// Why `op` can't be done on the devices or storages it touches (a read-only phone storage,
+    /// a command the device lacks); `None` when it can, or for an operation that touches none.
+    /// Writes nothing. Background thread.
+    fn refuses(&self, op: &FileOp) -> Option<ShellError> {
+        let _ = op;
+        None
+    }
     /// Why the user may not make a new file (`files`) or a new folder (`folders`) in `folder`, when
     /// its permissions say so; `None` when they may, or when it can't be told. Writes nothing.
     /// Background thread.
