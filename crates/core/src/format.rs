@@ -24,6 +24,11 @@ pub fn format_size(bytes: u64) -> String {
     )
 }
 
+/// File size as the Size column shows it.
+pub fn format_size_column(bytes: u64) -> String {
+    format_size(bytes)
+}
+
 /// File size in base 1000 if `decimal`, otherwise 1024.
 pub fn format_size_base(bytes: u64, decimal: bool) -> String {
     const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];

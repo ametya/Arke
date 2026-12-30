@@ -114,16 +114,39 @@ impl Render for HeaderGhost {
 }
 
 impl Explorer {
+    /// Whether `col` is switched on here. A zip always has its own two.
+    #[allow(dead_code)]
+    pub(super) fn col_shown(&self, col: Col) -> bool {
+        if Col::OF_ZIP.contains(&col) {
+            return self.zip_columns();
+        }
+        col.shown()
+    }
+
+    /// `col`'s width here.
+    pub(super) fn col_width(&self, col: Col) -> Pixels {
+        crate::prefs::width(col)
+    }
+
     /// The Details columns after Name that are switched on, left to right. A split pane is half
     /// as wide: Type gives way there only when the columns don't leave Name its minimum, so a
     /// wide screen's panes show it as the setting says and a narrow one's don't (the other
     /// columns keep to their sizes and scroll).
     pub(super) fn detail_columns(&self) -> impl Iterator<Item = Col> + use<> {
+        let zip = self.zip_columns();
         let order = crate::prefs::order();
+        let shown = move |col: Col| {
+            if Col::OF_ZIP.contains(&col) {
+                zip
+            } else {
+                col.shown()
+            }
+        };
         let drop_type = self.pane.split && {
             let others = order
                 .iter()
-                .filter(|col| col.shown())
+                .chain(&Col::OF_ZIP)
+                .filter(|col| shown(**col))
                 .fold(px(0.), |sum, col| {
                     sum + layout::col_gap() + crate::prefs::width(*col)
                 });
@@ -132,7 +155,8 @@ impl Explorer {
         };
         order
             .into_iter()
-            .filter(move |&col| col.shown() && !(drop_type && col == Col::Type))
+            .chain(Col::OF_ZIP)
+            .filter(move |&col| shown(col) && !(drop_type && col == Col::Type))
     }
 
     /// The fixed-width columns of the Details view or search results in this pane (`None` in the
@@ -438,8 +462,8 @@ impl Explorer {
                         this.set_sort(sort, cx);
                     }))
             })
-            // Reordering: drag any header but Name onto another.
-            .when(col != Col::Name, |d| {
+            // Reordering: drag any header but Name, and those of a zip, onto another.
+            .when(Col::MOVABLE.contains(&col), |d| {
                 d.on_drag(DraggedHeader(col), move |_, _, _, cx| {
                     cx.new(|_| HeaderGhost(label.clone()))
                 })
@@ -460,8 +484,8 @@ impl Explorer {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
         }
-        let cell = cell.w(crate::prefs::width(col)).flex_none();
-        let cell = if col == Col::Size {
+        let cell = cell.w(self.col_width(col)).flex_none();
+        let cell = if matches!(col, Col::Size | Col::Packed | Col::Ratio) {
             cell.justify_end()
         } else {
             cell
@@ -628,6 +652,8 @@ impl Explorer {
                 _ => px(0.),
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
+            Col::Packed => text_w(&self.packed_text(entry), theme::fs_14()),
+            Col::Ratio => text_w(&self.ratio_text(entry), theme::fs_14()),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -713,6 +739,8 @@ impl Explorer {
                 Col::Attributes => text_cell(col, entry.attributes_shown()),
                 Col::LinkTarget => self.link_target_cell(entry),
                 Col::Dimensions => text_cell(col, self.dimensions_text(entry)),
+                Col::Packed => number_cell(col, self.packed_text(entry)).into_any_element(),
+                Col::Ratio => number_cell(col, self.ratio_text(entry)).into_any_element(),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })
@@ -858,7 +886,8 @@ fn drop_side(moved: Col, target: Col) -> Option<bool> {
     }
     let order = crate::prefs::order();
     let at = |c: Col| order.iter().position(|o| *o == c);
-    Some(at(moved) < at(target))
+    // Not beside a column that isn't in the order: a zip's own stay last.
+    Some(at(moved)? < at(target)?)
 }
 
 /// Date texts as the date columns show them, kept for the minute they were made in. Drawing a
@@ -916,6 +945,14 @@ impl DateTexts {
 /// Small muted text in a fixed-width column.
 fn text_cell(col: Col, text: impl Into<SharedString>) -> AnyElement {
     text_div(col, text).into_any_element()
+}
+
+/// A cell that reads like the Size column's: numbers, at its right edge.
+fn number_cell(col: Col, text: String) -> AnyElement {
+    text_div(col, text)
+        .text_size(theme::fs_14())
+        .text_right()
+        .into_any_element()
 }
 
 /// [`text_cell`] before it is drawn, for a cell styled further.

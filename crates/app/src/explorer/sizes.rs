@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::EntryKind;
+use arke_core::archive_path::in_archive;
 use arke_core::fs::Fs;
 use arke_core::site::off_disk;
 use gpui::{App, Context, Global};
@@ -197,6 +198,11 @@ impl Total {
     }
 }
 
+/// How much is in the folder `path` of an archive, as its index says. Background thread.
+fn archived_total(fs: &dyn Fs, path: &Path) -> Option<u64> {
+    fs.archive_facts(path).ok().map(|facts| facts.folder.size)
+}
+
 /// A background walk for one folder's total, which stops when it is dropped or [`Self::stop`]ped
 /// (the selection moved on, the folder was left).
 pub(super) struct TotalWalk {
@@ -206,7 +212,7 @@ pub(super) struct TotalWalk {
 impl TotalWalk {
     /// Starts working out the total of `path` on a low-priority thread; `done` is called from it
     /// with the result (`None`: unreadable, or stopped meanwhile). Nothing is walked for a folder
-    /// on a server or in an archive.
+    /// on a server, nor for one in an archive, which says it ([`archived_total`]).
     pub(super) fn start(
         path: PathBuf,
         fs: Arc<dyn Fs>,
@@ -217,6 +223,10 @@ impl TotalWalk {
         let walk = Self {
             cancel: Arc::clone(&cancel),
         };
+        if in_archive(&path) {
+            spawn_thread("folder-total", move || done(archived_total(&*fs, &path)));
+            return walk;
+        }
         if off_disk(&path) {
             done(None);
             return walk;
@@ -368,6 +378,25 @@ impl FolderSizes {
         }
     }
 
+    /// "Calculate folder sizes" is on, as of the last frame.
+    pub(super) fn is_on(&self) -> bool {
+        self.queue.is_some() || self.dir.is_some()
+    }
+
+    /// Whether the sizes are those [`Self::set_known`] last got for `dir` at `revision`.
+    pub(super) fn is_from(&self, dir: &Path, revision: u64) -> bool {
+        self.of(dir) && self.checked_version == revision
+    }
+
+    /// The sizes of `dir`'s subfolders are known without a walk: an archive says them.
+    pub(super) fn set_known(&mut self, dir: PathBuf, sizes: HashMap<Arc<str>, u64>, revision: u64) {
+        self.clear();
+        self.dir = Some(dir);
+        self.sizes = Arc::new(sizes);
+        self.rev += 1;
+        self.checked_version = revision;
+    }
+
     /// Whether the sizes are of `dir`'s subfolders.
     pub(crate) fn of(&self, dir: &Path) -> bool {
         self.dir.as_deref() == Some(dir)
@@ -421,6 +450,7 @@ impl Explorer {
     pub(super) fn sync_folder_sizes(&mut self, cx: &mut Context<Self>) {
         let on = enabled(cx) && !self.search.mode;
         let shown = self.model.as_ref().map(|m| m.path.as_path());
+        let archived = shown.is_some_and(in_archive);
         // Folder changed (or turned off): drop the previous folder's sizes, or same-named
         // subfolders would show wrong values.
         if self.folder_sizes.dir.is_some() && (!on || self.folder_sizes.dir.as_deref() != shown) {
@@ -428,6 +458,11 @@ impl Explorer {
             self.ensure_sorted(cx);
         }
         if !on {
+            return;
+        }
+        // Nothing to walk in an archive: it says how much is in each folder.
+        if archived {
+            self.sync_archived_sizes(cx);
             return;
         }
         let Some(model) = self.model.as_ref().filter(|m| m.complete) else {
@@ -854,6 +889,11 @@ impl Explorer {
 
     /// What the Size column shows for subfolder `name`.
     pub(crate) fn folder_size(&self, name: &str) -> FolderSize {
+        if self.folder_sizes.is_on()
+            && let Some(bytes) = self.archived_size(name)
+        {
+            return FolderSize::Known { bytes, fresh: true };
+        }
         if self.folder_sizes.dir.is_none() {
             return FolderSize::Unknown;
         }

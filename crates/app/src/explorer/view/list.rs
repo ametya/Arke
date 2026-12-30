@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use arke_core::format::format_size;
 use arke_core::path::NameError;
@@ -1543,6 +1544,14 @@ impl Explorer {
                         t!("list.no_shares").into_owned(),
                         None,
                     )
+                }
+                // Nothing can be put into an archive yet.
+                Some(model) if view_len == Some(0) && model.complete && in_archive(&model.path) => {
+                    let (title, hint) = self.empty_archive_texts();
+                    let glyph = crate::assets::folder_glyph(&model.path);
+                    let size = theme::icon_empty();
+                    let icon = crate::assets::tinted(glyph, size, theme::text_subtle());
+                    Self::empty_state(icon, title, hint)
                 }
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),

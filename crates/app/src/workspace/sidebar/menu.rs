@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use arke_core::archive_path::in_archive;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent, Pixels,
     Point, SharedString, Window, div, prelude::*, px, svg,
@@ -484,7 +485,8 @@ impl Workspace {
             t!("menu.copy_path"),
             SidebarAction::CopyPath(place.clone()),
         ));
-        if !remote && !server {
+        // An archive says itself what is in it.
+        if (!remote && !server) || in_archive(path) {
             items.push(row(
                 t!("menu.properties"),
                 SidebarAction::Properties(place, true),

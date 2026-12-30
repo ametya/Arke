@@ -41,6 +41,7 @@ pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 pub(crate) mod enter;
 mod events;
+mod facts;
 mod filters;
 mod fold;
 mod folder_view;
@@ -417,6 +418,14 @@ pub(crate) enum AppEvent {
     EnterArchives {
         folders: Vec<PathBuf>,
         how: enter::EnterIn,
+    },
+    /// What the archive says of the folder named `folder` of the one shown, `dir`, and of its items
+    /// (`explorer/facts.rs`).
+    ArchiveFacts {
+        dir: PathBuf,
+        folder: Arc<str>,
+        generation: Gen,
+        facts: Arc<arke_core::archive_fs::FolderFacts>,
     },
     /// The location being opened as `generation` is the archive `path`: `folder` is where it is
     /// gone into, `None` when a program opens it.
@@ -945,6 +954,8 @@ pub(crate) struct Explorer {
     details: details::DetailsView,
     /// Picture sizes of the Dimensions column and of a sort by it (`dimensions.rs` keeps them).
     dimensions: dimensions::Dimensions,
+    /// What an archive says of the items shown (packed sizes, what needs the password).
+    facts: facts::Facts,
     /// The column view's levels above the folder and divider drag (`columns.rs` keeps them).
     column_view: columns::ColumnView,
     /// A drop whose menu is still open (Alt, or a right drag).
@@ -1363,6 +1374,7 @@ impl Explorer {
             localized: localized_names::LocalizedNames::default(),
             details: details::DetailsView::new(),
             dimensions: dimensions::Dimensions::default(),
+            facts: facts::Facts::default(),
             column_view: columns::ColumnView::new(),
             pending_drop: None,
             right_press: None,

@@ -80,10 +80,18 @@ pub(crate) enum Col {
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
+    /// The size a file has inside the zip shown, and what compressing it saves. Only zips have
+    /// them, as in File Explorer: after the others, and like Location sized but neither toggled
+    /// nor moved.
+    Packed,
+    Ratio,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 10] = [
+    /// The columns only a zip has, after the others.
+    pub(crate) const OF_ZIP: [Self; 2] = [Self::Packed, Self::Ratio];
+
+    pub(crate) const ALL: [Self; 12] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -94,6 +102,8 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::Location,
+        Self::Packed,
+        Self::Ratio,
     ];
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
@@ -126,6 +136,8 @@ impl Col {
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
             Self::Location => "location",
+            Self::Packed => "packed",
+            Self::Ratio => "ratio",
         }
     }
 
@@ -147,6 +159,8 @@ impl Col {
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
             Self::Location => t!("col.location"),
+            Self::Packed => t!("col.packed"),
+            Self::Ratio => t!("col.ratio"),
         }
     }
 
@@ -164,7 +178,7 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
-            Self::LinkTarget | Self::Location => return None,
+            Self::LinkTarget | Self::Location | Self::Packed | Self::Ratio => return None,
         })
     }
 
@@ -180,7 +194,7 @@ impl Col {
             Self::Attributes => SHOW_ATTRIBUTES.load(Ordering::Relaxed),
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
-            Self::Location => false,
+            Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
 
@@ -196,14 +210,14 @@ impl Col {
             Self::Attributes => settings.show_attributes,
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
-            Self::Location => false,
+            Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
 
     /// The setting behind [`Self::shown`]; `None` for Name, which can't be hidden.
     pub(crate) const fn setting(self, settings: &mut Settings) -> Option<&mut bool> {
         Some(match self {
-            Self::Name | Self::Location => return None,
+            Self::Name | Self::Location | Self::Packed | Self::Ratio => return None,
             Self::Modified => &mut settings.show_modified,
             Self::Created => &mut settings.show_created,
             Self::Type => &mut settings.show_type,
@@ -230,6 +244,8 @@ impl Col {
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
             Self::Location => theme::col_location(),
+            Self::Packed => theme::col_packed(),
+            Self::Ratio => theme::col_ratio(),
         }
     }
 
