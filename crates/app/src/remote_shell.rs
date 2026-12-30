@@ -25,6 +25,7 @@ mod unpack;
 mod unpacking;
 
 pub(crate) use archive_ops::barred;
+pub(crate) use phone::{device_allows, phone_access};
 pub(crate) use unpack::{Staged, start as start_archives};
 
 use std::collections::{HashMap, HashSet};

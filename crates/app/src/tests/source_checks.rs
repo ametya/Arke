@@ -1077,6 +1077,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "phones last read; the sidebar reloads its places when a new list is in",
     ),
     (
+        "remote_shell/phone.rs PHONE_ACCESS",
+        "what the devices allow, set once; the drop policy reads it as a drag moves, never drawn",
+    ),
+    (
         "resident.rs RESIDENT",
         "whether this process stays in the background; never drawn",
     ),

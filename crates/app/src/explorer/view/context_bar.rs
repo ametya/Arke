@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
+use arke_remote::mtp::Access;
 use gpui::{
     AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, SharedString,
     Window, div, prelude::*, px, svg,
@@ -236,9 +237,10 @@ impl Explorer {
     fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
+        let takes = self.device_allows_here().is_none_or(|allows| allows.create);
         (
             loaded && self.can_paste_here(),
-            loaded && !self.in_fixed_archive(),
+            loaded && !self.in_fixed_archive() && takes,
         )
     }
 
@@ -246,6 +248,13 @@ impl Explorer {
     fn in_fixed_archive(&self) -> bool {
         self.current_path()
             .is_some_and(|here| self.fixed_archive(here).is_some())
+    }
+
+    /// What the device the folder shown is on said it allows there (#737); `None` off devices,
+    /// and before it was asked.
+    fn device_allows_here(&self) -> Option<Access> {
+        let here = self.current_path()?;
+        crate::remote_shell::device_allows(&self.services.remotes, here)
     }
 
     /// "Extract" in an archive, where File Explorer has "Extract all".
@@ -268,7 +277,13 @@ impl Explorer {
         let shell = &self.services.shell;
         match arke_core::site::site_of(dest) {
             arke_core::site::Site::Disk => shell.clipboard_can_paste(),
-            arke_core::site::Site::Server(_) => shell.clipboard_has_files(),
+            // It can't be filled in with a picture or text; a device only where it takes files.
+            arke_core::site::Site::Server(_) => {
+                let remotes = &self.services.remotes;
+                let takes = crate::remote_shell::device_allows(remotes, dest)
+                    .is_none_or(|allows| allows.create);
+                takes && shell.clipboard_has_files()
+            }
             arke_core::site::Site::Archive(_) | arke_core::site::Site::Unknown => false,
         }
     }
@@ -570,10 +585,12 @@ impl Explorer {
         let fixed = self
             .current_path()
             .is_some_and(|here| self.fixed_archive(here).is_some());
+        let allows = self.device_allows_here();
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
             .filter(move |act| !fixed || !act.changes())
+            .filter(move |act| allows.is_none_or(|allows| act.allowed_by(allows)))
             .filter(|act| self.display.bar.shows(act.item()))
             .filter(|act| *act != Act::NewFolder || can_new)
             .collect()
@@ -1047,7 +1064,7 @@ fn peer_name(peer: &Path) -> String {
 }
 
 /// The selection's buttons, as [`hide_order`] lists them.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     Open,
     Rename,
@@ -1078,6 +1095,16 @@ impl Act {
         match self {
             Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete | Self::NewFolder => true,
             Self::Open | Self::Copy | Self::CopyToPeer => false,
+        }
+    }
+
+    /// A device that allows `allows` where the items are lets it be done (#737).
+    const fn allowed_by(self, allows: Access) -> bool {
+        match self {
+            Self::Rename => allows.rename,
+            Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
+            Self::NewFolder => allows.create,
+            Self::Open | Self::Copy | Self::CopyToPeer => true,
         }
     }
 
@@ -1320,4 +1347,59 @@ fn segment(
         .a11y_lazy(gpui::Role::RadioButton, || tip.to_string())
         .aria_toggled(crate::a11y::toggled(active))
         .tooltip_below(tip.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use arke_remote::mtp::Access;
+
+    use super::Act;
+
+    /// A selection's acts follow what the device allows where the items are.
+    #[test]
+    fn selection_acts_follow_the_device() {
+        let acts = [
+            Act::Open,
+            Act::Rename,
+            Act::Cut,
+            Act::Copy,
+            Act::MoveToPeer,
+            Act::CopyToPeer,
+            Act::NewFolder,
+            Act::Delete,
+        ];
+        let allowed = |access: Access| {
+            acts.into_iter()
+                .filter(|act| act.allowed_by(access))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(allowed(Access::ALL).len(), acts.len());
+        assert_eq!(
+            allowed(Access::default()),
+            [Act::Open, Act::Copy, Act::CopyToPeer]
+        );
+        let photos = Access {
+            delete: true,
+            ..Access::default()
+        };
+        assert_eq!(
+            allowed(photos),
+            [
+                Act::Open,
+                Act::Cut,
+                Act::Copy,
+                Act::MoveToPeer,
+                Act::CopyToPeer,
+                Act::Delete,
+            ]
+        );
+        let reader = Access {
+            create: true,
+            ..Access::default()
+        };
+        assert_eq!(
+            allowed(reader),
+            [Act::Open, Act::Copy, Act::CopyToPeer, Act::NewFolder]
+        );
+    }
 }

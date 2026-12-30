@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
 use arke_core::path::shown_name;
+use arke_remote::mtp::Access;
 use gpui::{Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -335,7 +336,9 @@ impl Explorer {
             let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
             archive_menu(entries, fixed)
         } else if off_disk {
-            remote_menu(entries)
+            let remotes = &self.services.remotes;
+            let allows = place.and_then(|place| crate::remote_shell::device_allows(remotes, place));
+            phone_menu(remote_menu(entries), allows)
         } else {
             self.without_empty_more_options(entries, &targets)
         };
@@ -1290,6 +1293,53 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
 }
 
+/// Commands that put something into the folder.
+const fn puts_in(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Paste
+            | C::NewFolder
+            | C::NewTextFile
+            | C::NewFolderIn
+            | C::NewFileIn
+            | C::MoveToNewFolder
+    )
+}
+
+/// Commands that take items away from where they are.
+const fn takes_away(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Cut | C::Delete | C::DeleteForever | C::MoveToNewFolder | C::MoveToPeer
+    )
+}
+
+const fn renames(command: &MenuCommand) -> bool {
+    matches!(command, MenuCommand::Rename)
+}
+
+/// The menu for items on a phone or other device (`entries` as [`remote_menu`] made it): without
+/// the commands for what the device said it doesn't allow there (`allows`; #737), as File
+/// Explorer offers none of them. One not asked yet keeps them, refused as they start if need be.
+pub(crate) fn phone_menu(entries: Vec<MenuEntry>, allows: Option<Access>) -> Vec<MenuEntry> {
+    let Some(allows) = allows else {
+        return entries;
+    };
+    let mut entries = entries;
+    if !allows.create {
+        entries = menu_without(entries, puts_in);
+    }
+    if !allows.delete {
+        entries = menu_without(entries, takes_away);
+    }
+    if !allows.rename {
+        entries = menu_without(entries, renames);
+    }
+    entries
+}
+
 /// What no archive has.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
@@ -1473,6 +1523,82 @@ fn is_backdrop_image(name: &str) -> bool {
                 .iter()
                 .any(|known| ext.eq_ignore_ascii_case(known))
         })
+}
+
+#[cfg(test)]
+mod phone_menu_tests {
+    use arke_remote::mtp::Access;
+
+    use super::*;
+
+    fn commands(allows: Option<Access>) -> Vec<MenuCommand> {
+        let entries = vec![
+            item(lab("paste", "Paste"), None, MenuCommand::Paste),
+            item(
+                lab("new_folder", "New folder"),
+                None,
+                MenuCommand::NewFolder,
+            ),
+            item(lab("cut", "Cut"), None, MenuCommand::Cut),
+            item(lab("delete", "Delete"), None, MenuCommand::Delete),
+            item(lab("rename", "Rename"), None, MenuCommand::Rename),
+            item(lab("copy", "Copy"), None, MenuCommand::Copy),
+        ];
+        phone_menu(entries, allows)
+            .into_iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item(item) => Some(item.command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A device's menu keeps only what the device allows there: no put-in commands without
+    /// create, no take-away commands without delete, no rename without rename.
+    #[test]
+    fn a_phone_menu_keeps_only_what_the_device_allows() {
+        assert_eq!(
+            commands(None),
+            [
+                MenuCommand::Paste,
+                MenuCommand::NewFolder,
+                MenuCommand::Cut,
+                MenuCommand::Delete,
+                MenuCommand::Rename,
+                MenuCommand::Copy,
+            ]
+        );
+        assert_eq!(
+            commands(Some(Access::ALL)),
+            [
+                MenuCommand::Paste,
+                MenuCommand::NewFolder,
+                MenuCommand::Cut,
+                MenuCommand::Delete,
+                MenuCommand::Rename,
+                MenuCommand::Copy,
+            ]
+        );
+        assert_eq!(commands(Some(Access::default())), [MenuCommand::Copy]);
+        assert_eq!(
+            commands(Some(Access {
+                delete: true,
+                ..Access::default()
+            })),
+            [MenuCommand::Cut, MenuCommand::Delete, MenuCommand::Copy,]
+        );
+        assert_eq!(
+            commands(Some(Access {
+                create: true,
+                ..Access::default()
+            })),
+            [
+                MenuCommand::Paste,
+                MenuCommand::NewFolder,
+                MenuCommand::Copy,
+            ]
+        );
+    }
 }
 
 #[cfg(test)]

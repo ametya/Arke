@@ -31,14 +31,12 @@ fn on_device(path: &Path) -> Option<RemoteUrl> {
 
 /// What the device of `path` said it allows there, as last asked: `None` when `path` isn't on a
 /// device, or the device wasn't asked yet. Memory only, for the UI thread: the drop policy.
-#[expect(dead_code, reason = "the menus and drop policy use it next")]
 pub(crate) fn phone_access(path: &Path) -> Option<Access> {
     let url = on_device(path)?;
     PHONE_ACCESS.get()?.get(&url.host, &url.path)
 }
 
 /// [`phone_access`] from the hub `remotes`: the menus and buttons of a pane, which has one.
-#[expect(dead_code, reason = "the menus and buttons use it next")]
 pub(crate) fn device_allows(remotes: &Remotes, path: &Path) -> Option<Access> {
     remotes.phone_access(&on_device(path)?)
 }
