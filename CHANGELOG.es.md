@@ -2,6 +2,25 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.0 (2026-12-30)
+
+### Novedades
+
+- Los archivos comprimidos (zip, 7z, rar, tar y similares) se abren como carpetas: un doble clic entra salvo que otro programa sea el predeterminado para ese tipo, y «Abrir como carpeta» en el menú siempre entra (#515)
+- `arke.exe pack.zip` y los tipos que se abren con Arke entran en el archivo comprimido, y con «Abrir carpetas en Arke» activado, también un archivo que otro programa abre como carpeta (#1063)
+- Dentro de un zip, la vista de detalles muestra también el tamaño comprimido y la ratio de cada archivo, y en cualquier archivo comprimido un candado marca lo que necesita la contraseña (#515)
+- Dentro de un archivo comprimido, «Propiedades» muestra el tamaño comprimido, el método y la suma de comprobación, y «Extraer» en la barra de herramientas y el menú extrae todo a su lado (#515)
+- Un zip se puede modificar como una carpeta: pegar dentro, soltar archivos dentro o directamente en su icono, mover elementos fuera, renombrar, eliminar y crear carpetas nuevas, con Ctrl+Z para deshacer. El zip antiguo solo se sustituye cuando el nuevo está completo (#515) (#1490)
+- Se pueden copiar archivos y carpetas a teléfonos y otros dispositivos USB, y moverlos entre sus carpetas o desde y hacia el PC. Un original movido solo se elimina cuando su copia está completa.
+- Se pueden renombrar, eliminar y crear carpetas y archivos en teléfonos y otros dispositivos USB. Allí eliminar es permanente y pregunta antes; los movimientos y cambios de nombre que el dispositivo puede hacer solo se quedan en él, si no pasan por el PC.
+- Los teléfonos y otros dispositivos que solo permiten leer, o un almacenamiento que no se puede cambiar, rechazan copiar, mover, eliminar, renombrar y crear carpetas antes de empezar. Los menús y las soltadas omiten lo que el dispositivo no permite y dicen por qué.
+- Se comprueba el espacio libre antes de copiar a un dispositivo cuando lo indica; si se llena o un archivo queda corto, se elimina el archivo parcial y el original movido se queda. Un archivo sin fecha en un dispositivo se puede reemplazar por su tamaño.
+- Configuración › Menú contextual tiene una página Personalizar orden del menú: elige el tipo de menú, arrastra filas o muévelas con el teclado, oculta elementos en una bandeja, deshaz o restablece y gestiona allí los comandos de Windows anclados y los programas «Abrir con». Las carpetas de la barra lateral siguen el mismo orden y los mismos elementos ocultos.
+- Configuración › Cuentas en la nube conecta Dropbox y Google Drive con OAuth 2.0 PKCE (tu propia clave de aplicación/ID de cliente y secreto) y crea enlaces para compartir mediante sus API oficiales para Copiar vínculo en la nube. Solo las rutas dentro de las raíces locales seleccionadas usan la API; las cuentas desconectadas, las raíces no seleccionadas, los errores de la API y OneDrive usan el comando de shell de Windows del proveedor. Los secretos y tokens se guardan en el almacén de secretos del sistema, nunca en settings.json.
+- Los paneles de plugins ahora son editables: los sidecars de Lua y Wasm declaran campos de texto y de interruptor y botones de acción, y un `panel_action` de Lua (o programa Wasm) actualiza el cuerpo del panel, los valores de campo devueltos y los mensajes de estado/aviso. Los valores se guardan en settings.json bajo `plugin_panel_values` (no en el almacén de secretos).
+- Las búsquedas guardadas ahora pueden abarcar varias carpetas elegidas: elige Carpetas en las opciones de búsqueda, agrega la carpeta actual u otras y búscalas junto con sus subcarpetas. Los resultados muestran rutas completas; las búsquedas guardadas conservan su lista de carpetas y se reabren desde Favoritos. Las búsquedas guardadas existentes se cargan sin cambios.
+- En «Configuración › Exploración» está «Abrir los archivos comprimidos como carpetas»: los archivos comprimidos se abren dentro de Arke aunque WinRAR, 7-Zip u otro programa sea su predeterminado (#2069)
+
 ## 0.15.0 (2026-12-30)
 
 ### Novedades

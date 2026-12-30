@@ -2,6 +2,25 @@
 
 Gerado por `cargo xtask version` a partir dos arquivos em `.changeset/`; a versão em inglês é [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.0 (2026-12-30)
+
+### Novidades
+
+- Arquivos compactados (zip, 7z, rar, tar e semelhantes) abrem como pastas: um clique duplo entra, a menos que outro programa seja o padrão para o tipo, e "Abrir como pasta" no menu sempre entra (#515)
+- `arke.exe pack.zip` e tipos que abrem com o Arke entram no arquivo compactado e, com "Abrir pastas no Arke" ativado, também um arquivo que outro programa abre como pasta (#1063)
+- Dentro de um zip, a visualização Detalhes também mostra o tamanho compactado e a taxa de cada arquivo, e em qualquer arquivo compactado um cadeado marca o que precisa da senha (#515)
+- Dentro de um arquivo compactado, "Propriedades" mostra o tamanho compactado, o método e a soma de verificação, e "Extrair" na barra de ferramentas e no menu extrai tudo ao lado dele (#515)
+- Um zip pode ser alterado como uma pasta: colar dentro, soltar arquivos nele ou diretamente no ícone, mover itens para fora, renomear, excluir e criar novas pastas, com Ctrl+Z para desfazer. O zip antigo só é substituído quando o novo estiver completo (#515) (#1490)
+- É possível copiar arquivos e pastas para celulares e outros dispositivos USB, e movê-los entre as pastas do dispositivo ou de e para o PC. Um original movido só é removido depois que a cópia estiver completa.
+- É possível renomear, excluir e criar pastas e arquivos em celulares e outros dispositivos USB. Excluir ali é permanente e pergunta antes; movimentos e renomeações que o dispositivo consegue fazer sozinho ficam nele, caso contrário passam pelo PC.
+- Celulares e outros dispositivos que só permitem leitura, ou um armazenamento que não pode ser alterado, recusam copiar, mover, excluir, renomear e criar pastas antes de começar. Menus e solturas omitem o que o dispositivo não permite e dizem por quê.
+- O espaço livre é verificado antes de copiar para um dispositivo quando ele o informa; se encher ou um arquivo ficar curto, o arquivo parcial é removido e o original movido permanece. Um arquivo sem data no dispositivo pode ser substituído pelo tamanho.
+- Configurações › Menu de contexto tem uma página Personalizar ordem do menu: escolha o tipo de menu, arraste linhas ou mova-as pelo teclado, oculte itens em uma bandeja, desfaça ou redefina e gerencie ali os comandos do Windows fixados e os programas "Abrir com". As pastas da barra lateral seguem a mesma ordem e os mesmos itens ocultos.
+- Configurações › Contas na nuvem conecta o Dropbox e o Google Drive com OAuth 2.0 PKCE (sua própria chave de aplicativo/ID do cliente e segredo) e cria links de compartilhamento pelas APIs oficiais para Copiar link na nuvem. Somente caminhos dentro das raízes locais selecionadas usam a API; contas desconectadas, raízes não selecionadas, erros da API e o OneDrive usam o comando de shell do Windows do provedor. Segredos e tokens ficam no armazenamento de segredos do sistema, nunca em settings.json.
+- Os painéis de plugins agora podem ser editáveis: sidecars Lua e Wasm declaram campos de texto e alternância e botões de ação, e um `panel_action` Lua (ou programa Wasm) atualiza o corpo do painel, os valores de campo retornados e mensagens de status/aviso. Os valores dos campos ficam em settings.json em `plugin_panel_values` (não no armazenamento de segredos).
+- As buscas salvas agora podem abranger várias pastas escolhidas: escolha Pastas nas opções de pesquisa, adicione a pasta atual ou outras e pesquise todas com suas subpastas. Os resultados mostram caminhos completos; as buscas salvas mantêm a lista de pastas e reabrem em Favoritos. As buscas salvas existentes continuam carregando sem alterações.
+- Em "Configurações › Navegação" há "Abrir arquivos compactados como pastas": os arquivos compactados abrem dentro do Arke mesmo quando WinRAR, 7-Zip ou outro programa é o padrão (#2069)
+
 ## 0.15.0 (2026-12-30)
 
 ### Novidades

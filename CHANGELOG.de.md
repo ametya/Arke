@@ -2,6 +2,25 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.0 (2026-12-30)
+
+### Funktionen
+
+- Archive (zip, 7z, rar, tar und ähnliche) öffnen sich als Ordner: Ein Doppelklick geht hinein, außer ein anderes Programm ist der Standard für den Typ, und „Als Ordner öffnen“ im Menü tut es immer (#515)
+- `arke.exe pack.zip` und Dateitypen, die mit Arke geöffnet werden, gehen in das Archiv; mit aktivem „Ordner in Arke öffnen“ auch ein Archiv, das ein anderes Programm als Ordner öffnet (#1063)
+- In einer Zip zeigt die Detailansicht auch die komprimierte Größe und das Verhältnis jeder Datei, und in jedem Archiv markiert ein Schloss, was das Kennwort braucht (#515)
+- In einem Archiv zeigt „Eigenschaften“ die komprimierte Größe, das Verfahren und die Prüfsumme, und „Extrahieren“ in der Symbolleiste und im Menü extrahiert alles daneben (#515)
+- Eine Zip lässt sich wie ein Ordner ändern: hineinkopieren, Dateien hinein oder direkt auf das Symbol ziehen, herausverschieben, umbenennen, löschen und neue Ordner anlegen, mit Ctrl+Z zum Rückgängigmachen. Die alte Zip wird erst ersetzt, wenn die neue vollständig ist (#515) (#1490)
+- Dateien und Ordner lassen sich auf Telefone und andere USB-Geräte kopieren sowie zwischen deren Ordnern und zum oder vom PC verschieben. Ein verschobenes Original wird erst entfernt, wenn seine Kopie vollständig ist.
+- Auf Telefonen und anderen USB-Geräten lassen sich Ordner und Dateien umbenennen, löschen und anlegen. Löschen ist dort endgültig und fragt vorher; Verschieben und Umbenennen erledigt das Gerät selbst, sonst läuft es über den PC.
+- Telefone und andere Geräte, die nur Lesen erlauben, oder ein nicht änderbarer Speicher lehnen Kopieren, Verschieben, Löschen, Umbenennen und neue Ordner vorab ab. Menüs und Ablegen lassen weg, was das Gerät nicht erlaubt, und sagen warum.
+- Der freie Speicher wird vor dem Kopieren auf ein Gerät geprüft, wenn es ihn meldet; läuft es voll oder endet eine Datei zu kurz, wird die unvollständige Datei entfernt und das verschobene Original bleibt. Eine undatierte Datei auf einem Gerät lässt sich anhand ihrer Größe ersetzen.
+- Einstellungen › Kontextmenü hat jetzt eine Seite „Menüreihenfolge anpassen“: Menüart wählen, Zeilen per Ziehen oder Tastatur verschieben, Einträge in einen Ablagebereich ausblenden, rückgängig machen oder zurücksetzen sowie angeheftete Windows-Befehle und „Öffnen mit“-Programme dort verwalten. Ordner in der Seitenleiste folgen derselben Reihenfolge und denselben ausgeblendeten Einträgen.
+- Einstellungen › Cloud-Konten verbindet Dropbox und Google Drive mit OAuth 2.0 PKCE (eigener App-Schlüssel/Client-ID und eigenes Geheimnis) und erstellt Freigabelinks für „Cloud-Link kopieren“ über die offiziellen APIs. Nur Pfade unter ausgewählten lokalen Stammordnern nutzen die API; getrennte Konten, nicht ausgewählte Stammordner, API-Fehler und OneDrive fallen auf den Windows-Shell-Befehl des Anbieters zurück. Geheimnisse und Tokens bleiben im System-Geheimnisspeicher, nie in settings.json.
+- Plugin-Panels sind jetzt bearbeitbar: Lua- und Wasm-Sidecars deklarieren Text- und Schalterfelder sowie Aktionsschaltflächen, und ein Lua-`panel_action` (oder Wasm-Programm) aktualisiert Paneltext, zurückgegebene Feldwerte und Status-/Toast-Meldungen. Feldwerte werden in settings.json unter `plugin_panel_values` gespeichert (nicht im Geheimnisspeicher).
+- Gespeicherte Suchen können jetzt mehrere gewählte Ordner umfassen: Wählen Sie in den Suchoptionen „Ordner“, fügen Sie den angezeigten oder andere Ordner hinzu und durchsuchen Sie sie samt Unterordnern gemeinsam. Ergebnisse zeigen vollständige Pfade; gespeicherte Suchen behalten ihre Ordnerliste und öffnen sich wieder aus Favoriten. Bestehende gespeicherte Suchen werden unverändert geladen.
+- Unter „Einstellungen › Browsen“ gibt es „Archive als Ordner öffnen“: Archive öffnen sich in Arke, auch wenn WinRAR, 7-Zip oder ein anderes Programm der Standard dafür ist (#2069)
+
 ## 0.15.0 (2026-12-30)
 
 ### Funktionen

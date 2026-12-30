@@ -2,6 +2,25 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.0 (2026-12-30)
+
+### Nouveautés
+
+- Les archives (zip, 7z, rar, tar et similaires) s'ouvrent comme des dossiers : un double-clic entre, sauf si un autre programme est le programme par défaut pour le type, et « Ouvrir comme un dossier » dans le menu entre toujours (#515)
+- `arke.exe pack.zip` et les types qui s'ouvrent avec Arke entrent dans l'archive, et avec « Ouvrir les dossiers dans Arke » activé, aussi une archive qu'un autre programme ouvre comme dossier (#1063)
+- Dans un zip, la vue Détails affiche aussi la taille compressée et le ratio de chaque fichier, et dans toute archive un cadenas marque ce qui demande le mot de passe (#515)
+- Dans une archive, « Propriétés » affiche la taille compressée, la méthode et la somme de contrôle, et « Extraire » dans la barre d'outils et le menu extrait tout à côté de l'archive (#515)
+- Un zip peut être modifié comme un dossier : coller dedans, déposer des fichiers dedans ou directement sur son icône, déplacer des éléments dehors, renommer, supprimer et créer de nouveaux dossiers, avec Ctrl+Z pour annuler. L'ancien zip n'est remplacé qu'une fois le nouveau complet (#515) (#1490)
+- Les fichiers et dossiers peuvent être copiés sur les téléphones et autres appareils USB, et déplacés entre leurs dossiers ou depuis et vers le PC. Un original déplacé n’est supprimé qu’une fois sa copie complète.
+- On peut renommer, supprimer et créer dossiers et fichiers sur les téléphones et autres appareils USB. La suppression y est définitive et demande confirmation ; les déplacements et renommages que l’appareil sait faire restent sur lui, sinon ils passent par le PC.
+- Les téléphones et autres appareils en lecture seule, ou un stockage non modifiable, refusent copier, déplacer, supprimer, renommer et créer des dossiers avant de commencer. Les menus et les dépôts omettent ce que l’appareil n’autorise pas et disent pourquoi.
+- L’espace libre est vérifié avant de copier sur un appareil quand il l’indique ; s’il se remplit ou qu’un fichier est trop court, le fichier partiel est supprimé et l’original déplacé reste. Un fichier sans date sur un appareil peut être remplacé selon sa taille.
+- Paramètres › Menu contextuel dispose d’une page Personnaliser l’ordre du menu : choisissez le type de menu, faites glisser les lignes ou déplacez-les au clavier, masquez des éléments dans un bac, annulez ou réinitialisez, et gérez-y les commandes Windows épinglées et les programmes « Ouvrir avec ». Les dossiers de la barre latérale suivent le même ordre et les mêmes éléments masqués.
+- Paramètres › Comptes cloud connecte Dropbox et Google Drive avec OAuth 2.0 PKCE (votre propre clé d’application/ID client et secret) et crée des liens de partage via leurs API officielles pour Copier le lien cloud. Seuls les chemins sous les racines locales sélectionnées utilisent l’API ; les comptes déconnectés, les racines non sélectionnées, les erreurs d’API et OneDrive utilisent la commande du shell Windows du fournisseur. Les secrets et jetons restent dans le gestionnaire de secrets du système, jamais dans settings.json.
+- Les panneaux de plugins sont désormais modifiables : les fichiers annexes Lua et Wasm déclarent des champs texte et interrupteur ainsi que des boutons d’action, et un `panel_action` Lua (ou programme Wasm) met à jour le corps du panneau, les valeurs de champs renvoyées et les messages d’état/notification. Les valeurs sont enregistrées dans settings.json sous `plugin_panel_values` (pas dans le gestionnaire de secrets).
+- Les recherches enregistrées peuvent désormais couvrir plusieurs dossiers choisis : sélectionnez Dossiers dans les options de recherche, ajoutez le dossier affiché ou d’autres, puis recherchez-les avec leurs sous-dossiers. Les résultats affichent les chemins complets ; les recherches enregistrées conservent leur liste de dossiers et se rouvrent depuis Favoris. Les recherches enregistrées existantes sont chargées sans changement.
+- Dans « Paramètres › Navigation », il y a « Ouvrir les archives comme des dossiers » : les archives s'ouvrent dans Arke même si WinRAR, 7-Zip ou un autre programme est leur programme par défaut (#2069)
+
 ## 0.15.0 (2026-12-30)
 
 ### Nouveautés
