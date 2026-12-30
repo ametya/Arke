@@ -19,8 +19,8 @@ GPUI application's responsiveness.
 - **Search and organization:** three-stage Duplicate File Finder (size → first 64 KiB → full
   SHA-256), seven-color tags with smart folders, and saved searches with a This PC or folder scope
   and custom names.
-- **Disk visualization:** inline size bars in Details, and an interactive drill-down **Treemap**
-  from the folder or background context menu.
+- **Disk visualization:** inline size bars in Details, and an interactive **Treemap** from the
+  folder or background context menu that draws the whole folder tree as nested proportional tiles.
 - **Plugin engine:** Lua 5.4 and `.wasm` plugins with context-menu commands and read-only text
   panels. Wasm runs in a built-in `wasmi` interpreter, so no external runtime is needed.
   `Settings › Plugins` lists loaded plugins and errors.
@@ -37,9 +37,10 @@ GPUI application's responsiveness.
   `.minisig`.
 - Windows binaries do not yet have an Authenticode certificate, so SmartScreen may warn on first
   launch.
-- Treemap uses per-folder drill-down navigation. Plugin panels are read-only text. Cloud features
-  use local mount/path detection rather than provider APIs; Google Drive native sync state appears
-  only when its client registers a Windows Cloud Files root.
+- Treemap nests the folder tree inside folder tiles and sums tiny tiles into **Other** at each
+  level. Plugin panels are read-only text. Cloud features use local mount/path detection rather
+  than provider APIs; Google Drive native sync state appears only when its client registers a
+  Windows Cloud Files root.
 ```
 
 ## 日本語
@@ -56,7 +57,7 @@ GPUI application's responsiveness.
 - **検索・整理:** 3段階の重複ファイル検索（サイズ → 先頭 64 KiB → SHA-256 全体）、7色のカラータグと
   スマートフォルダー、This PC またはフォルダー範囲を指定でき、カスタム名を付けられる保存済み検索。
 - **容量の可視化:** Details ビューのサイズバーと、フォルダー／背景の右クリックメニューから開ける
-  掘り下げ式 **Treemap**。
+  **Treemap**。フォルダーの中身を親タイルの中に入れ子で描き、全体の階層を面積比タイルで表示します。
 - **プラグイン:** Lua 5.4 と `.wasm` プラグイン。右クリックメニューのコマンドと読み取り専用テキスト
   パネルに対応します。Wasm は内蔵 `wasmi` インタープリターで実行するため外部ランタイムは不要です。
   `Settings › Plugins` で読み込み済みプラグインとエラーを確認できます。
@@ -73,7 +74,8 @@ GPUI application's responsiveness.
   `.minisig` が付きます。
 - Windows 実行ファイルは Authenticode 証明書が未設定のため、初回起動時に SmartScreen 警告が
   表示される場合があります。
-- Treemap はフォルダーごとに掘り下げる方式です。プラグインパネルは読み取り専用テキストです。
-  クラウド機能はクラウド API ではなくローカルのパス／マウント検出で、Google Drive のネイティブ
-  同期状態は Windows Cloud Files に登録されている場合だけ表示されます。
+- Treemap はフォルダーの中身を入れ子で描き、各階層の小さなタイルは **Other** にまとめます。
+  プラグインパネルは読み取り専用テキストです。クラウド機能はクラウド API ではなくローカルの
+  パス／マウント検出で、Google Drive のネイティブ同期状態は Windows Cloud Files に登録されている
+  場合だけ表示されます。
 ```

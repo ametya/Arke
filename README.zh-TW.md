@@ -40,11 +40,11 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 **Arke+** 是 [Arke](https://github.com/Koimsurai/Arke) 的獨立修改分支，增加了檔案整理、磁碟視覺化、雲端偵測和外掛擴充，同時保留原應用程式的回應速度。下面的 README 仍介紹共用的檔案總管功能；完整的分支狀態見 [docs/fork-status.md](docs/fork-status.md)（英文）。
 
 - **搜尋與整理：** 三階段重複檔案搜尋（大小 → 前 64 KiB → SHA-256）、7 色標籤與智慧資料夾、可依「本機」或資料夾範圍儲存並自訂名稱的搜尋。
-- **磁碟視覺化：** 詳細資料中的大小長條，以及右鍵功能表中的可下鑽 Treemap。
+- **磁碟視覺化：** 詳細資料中的大小長條，以及右鍵功能表中的可下鑽 Treemap；它會把整個資料夾樹以巢狀比例磁磚顯示。
 - **擴充與雲端：** Lua 5.4 / `.wasm` 外掛（內嵌 `wasmi`，不需外部執行環境）和唯讀面板；偵測已掛載的 Google Drive（`My Drive` / `Shared drives`）和 Dropbox（`info.json`）。
 - **效能與上游：** 10 萬項列的建構從 0.15 ms 降至 0.14 ms，影格間隔不變；包含上游 `main` 的 Linux 預覽、縮圖/HDD 索引等改進。
 
-已知限制：Treemap 為逐層下鑽；外掛面板為唯讀文字；雲端使用本機路徑/掛載偵測而非 API；Windows 二進位檔尚無 Authenticode 簽章。
+已知限制：Treemap 會在磁磚太小無法顯示子項時停止巢狀，並把每層太小的磁磚合併為「其他」；外掛面板為唯讀文字；雲端使用本機路徑/掛載偵測而非 API；Windows 二進位檔尚無 Authenticode 簽章。
 
 <table align="center">
   <tr>

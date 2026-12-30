@@ -40,11 +40,11 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 **Arke+** ist ein unabhängiger, veränderter Fork von [Arke](https://github.com/Koimsurai/Arke) mit Dateiorganisation, Datenträger-Visualisierung, Cloud-Erkennung und Plugin-Erweiterungen, der die Reaktionsfähigkeit der ursprünglichen App beibehält. Der Rest dieser README beschreibt den gemeinsamen Dateimanager; der vollständige Fork-Status steht in [docs/fork-status.md](docs/fork-status.md) (Englisch).
 
 - **Suchen und Organisieren:** dreistufige Duplikatsuche (Größe → erste 64 KiB → SHA-256), sieben Farbtags mit intelligenten Ordnern sowie Suchspeicherung für „Dieser PC“ oder einen Ordner samt Unterordnern mit eigenen Namen.
-- **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü.
+- **Datenträger-Visualisierung:** Größenbalken in Details und eine Treemap mit Drill-down im Kontextmenü, die den ganzen Ordnerbaum als verschachtelte proportionale Kacheln zeigt.
 - **Erweiterungen und Cloud:** Lua-5.4- und `.wasm`-Plugins (eingebettetes `wasmi`, kein externer Runtime nötig) mit schreibgeschützten Panels; Erkennung von eingebundenem Google Drive (`My Drive` / `Shared drives`) und Dropbox (`info.json`).
 - **Leistung und Upstream:** Zeilenaufbau für 100.000 Einträge von 0,15 ms auf 0,14 ms verbessert, Bildtakt unverändert; enthält Upstream-`main`-Verbesserungen wie Linux-Vorschau, schnellere Miniaturansichten und HDD-Indexierung.
 
-Bekannte Grenzen: Die Treemap arbeitet mit Drill-down pro Ordner; Plugin-Panels sind reiner Text; die Cloud-Erkennung nutzt lokale Pfade/Mounts statt APIs; Windows-Binaries haben noch keine Authenticode-Signatur.
+Bekannte Grenzen: Die Treemap verschachtelt nur bis zu Kacheln, die groß genug für ihre Kinder sind, und fasst zu kleine Kacheln je Ebene als „Andere“ zusammen; Plugin-Panels sind reiner Text; die Cloud-Erkennung nutzt lokale Pfade/Mounts statt APIs; Windows-Binaries haben noch keine Authenticode-Signatur.
 
 <table align="center">
   <tr>

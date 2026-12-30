@@ -70,8 +70,9 @@ manager; the detailed, honest status of this fork is in
 
 - **Size bars in Details:** an inline visual size indicator for each file and folder.
 - **Interactive Treemap:** **Treemap…** in a folder's or the background's context menu shows the
-  largest folders and files directly inside the current folder as proportional tiles; the smallest
-  are summed into **Other**. Click a folder to drill in and use **Up** to go back.
+  whole folder tree as proportional nested tiles: each folder's contents are drawn inside its tile,
+  and the smallest at each level are summed into **Other**. Click a folder to drill in and use
+  **Up** to go back.
 
 ### Extensibility and cloud integration
 
@@ -94,8 +95,8 @@ manager; the detailed, honest status of this fork is in
 
 ## Known limitations
 
-- **Treemap scope:** the window shows the current folder's immediate children with drill-down
-  navigation; it does not draw the whole directory tree at once.
+- **Treemap detail:** nesting stops below tiles too small to show their children, and the smallest
+  tiles at each level are summed into **Other**.
 - **Plugin UI:** plugin panels are read-only text. Plugins cannot add arbitrary controls, settings
   pages or sidebar sections.
 - **Cloud integration:** this is local mount/path detection, not cloud APIs. Google Drive's native

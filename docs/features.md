@@ -30,8 +30,9 @@ done.
   first; nothing is deleted there.
 - The Size column draws a small bar under each item's size, as long as it is big beside the
   biggest item in view.
-- Treemap… in a folder's or the folder background's menu opens proportional tiles for the folders
-  and files directly inside it. Clicking a folder drills into it; Up goes back.
+- Treemap… in a folder's or the folder background's menu opens proportional tiles for the whole
+  folder tree, with each folder's contents nested inside its tile and the smallest at each level
+  summed into Other. Clicking a folder drills into it; Up goes back.
 - Color tags: mark files and folders from the context menu with one of seven colors. The dot
   follows the item across folders, and every color in use gets a smart folder in the sidebar with
   everything tagged with it, wherever it is.

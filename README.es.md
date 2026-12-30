@@ -40,11 +40,11 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 **Arke+** es una bifurcación independiente y modificada de [Arke](https://github.com/Koimsurai/Arke) con organización de archivos, visualización del disco, detección de nubes y extensiones, manteniendo la capacidad de respuesta de la aplicación original. El resto de este README describe el administrador de archivos compartido; el estado completo de la bifurcación está en [docs/fork-status.md](docs/fork-status.md) (inglés).
 
 - **Búsqueda y organización:** búsqueda de duplicados en tres fases (tamaño → primeros 64 KiB → SHA-256), etiquetas de siete colores con carpetas inteligentes y búsquedas guardadas para «Este equipo» o una carpeta y sus subcarpetas, con nombre propio.
-- **Visualización del disco:** barras de tamaño en Detalles y un Treemap con exploración desde el menú contextual.
+- **Visualización del disco:** barras de tamaño en Detalles y un Treemap con exploración desde el menú contextual que muestra todo el árbol de carpetas como mosaicos proporcionales anidados.
 - **Extensiones y nube:** plugins Lua 5.4 y `.wasm` (con `wasmi` integrado, sin runtime externo) y paneles de solo lectura; detección de Google Drive montado (`My Drive` / `Shared drives`) y Dropbox (`info.json`).
 - **Rendimiento y upstream:** la construcción de filas de 100.000 elementos bajó de 0,15 ms a 0,14 ms sin cambiar el ritmo de fotogramas; incluye mejoras del upstream `main` como la vista previa de Linux, miniaturas e indexación de HDD más rápidas.
 
-Limitaciones: el Treemap explora carpeta por carpeta; los paneles de plugins son texto de solo lectura; la nube usa rutas/montajes locales, no API; los binarios de Windows aún no tienen firma Authenticode.
+Limitaciones: el Treemap solo anida hasta mosaicos demasiado pequeños para mostrar sus hijos y agrupa los mosaicos más pequeños de cada nivel en «Otros»; los paneles de plugins son texto de solo lectura; la nube usa rutas/montajes locales, no API; los binarios de Windows aún no tienen firma Authenticode.
 
 <table align="center">
   <tr>

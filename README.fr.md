@@ -40,11 +40,11 @@ Rendu par GPU, écrit en Rust, un seul petit exe.</p>
 **Arke+** est un fork indépendant et modifié d’[Arke](https://github.com/Koimsurai/Arke) avec l’organisation de fichiers, la visualisation du disque, la détection du cloud et des extensions, tout en conservant la réactivité de l’application d’origine. Le reste de ce README décrit le gestionnaire de fichiers commun ; l’état complet du fork est dans [docs/fork-status.md](docs/fork-status.md) (en anglais).
 
 - **Recherche et organisation :** recherche de doublons en trois étapes (taille → 64 premiers Kio → SHA-256), étiquettes de sept couleurs avec dossiers intelligents et recherches enregistrées pour « Ce PC » ou un dossier et ses sous-dossiers, avec un nom personnalisé.
-- **Visualisation du disque :** barres de taille dans Détails et un Treemap avec exploration depuis le menu contextuel.
+- **Visualisation du disque :** barres de taille dans Détails et un Treemap avec exploration depuis le menu contextuel qui affiche toute l’arborescence en tuiles proportionnelles imbriquées.
 - **Extensions et cloud :** plugins Lua 5.4 et `.wasm` (avec `wasmi` intégré, aucun runtime externe) et panneaux en lecture seule ; détection de Google Drive monté (`My Drive` / `Shared drives`) et Dropbox (`info.json`).
 - **Performances et upstream :** construction des lignes de 100 000 éléments améliorée de 0,15 ms à 0,14 ms, sans changer la cadence ; inclut les améliorations upstream `main` comme l’aperçu Linux, les vignettes et l’indexation HDD plus rapides.
 
-Limites : le Treemap explore dossier par dossier ; les panneaux de plugins sont en lecture seule ; le cloud utilise des chemins/montages locaux, pas des API ; les binaires Windows n’ont pas encore de signature Authenticode.
+Limites : le Treemap n’imbrique que jusqu’aux tuiles assez grandes pour afficher leurs enfants et regroupe les plus petites tuiles de chaque niveau dans « Autres » ; les panneaux de plugins sont en lecture seule ; le cloud utilise des chemins/montages locaux, pas des API ; les binaires Windows n’ont pas encore de signature Authenticode.
 
 <table align="center">
   <tr>
