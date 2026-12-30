@@ -110,9 +110,9 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
   follow the preceding keyed row).
 - Sidebar folder menu integration: `workspace/sidebar/menu.rs` maps its rows that share keys
   (`new_tab`, `pin`, `terminal`, `reveal`, `copy_path`, `properties`) to those keys; other rows
-  stay `Follow`. When `menu_order` is customized, the sidebar folder menu is ordered with the
-  same helper and hidden keys are filtered out. With the default empty order, sidebar behavior is
-  unchanged.
+  stay `Follow`. Hidden keys are filtered out of the sidebar folder menu always, as from the
+  explorer menus, even while `menu_order` is still the default. Ordering changes only when
+  `menu_order` is customized; with the default empty order, sidebar order is unchanged.
 - No migration and no reset of unknown/future keys: `resolve` already ignores unknown keys and
   inserts newly added built-in keys after their predecessor.
 
@@ -134,13 +134,20 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
 - The sidebar kind is built from the same row table used by `Workspace::folder_menu`, not from a
   separate copy.
 - The editor's row model groups rows by `menu_order` key:
-  - A keyed row is draggable/reorderable/hideable (except `CORE`).
-  - `Follow` rows are shown indented under the keyed row they follow and move/hide with it,
-    matching the real menu's behavior. `Slot::Last` (icon action row) stays at the end and is not
-    reorderable.
+  - A keyed row is one focusable, draggable/reorderable/hideable row (except `CORE`).
+  - `Follow` rows are rendered as non-focusable sub-lines indented under the keyed row they
+    follow and move/hide with it, matching the real menu's behavior; keyboard actions always act
+    on the group's keyed row, and screen readers describe the group's contents. `Slot::Last`
+    (icon action row) stays at the end and is not reorderable.
   - Separators are rendered as lines, not draggable rows.
   - Pinned Windows commands are shown above "More options" in pin order as non-draggable rows
     (their order is edited in the pinned card); they are not part of the hidden tray.
+- Hidden tray: shows every key in `menu_hidden` (the setting is global), with its icon and label
+  from `MENU_PREFS`, regardless of the selected menu kind. Keyboard restore (Space/Delete) removes
+  the key from `menu_hidden` and leaves its position in `menu_order` untouched, so it returns to
+  its saved/custom position (or its built-in position when `menu_order` is default). Dragging a
+  hidden key out restores it and moves it to the drop position. Order edits while a key is hidden
+  keep its place in the saved order.
 
 ### Page behavior and UI
 
@@ -223,6 +230,15 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
   `cloud_dropbox_app_key: String`, `cloud_google_client_id: String` (default empty, serde plain,
   included in settings backup/export like other plain settings). App secrets and tokens are
   never written to `settings.json` or logs.
+- Named secret writes are verified by reading the value back (`load_named`); if the platform
+  store cannot persist it (for example Linux without a keyring), Connect fails with a visible
+  error instead of showing Connected. `save_named` may stay a best-effort trait method, with the
+  cloud layer doing the read-back check.
+- Linux is supported alongside Windows: `cloud_places` root detection gains `$HOME` fallbacks
+  for Dropbox and Google Drive folders on Linux (no Windows drive-letter scan), and the existing
+  Linux `Transport`/Secret Service implementations are used. The Windows shell-extension fallback
+  only exists on Windows; on other platforms a failed/unconnected API call reports the existing
+  "no cloud link" notice instead.
 
 ### OAuth 2.0 PKCE flow
 
@@ -251,13 +267,22 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
      Include `grant_type=authorization_code`, `code`, `code_verifier`, `client_id`,
      `redirect_uri`, and `client_secret` when configured.
   7. Parse `access_token`, `refresh_token`, `expires_in`; store the token bundle via the named
-     secret store; update UI to Connected.
+     secret store and verify it reads back; update status to Connected.
 - Token refresh:
   - Before API calls, refresh when `expires_at` is within 60 seconds (or absent and a call
     returns 401): POST `grant_type=refresh_token` with `refresh_token`, `client_id`, and secret
     if configured; update stored access token/expiry and keep refresh token.
-  - A failed refresh clears/marks the account disconnected and returns a `Reconnect` error; the
-    UI reports it and the menu command falls back to the shell extension.
+  - A transient failure (network, timeout, 5xx) keeps the stored tokens and the Connected state,
+    returns the error for that call (the menu command falls back), and allows a later retry.
+  - An explicit rejection of the refresh (`invalid_grant`, 400/401 from the token endpoint)
+    forgets the token bundle and moves the account to a Reconnect/Not connected state; the menu
+    command falls back.
+- Flow ownership/lifecycle: an in-flight OAuth flow belongs to a small app-level Cloud accounts
+  service (not to the settings page widget). Leaving the Cloud accounts page or closing Settings
+  lets the listener finish in the background; returning to the page shows "Waiting for browser…"
+  again, and a completed flow flips the status to Connected. Cancel cancels the flow and closes
+  the listener; quitting the app ends the listener thread. Status is per provider
+  (`NotConnected`, `Waiting`, `Connected`, `Reconnect`, `Error`).
 - Cancellation/timeout/errors: close listener, show a localized notice on the Cloud accounts
   page, never log tokens/verifiers/codes.
 
@@ -265,27 +290,37 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
 
 - Use the existing `Transport` trait (`webdav_transport()` in the app; tests inject a fake
   `Transport` recording requests and returning canned status/JSON). All endpoints are HTTPS.
+- Account-to-root mapping (prevents creating a public link in the wrong account): there is one
+  connected account per provider, and provider APIs identify paths relative to that account.
+  Settings therefore store which detected local roots belong to the connected account:
+  `cloud_dropbox_roots: Vec<PathBuf>`, `cloud_google_roots: Vec<PathBuf>`. The Cloud accounts
+  page lists the detected provider roots with toggles/checkboxes; if exactly one root is
+  detected for a provider it is selected by default, otherwise the user selects the matching
+  root(s) before API links are used. API link creation only handles paths under a selected root;
+  every other path (other accounts, unmapped roots, legacy folders) falls back to the shell
+  extension. No extra account/email OAuth scopes are requested for this.
 - Dropbox:
   - Create link: `POST https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings`
     with JSON `{"path": "<root-relative /path>"}`; response `url`.
   - If already shared (409/`shared_link_already_exists`), call
     `POST https://api.dropboxapi.com/2/sharing/list_shared_links` with
     `{"path": "<path>", "direct_only": true}` and take the first link's `url`.
-  - Path mapping: find the Dropbox root containing the local path (existing `dropbox_roots()`),
-    take the relative path with `/` separators, prefix `/`; reject the root itself or paths
-    outside known roots (fallback).
+  - Path mapping: use only the selected Dropbox root(s) containing the local path; take the
+    relative path with `/` separators, prefix `/`; reject the root itself or paths outside
+    selected roots (fallback).
 - Google Drive:
   - Scope `https://www.googleapis.com/auth/drive` (needed to locate existing files by
     name/parent and create permissions).
   - Path mapping:
-    - Under a `My Drive` root: start at parent alias `root`; for each relative folder/file
-      component, query
+    - Under a selected `My Drive` root: start at parent alias `root`; for each relative
+      folder/file component, query
       `GET https://www.googleapis.com/drive/v3/files?q=<escaped name and parent query>&fields=files(id,name,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`
       and require exactly one match; ambiguity/zero matches -> fallback.
-    - Under `Shared drives/<drive name>/...`: resolve the drive id via
-      `GET https://www.googleapis.com/drive/v3/drives?q=name='<escaped>'` (or list and match
-      name), then traverse from that drive's id as parent with the same query flags.
-    - Legacy `Google Drive` backup folders or ambiguous paths -> fallback.
+    - Under a selected `Shared drives` root: the next component is the drive name; resolve the
+      drive id via `GET https://www.googleapis.com/drive/v3/drives?q=name='<escaped>'` (or list
+      and match name), then traverse from that drive's id as parent with the same query flags.
+      A selected `Shared drives` root covers all drives shown under it for the chosen account.
+    - Legacy `Google Drive` backup folders, unselected roots, or ambiguous paths -> fallback.
   - Create link: create anyone/reader permission with
     `POST https://www.googleapis.com/drive/v3/files/<id>/permissions?supportsAllDrives=true`
     JSON `{"role":"reader","type":"anyone"}`; if the permission already exists, continue; then
@@ -314,10 +349,13 @@ resolve the item. Browsing/uploading through provider APIs is not part of this c
     `workspace/settings_panel/cloud_accounts.rs`.
   - One card per provider (Dropbox, Google Drive):
     - Provider name and description of share-link API + fallback behavior.
-    - Status: Connected / Not connected / Waiting for browser… / error text.
+    - Status: Connected / Not connected / Waiting for browser… / Reconnect / error text.
     - Inputs for App key / Client ID and App secret / Client secret; the secret is loaded from
       and saved to the named secret store, never shown in settings.json. Inputs are plain text
       or masked; saving occurs on change/confirm, as other settings inputs do.
+    - Local root selection: detected roots for the provider (Dropbox personal/business folders,
+      Google `My Drive` / `Shared drives` roots) with checkboxes; only checked roots are used
+      for API links. Exactly one detected root is checked by default.
     - Connect / Cancel / Disconnect buttons. Connect validates required credentials, starts the
       background OAuth flow, and refreshes status on completion; Disconnect forgets the token
       bundle and updates status.
