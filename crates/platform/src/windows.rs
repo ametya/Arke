@@ -49,6 +49,7 @@ pub mod shell_drop;
 pub mod shell_new;
 pub mod shell_notify;
 pub mod takeover;
+pub mod taskbar_progress;
 pub mod text;
 pub mod to_explorer;
 pub mod tray;

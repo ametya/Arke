@@ -226,6 +226,8 @@ done.
 - Clipboard formats left promised are completed when the last window closes, so other programs never
   wait on a background Arke. Closing a window releases its graphics, gesture and screen-reader
   support while it still exists, so closing Arke's last window doesn't freeze it.
+- Running file operations show their progress on Arke's taskbar button, yellow while one waits for
+  your answer (#895).
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 
