@@ -2,6 +2,14 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.1 (2027-01-01)
+
+### Korrekturen
+
+- Plugin-Panels wechseln jetzt mit Tab und Umschalt+Tab zwischen Feldern und Schaltflächen, behalten während einer laufenden Aktion gemachte Änderungen und löschen gespeicherte Werte für Felder, die ein Plugin nicht mehr hat. Entlaufene Wasm-Plugins werden gestoppt statt zu hängen, zurückgegebener Paneltext ist auf 64 KiB begrenzt, Aktionen ignorieren unbekannte Feldschlüssel, bei doppelten Feldern gilt der erste Eintrag, und nach dem Schließen eines Panels kopiert eine verspätet fertige Aktion nicht mehr in die Zwischenablage.
+- Ordnerübergreifende Suchen ignorieren jetzt einen gewählten Ordner, der in einem anderen gewählten Ordner liegt, damit Dateien nicht doppelt erscheinen, und eine Suche in einem einzelnen gewählten Ordner zeigt für jedes Ergebnis den vollständigen Pfad. Gespeicherte ordnerübergreifende Suchen werden beim Laden ebenso bereinigt.
+- Linux：Die Bibliotheken für den Desktop-Session-Bus (zbus und zvariant) wurden auf Versionen mit Korrekturen für mehrere Denial-of-Service-Probleme aktualisiert.
+
 ## 0.16.0 (2026-12-30)
 
 ### Funktionen

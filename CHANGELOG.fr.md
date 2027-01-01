@@ -2,6 +2,14 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.1 (2027-01-01)
+
+### Corrections
+
+- Les panneaux de plugins passent désormais d’un champ ou bouton à l’autre avec Tab et Maj+Tab, conservent les modifications faites pendant l’exécution d’une action et effacent les valeurs enregistrées des champs qu’un plugin n’a plus. Les plugins Wasm en boucle s’arrêtent au lieu de rester bloqués, le texte renvoyé par le panneau est limité à 64 KiB, les actions ignorent les clés de champ inconnues et les champs en double gardent la première entrée, et fermer un panneau empêche une action tardive de copier dans le presse-papiers.
+- Les recherches multi-dossiers ignorent désormais un dossier choisi situé dans un autre dossier choisi, pour que les fichiers n’apparaissent pas deux fois, et une recherche dans un seul dossier choisi affiche l’emplacement complet de chaque résultat. Les recherches multi-dossiers enregistrées sont nettoyées de la même façon au chargement.
+- Linux：Les bibliothèques qu’Arke utilise pour le bus de session du bureau (zbus et zvariant) ont été mises à jour vers des versions corrigeant plusieurs problèmes de déni de service.
+
 ## 0.16.0 (2026-12-30)
 
 ### Nouveautés

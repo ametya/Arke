@@ -2,6 +2,14 @@
 
 Generado por `cargo xtask version` a partir de los archivos de `.changeset/`; la versión inglesa es [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.1 (2027-01-01)
+
+### Correcciones
+
+- Los paneles de plugins ahora se mueven entre campos y botones con Tab y Mayús+Tab, conservan los cambios hechos mientras se ejecuta una acción y borran los valores guardados de campos que un plugin ya no tiene. Los plugins Wasm desbocados se detienen en vez de colgarse, el texto devuelto del panel se limita a 64 KiB, las acciones ignoran claves de campo desconocidas y los campos duplicados conservan la primera entrada, y cerrar un panel impide que una acción tardía copie al portapapeles.
+- Las búsquedas entre carpetas ahora ignoran una carpeta elegida que esté dentro de otra elegida, para que los archivos no aparezcan dos veces, y una búsqueda en una sola carpeta elegida muestra la ubicación completa de cada resultado. Las búsquedas guardadas entre carpetas se limpian del mismo modo al cargarse.
+- Linux：Se actualizaron las bibliotecas que Arke usa para el bus de sesión del escritorio (zbus y zvariant) a versiones que corrigen varios problemas de denegación de servicio.
+
 ## 0.16.0 (2026-12-30)
 
 ### Novedades
