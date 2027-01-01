@@ -24,8 +24,10 @@ use arke_core::archive_path::{ArchivePath, in_archive};
 use arke_core::archive_service::{ArchiveConfig, Archives, Job, Question, TakeError};
 use arke_core::failure::FailReason;
 use arke_core::site::{Site, off_disk, site_of};
+#[cfg(any(windows, test))]
+use arke_remote::RemoteError;
+use arke_remote::Remotes;
 use arke_remote::hub::local_name;
-use arke_remote::{RemoteError, Remotes};
 use parking_lot::Mutex;
 
 use super::{RemoteShell, StageGuard, all_on_disk, on_disk, stage_dir};
@@ -112,6 +114,7 @@ pub(super) fn place_of(path: &Path) -> Option<ArchivePath> {
 }
 
 /// What reading for another program says when an archive doesn't give it.
+#[cfg(any(windows, test))]
 pub(super) fn as_remote(error: TakeError) -> RemoteError {
     match error {
         TakeError::Cancelled => RemoteError::Cancelled,

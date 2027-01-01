@@ -13,17 +13,23 @@ use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
 use super::search_select::Fresh;
 use super::{Explorer, similar};
 
-/// The folders a `Folders` search walks: archives aren't on the disk, and duplicates are walked
-/// once (by [`arke_core::path::same`]).
+/// The folders a `Folders` search walks: archives aren't on the disk, duplicates (by
+/// [`arke_core::path::same`]) are walked once, and a folder inside another chosen one is dropped
+/// so no file is found twice.
 pub(super) fn search_folders(folders: &[PathBuf]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for folder in folders {
         if arke_core::archive_path::in_archive(folder) {
             continue;
         }
-        if !out.iter().any(|other| arke_core::path::same(other, folder)) {
-            out.push(folder.clone());
+        if out
+            .iter()
+            .any(|other| arke_core::path::is_within(folder, other))
+        {
+            continue;
         }
+        out.retain(|other| !arke_core::path::is_within(other, folder));
+        out.push(folder.clone());
     }
     out
 }
@@ -350,5 +356,35 @@ impl Explorer {
             self.sync_search_pick();
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chosen folders keep one entry per folder and drop a folder inside another chosen one,
+    /// whichever comes first.
+    #[test]
+    fn chosen_folders_are_normalized() {
+        let (one, sub, two) = if cfg!(windows) {
+            (r"C:\one", r"C:\one\sub", r"C:\two")
+        } else {
+            ("/one", "/one/sub", "/two")
+        };
+        let (one, sub, two) = (PathBuf::from(one), PathBuf::from(sub), PathBuf::from(two));
+        assert_eq!(
+            search_folders(&[one.clone(), sub.clone(), two.clone()]),
+            [one.clone(), two.clone()]
+        );
+        assert_eq!(
+            search_folders(&[sub, one.clone(), two.clone()]),
+            [one.clone(), two.clone()],
+            "a parent chosen later replaces a child"
+        );
+        assert_eq!(
+            search_folders(&[one.clone(), one.clone(), two.clone()]),
+            [one, two]
+        );
     }
 }

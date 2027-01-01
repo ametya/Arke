@@ -197,7 +197,7 @@ impl IndexSet {
         self.parts()
             .iter()
             .map(|p| p.checkpoint_writes())
-            .fold((0, 0), |(n, b), (pn, pb)| (n + pn, b + pb))
+            .fold((0, 0), |(n, b), (part_n, part_b)| (n + part_n, b + part_b))
     }
 
     /// [`IndexService::drives_changed`] for every drive.

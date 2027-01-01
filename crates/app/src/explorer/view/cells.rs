@@ -604,8 +604,9 @@ pub(crate) fn location_box(width: Pixels) -> gpui::Div {
         .text_ellipsis_middle()
 }
 
-/// Where a search hit is, as its Location column shows it. `base` is the folder searched when
-/// that isn't the one shown ("Search in this folder").
+/// Where a search hit is, as its Location column shows it. `base` is the folder hits are
+/// relative to when it isn't the folder shown ("Search in this folder", or a single chosen
+/// folder).
 pub(in crate::explorer) fn hit_location(base: Option<&Path>, hit: &arke_core::SearchHit) -> String {
     let parent = Path::new(&*hit.rel)
         .parent()
@@ -733,6 +734,30 @@ pub(super) fn cloud_badge(
                     .text_color(color),
             ),
     )
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::hit_location;
+    use arke_core::{Entry, EntryKind, SearchHit};
+    use std::path::Path;
+    use std::sync::Arc;
+
+    /// A base passed for a single chosen folder makes the Location show the full path.
+    #[test]
+    fn full_location_with_a_chosen_folder_base() {
+        let (base, rel, expected) = if cfg!(windows) {
+            (Path::new(r"C:\one"), r"docs\report.txt", r"C:\one\docs")
+        } else {
+            (Path::new("/one"), "docs/report.txt", "/one/docs")
+        };
+        let hit = SearchHit {
+            rel: Arc::from(rel),
+            entry: Entry::new("report.txt", EntryKind::File, 1, None, 0),
+            snippet: None,
+        };
+        assert_eq!(hit_location(Some(base), &hit), expected);
+    }
 }
 
 #[cfg(test)]

@@ -83,15 +83,17 @@ return {
 
 `fields` is optional: each entry needs a `key`; `label` defaults to the key, `kind` is `"text"`
 (default) or `"toggle"`, and `value` is a string or bool (text defaults to `""`, toggle to `false`).
-`buttons` entries have a `label` and an `action`; a Lua panel with buttons must define the top-level
-`panel_action` function.
+Duplicate field keys keep the first entry. `buttons` entries have a `label` and an `action`; a Lua
+panel with buttons must define the top-level `panel_action` function.
 
 `panel_action(ctx)` receives `ctx.action` (the button's action), `ctx.values` (each field's value as
 a string or bool according to its kind), `ctx.paths = {}` and `ctx.folder = ""`. The same `arke`
 table (`toast`, `copy`, `read`, `list`) is available. It may return a string (the new body) or a
-table `{ body = "...", values = { key = value } }` (either key optional; returned values update the
-fields and are saved). `arke.toast` lines show as the panel's status and `arke.copy` copies through
-the shell. The action runs on a worker thread, with the same instruction limit as `run`.
+table `{ body = "...", values = { key = value } }` (either key optional; returned values for known
+fields update the fields and are saved, unknown keys are ignored, and returned text longer than
+64 KiB is cut). Values the user edits while the action runs are kept over returned ones.
+`arke.toast` lines show as the panel's status and `arke.copy` copies through the shell. The action
+runs on a worker thread, with the same instruction limit as `run`.
 
 The panel opens from Settings › Plugins; it does not run while Settings is drawn, and a panel-only
 plugin appears in Settings › Plugins, not in the context menu. Field values are stored as plain text
@@ -136,7 +138,8 @@ button is pressed, Arke runs the `.wasm` with no selected paths, an empty `ARKE_
 each field key to a string or bool according to its kind. The program's trimmed output becomes the
 new panel body; Wasm actions have no status lines and cannot return updated field values. A panel
 with only `title` and `body` is static. Without a sidecar, a `.wasm` command applies to files and
-is named after the file.
+is named after the file. Runaway Wasm programs are stopped by a fuel limit, as Lua plugins are by
+their instruction limit.
 
 ## What plugins cannot do
 

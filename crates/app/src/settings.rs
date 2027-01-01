@@ -870,16 +870,19 @@ fn same_folder_set(a: &[PathBuf], b: &[PathBuf]) -> bool {
             .all(|folder| b.iter().any(|other| arke_core::path::same(folder, other)))
 }
 
-/// `folders` without duplicates (by [`arke_core::path::same`]), keeping their order.
+/// `folders` without duplicates (by [`arke_core::path::same`]) or folders inside another
+/// chosen one, keeping their order.
 fn dedup_folders(folders: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for folder in folders {
-        if !out
+        if out
             .iter()
-            .any(|other| arke_core::path::same(other, &folder))
+            .any(|other| arke_core::path::is_within(&folder, other))
         {
-            out.push(folder);
+            continue;
         }
+        out.retain(|other| !arke_core::path::is_within(other, &folder));
+        out.push(folder);
     }
     out
 }
@@ -1449,11 +1452,18 @@ const NET_PLACES_REMOVED_MAX: usize = 100;
 impl Settings {
     /// Saved whole-PC searches, stored in the forward-compatible settings map.
     pub(crate) fn saved_searches(&self) -> Vec<SavedSearch> {
-        self.other
+        let mut saved: Vec<SavedSearch> = self
+            .other
             .get("saved_searches")
             .cloned()
             .and_then(|value| serde_json::from_value(value).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for search in &mut saved {
+            if search.scope == crate::explorer::scope::Scope::Folders {
+                search.folders = dedup_folders(std::mem::take(&mut search.folders));
+            }
+        }
+        saved
     }
 
     /// Adds a search, keeping one entry per query, scope, folder and chosen folders, and moving
@@ -2702,6 +2712,38 @@ mod tests {
         let json = serde_json::to_value(&settings).unwrap();
         let loaded: Settings = serde_json::from_value(json).unwrap();
         assert_eq!(loaded.saved_searches(), settings.saved_searches());
+
+        // A folder inside another chosen one is dropped, and saved entries with both are
+        // normalized on load.
+        let (work, reports, docs) = if cfg!(windows) {
+            (r"C:\Work", r"C:\Work\Reports", r"C:\Docs")
+        } else {
+            ("/work", "/work/reports", "/docs")
+        };
+        let (work, reports, docs) = (
+            PathBuf::from(work),
+            PathBuf::from(reports),
+            PathBuf::from(docs),
+        );
+        let mut nested = Settings::default();
+        nested.save_search(
+            "nested".into(),
+            Scope::Folders,
+            None,
+            vec![work.clone(), reports.clone(), docs.clone()],
+        );
+        assert_eq!(
+            nested.saved_searches()[0].folders,
+            [work.clone(), docs.clone()]
+        );
+        nested.other.insert(
+            "saved_searches".into(),
+            serde_json::json!([
+                { "name": "old", "query": "report", "scope": "folders",
+                  "folders": [reports, work, docs] }
+            ]),
+        );
+        assert_eq!(nested.saved_searches()[0].folders, [work, docs]);
     }
 
     #[test]

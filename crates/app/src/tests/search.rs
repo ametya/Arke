@@ -715,6 +715,11 @@ fn cross_folder_saved_search_adds_folders_runs_and_reopens(cx: &mut TestAppConte
         let results = v.search.results.as_ref().unwrap();
         assert_eq!(results.root, PathBuf::new());
         assert_eq!(results.hits.len(), 2);
+        assert_eq!(
+            v.search_location_base(results),
+            None,
+            "several roots put full paths in the hits"
+        );
     });
 
     // Save it; the entry names both folders and its row key includes the folder set.
@@ -800,6 +805,86 @@ fn cross_folder_saved_search_adds_folders_runs_and_reopens(cx: &mut TestAppConte
         final_hits(v) == [r"C:\two\report-two.txt"]
     });
     assert_eq!(chosen(cx), [0, 1]);
+}
+
+/// A chosen-folders search with one folder shows full locations, like several folders do, and
+/// adding a folder inside a chosen one doesn't add it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn single_chosen_folder_shows_full_locations_and_ignores_contained_folders(
+    cx: &mut TestAppContext,
+) {
+    use crate::explorer::scope::{PanelItem, Scope};
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\one", vec![dir("docs")]);
+    fs.insert_dir(r"C:\one\docs", vec![file("report-one.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\one");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load one", loaded(r"C:\one"));
+    let chosen = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                v.panel_rows(cx)
+                    .into_iter()
+                    .flatten()
+                    .filter(|item| matches!(item, PanelItem::RemoveFolder(_)))
+                    .count()
+            })
+        })
+    };
+
+    // Into the panel and to the Folders scope; add the folder shown.
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-down right right");
+    cx.run_until_parked();
+    view.update(cx, |v, _| assert_eq!(v.scope(), Scope::Folders));
+    let add = cx
+        .debug_bounds("add-search-folder")
+        .expect("the Folders panel has Add this folder");
+    cx.simulate_click(add.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), 1);
+
+    // A folder inside a chosen one isn't added: its files are already searched.
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\one\docs"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load docs", loaded(r"C:\one\docs"));
+    cx.dispatch_action(FocusFilter);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-down right right");
+    cx.run_until_parked();
+    let add = cx
+        .debug_bounds("add-search-folder")
+        .expect("the Folders panel has Add this folder");
+    cx.simulate_click(add.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        chosen(cx),
+        1,
+        "the folder inside the chosen one was not added"
+    );
+
+    // Search: one root keeps relative hits, but the Location column shows the full path.
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| v.keep_filter_focus(window, cx));
+    });
+    cx.simulate_input("report");
+    wait_until(cx, &view, "single folder searched", |v| {
+        final_hits(v) == [r"docs\report-one.txt"]
+    });
+    view.update(cx, |v, _| {
+        assert_eq!(v.scope(), Scope::Folders);
+        let results = v.search.results.as_ref().unwrap();
+        assert_eq!(results.root, PathBuf::from(r"C:\one"));
+        assert_eq!(
+            v.search_location_base(results),
+            Some(PathBuf::from(r"C:\one")),
+            "a single chosen folder is the base of its hits' locations"
+        );
+    });
 }
 
 /// #388: Ctrl+F from this PC or subfolders with the cursor in the box (and the scope strip open)

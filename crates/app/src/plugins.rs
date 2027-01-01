@@ -40,6 +40,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mlua::{Function, HookTriggers, Lua, Table, Value, VmState};
 
@@ -391,6 +392,24 @@ fn parse_toggle(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case("true")
 }
 
+/// Longest body, field value or status line a panel action may return; longer text is cut.
+const PANEL_TEXT_MAX: usize = 64 * 1024;
+
+/// At most this many `arke.toast` lines become a panel action's status.
+const PANEL_STATUS_LINES: usize = 100;
+
+fn capped_text(mut text: String) -> String {
+    if text.len() <= PANEL_TEXT_MAX {
+        return text;
+    }
+    let mut end = PANEL_TEXT_MAX;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    text
+}
+
 fn bool_string(on: bool) -> String {
     if on {
         "true".to_owned()
@@ -435,6 +454,7 @@ fn run_lua_panel_action(
     action: &str,
     values: &[(String, String)],
     shell: Arc<dyn Shell>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<PanelActionOut, String> {
     let source = std::fs::read_to_string(&plugin.path)
         .map_err(|err| format!("{}: {err}", plugin.path.display()))?;
@@ -484,14 +504,20 @@ fn run_lua_panel_action(
         .call(ctx)
         .map_err(|err| format!("{}: {err}", plugin.label))?;
     let mut result = PanelActionOut {
-        status: out.borrow().messages.clone(),
+        status: out
+            .borrow()
+            .messages
+            .iter()
+            .take(PANEL_STATUS_LINES)
+            .map(|line| capped_text(line.clone()))
+            .collect(),
         ..PanelActionOut::default()
     };
     match returned {
-        Value::String(text) => result.body = Some(text.to_string_lossy()),
+        Value::String(text) => result.body = Some(capped_text(text.to_string_lossy())),
         Value::Table(returned) => {
             if let Ok(Some(body)) = returned.get::<Option<String>>("body") {
-                result.body = Some(body);
+                result.body = Some(capped_text(body));
             }
             if let Ok(Some(values)) = returned.get::<Option<Table>>("values") {
                 for pair in values.pairs::<Value, Value>() {
@@ -501,13 +527,16 @@ fn run_lua_panel_action(
                     let Some(key) = key.as_string().map(mlua::String::to_string_lossy) else {
                         continue;
                     };
+                    let Some(kind) = field_kind(plugin, &key) else {
+                        continue;
+                    };
                     let converted = match value {
                         Value::String(text) => {
                             let text = text.to_string_lossy();
-                            if field_kind(plugin, &key) == Some(FieldKind::Toggle) {
+                            if kind == FieldKind::Toggle {
                                 bool_string(parse_toggle(&text))
                             } else {
-                                text
+                                capped_text(text)
                             }
                         }
                         Value::Boolean(on) => bool_string(on),
@@ -519,7 +548,9 @@ fn run_lua_panel_action(
         }
         _ => {}
     }
-    if let Some(text) = out.borrow().copied.clone() {
+    if let Some(text) = out.borrow().copied.clone()
+        && !cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+    {
         shell
             .set_clipboard_text(&text)
             .map_err(|err| format!("{}: cannot copy: {err}", plugin.label))?;
@@ -547,27 +578,41 @@ fn run_wasm_panel_action(
     let values = panel_values_json(plugin, values);
     let output = run_wasm_with(plugin, &[], Path::new(""), Some((action, &values)))?;
     Ok(PanelActionOut {
-        body: Some(output.trim().to_owned()),
+        body: Some(capped_text(output.trim().to_owned())),
         ..PanelActionOut::default()
     })
 }
 
 /// Runs a panel button's action on a worker thread: returns the new body, changed field values
-/// and status lines; `arke.copy` goes to the clipboard through `shell`.
-pub(crate) fn run_panel_action(
+/// and status lines; `arke.copy` goes to the clipboard through `shell`. When `cancel` is set
+/// meanwhile, a finishing action leaves the clipboard alone.
+pub(crate) fn run_panel_action_until(
     plugin: &Plugin,
     action: &str,
     values: &[(String, String)],
     shell: Arc<dyn Shell>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<PanelActionOut, String> {
     match plugin.kind {
-        Kind::Lua => run_lua_panel_action(plugin, action, values, shell),
+        Kind::Lua => run_lua_panel_action(plugin, action, values, shell, cancel),
         Kind::Wasm => run_wasm_panel_action(plugin, action, values),
     }
 }
 
 fn run_wasm(plugin: &Plugin, paths: &[PathBuf], folder: &Path) -> Result<String, String> {
     run_wasm_with(plugin, paths, folder, None)
+}
+
+/// Fuel for a Wasm plugin, comparable to the Lua instruction guard above. Running out stops a
+/// runaway loop instead of spinning its worker thread forever.
+const WASM_FUEL: u64 = 50_000_000;
+
+fn wasm_error(plugin: &Plugin, err: wasmi::Error) -> String {
+    if matches!(err.as_trap_code(), Some(wasmi::TrapCode::OutOfFuel)) {
+        format!("{}: plugin ran too long", plugin.label)
+    } else {
+        format!("{}: {err}", plugin.label)
+    }
 }
 
 fn run_wasm_with(
@@ -581,7 +626,9 @@ fn run_wasm_with(
 
     let bytes =
         std::fs::read(&plugin.path).map_err(|err| format!("{}: {err}", plugin.path.display()))?;
-    let engine = wasmi::Engine::default();
+    let mut config = wasmi::Config::default();
+    config.consume_fuel(true);
+    let engine = wasmi::Engine::new(&config);
     let module = wasmi::Module::new(&engine, &bytes[..])
         .map_err(|err| format!("{}: {err}", plugin.label))?;
     let stdout = WritePipe::new_in_memory();
@@ -606,18 +653,21 @@ fn run_wasm_with(
     builder.stdout(Box::new(stdout.clone()));
     let ctx = builder.build();
     let mut store = wasmi::Store::new(&engine, ctx);
+    store
+        .set_fuel(WASM_FUEL)
+        .map_err(|err| format!("{}: {err}", plugin.label))?;
     let mut linker = wasmi::Linker::new(&engine);
     wasmi_wasi::sync::add_to_linker(&mut linker, |ctx| ctx)
         .map_err(|err| format!("{}: {err}", plugin.label))?;
     let instance = linker
         .instantiate_and_start(&mut store, &module)
-        .map_err(|err| format!("{}: {err}", plugin.label))?;
+        .map_err(|err| wasm_error(plugin, err))?;
     // WASI commands export `_start`; it is not the module's start section, so call it here as
     // `wasmtime run` did.
     if let Ok(start) = instance.get_typed_func::<(), ()>(&store, "_start") {
         start
             .call(&mut store, ())
-            .map_err(|err| format!("{}: {err}", plugin.label))?;
+            .map_err(|err| wasm_error(plugin, err))?;
     }
     drop(store);
     let bytes = stdout
@@ -858,6 +908,9 @@ fn lua_panel_fields(panel: &Table) -> Vec<PanelField> {
             (FieldKind::Text, Some(Value::String(text))) => text.to_string_lossy(),
             (FieldKind::Text, _) => String::new(),
         };
+        if out.iter().any(|field: &PanelField| field.key == key) {
+            continue;
+        }
         out.push(PanelField {
             key,
             label,
@@ -937,6 +990,9 @@ fn json_panel_fields(value: Option<&serde_json::Value>) -> Vec<PanelField> {
             (FieldKind::Text, Some(serde_json::Value::String(text))) => text.clone(),
             (FieldKind::Text, _) => String::new(),
         };
+        if out.iter().any(|field: &PanelField| field.key == key) {
+            continue;
+        }
         out.push(PanelField {
             key,
             label,
@@ -984,6 +1040,15 @@ mod tests {
             std::fs::write(dir.path().join(name), text).unwrap();
         }
         dir
+    }
+
+    fn run_panel_action(
+        plugin: &Plugin,
+        action: &str,
+        values: &[(String, String)],
+        shell: Arc<dyn Shell>,
+    ) -> Result<PanelActionOut, String> {
+        run_panel_action_until(plugin, action, values, shell, None)
     }
 
     #[test]
@@ -1066,6 +1131,7 @@ mod tests {
                         { key = "loud", label = "Loud", kind = "toggle", value = true },
                         { key = "empty", label = "Empty" },
                         { key = "quiet", kind = "toggle" },
+                        { key = "name", label = "Again", value = "Dup" },
                         { label = "No key" },
                         "not a table",
                     },
@@ -1296,7 +1362,7 @@ mod tests {
             ("greeter.wasm", ""),
             (
                 "greeter.json",
-                r#"{"label":"Greeter","panel":{"title":"Greet","body":"Ready","fields":[{"key":"name","label":"Name","kind":"text","value":"World"},{"key":"loud","label":"Loud","kind":"toggle","value":true},{"key":"quiet","kind":"toggle"},{"label":"No key"}],"buttons":[{"label":"Say","action":"say"},{"action":"reset"},{"label":"No action"}]}}"#,
+                r#"{"label":"Greeter","panel":{"title":"Greet","body":"Ready","fields":[{"key":"name","label":"Name","kind":"text","value":"World"},{"key":"loud","label":"Loud","kind":"toggle","value":true},{"key":"quiet","kind":"toggle"},{"key":"name","label":"Again","value":"Dup"},{"label":"No key"}],"buttons":[{"label":"Say","action":"say"},{"action":"reset"},{"label":"No action"}]}}"#,
             ),
         ]);
         let plugins = load_from(dir.path());
@@ -1386,6 +1452,74 @@ mod tests {
     }
 
     #[test]
+    fn a_lua_panel_action_ignores_unknown_keys_and_caps_text() {
+        let dir = plugin_dir(&[(
+            "caps.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Caps",
+                    body = "Start",
+                    fields = { { key = "name", kind = "text", value = "" } },
+                    buttons = { { label = "Go", action = "go" } },
+                },
+                panel_action = function()
+                    local long = string.rep("x", 70000)
+                    arke.toast(long)
+                    return {
+                        body = long,
+                        values = { name = long, typo = long },
+                    }
+                end,
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let out = run_panel_action(
+            &plugins[0],
+            "go",
+            &[],
+            Arc::new(crate::tests::FakeShell::default()),
+        )
+        .unwrap();
+        assert_eq!(out.body.as_deref().map(str::len), Some(PANEL_TEXT_MAX));
+        assert_eq!(
+            out.values,
+            [("name".to_owned(), "x".repeat(PANEL_TEXT_MAX))]
+        );
+        assert_eq!(out.status[0].len(), PANEL_TEXT_MAX);
+    }
+
+    #[test]
+    fn a_cancelled_lua_panel_action_does_not_copy() {
+        let dir = plugin_dir(&[(
+            "copy.lua",
+            r#"
+            return {
+                panel = {
+                    title = "Copy",
+                    body = "Press",
+                    buttons = { { label = "Copy", action = "copy" } },
+                },
+                panel_action = function()
+                    arke.copy("late")
+                    return "done"
+                end,
+            }
+            "#,
+        )]);
+        let plugins = load_from(dir.path());
+        assert_eq!(plugins.len(), 1);
+        let shell = Arc::new(crate::tests::FakeShell::default());
+        let concrete = Arc::clone(&shell);
+        let shell_dyn: Arc<dyn Shell> = concrete;
+        let cancel = AtomicBool::new(true);
+        let _ = run_panel_action_until(&plugins[0], "copy", &[], shell_dyn, Some(&cancel)).unwrap();
+        assert_eq!(shell.text_on_clipboard(), None);
+    }
+
+    #[test]
     fn a_runaway_script_is_stopped() {
         let dir = plugin_dir(&[(
             "spin.lua",
@@ -1430,6 +1564,36 @@ mod tests {
             run_wasm(&plugin, &[], Path::new(r"C:\work")),
             Ok(String::new())
         );
+    }
+
+    #[test]
+    fn a_runaway_wasm_plugin_is_stopped() {
+        // (module (func (export "_start") (loop $l (br $l))))
+        const LOOP_START: &[u8] = &[
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, // magic and version
+            0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type: () -> ()
+            0x03, 0x02, 0x01, 0x00, // function 0 uses type 0
+            0x07, 0x0a, 0x01, 0x06, b'_', b's', b't', b'a', b'r', b't', 0x00,
+            0x00, // export _start
+            0x0a, 0x09, 0x01, 0x07, 0x00, 0x03, 0x40, 0x0c, 0x00, 0x0b,
+            0x0b, // code: loop, br 0, end loop, end
+        ];
+        let dir = plugin_dir(&[]);
+        let path = dir.path().join("spin.wasm");
+        std::fs::write(&path, LOOP_START).unwrap();
+        let plugin = Plugin {
+            index: 0,
+            path,
+            label: "Spin".into(),
+            description: None,
+            kind: Kind::Wasm,
+            command: true,
+            extensions: Vec::new(),
+            folders: false,
+            panel: None,
+        };
+        let err = run_wasm(&plugin, &[], Path::new(r"C:\work")).unwrap_err();
+        assert!(err.contains("too long"), "{err}");
     }
 
     #[test]

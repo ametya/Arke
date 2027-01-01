@@ -1345,8 +1345,8 @@ impl Explorer {
         };
         let shell = Arc::clone(&self.services.shell);
         let cursor = self.search.cursor;
-        // "Search in this folder": locations start at that folder, below the folder shown.
-        let base = self.search_in_name().map(PathBuf::from);
+        // "Search in this folder" or a single chosen folder: locations start at that folder.
+        let base = self.search_location_base(&results);
         // "Similar results" (#396) is a row between hits, not a hit.
         let similar = self.similar_row();
         let at = similar.map(|(at, _)| at);

@@ -667,7 +667,7 @@ impl Explorer {
     ) -> Option<Vec<Pixels>> {
         let results = self.search.results.as_ref()?;
         let mut widths = Vec::new();
-        let base = self.search_in_name().map(std::path::PathBuf::from);
+        let base = self.search_location_base(results);
         // "Similar results" is a row of its own (`explorer/similar.rs`), not a hit.
         let similar = self.similar_row().map(|(at, _)| at);
         for row in self.rows_on_screen(&self.search.scroll) {

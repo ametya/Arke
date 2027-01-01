@@ -6,7 +6,7 @@
 //!   alongside ([`crate::index::TreeItem::kept`]): what it is comes back from the index.
 //! - Any other item (listed from the disk, changed since the index was built, found by a content
 //!   search) is kept as a small record, its name in one text shared by all of them.
-//! - Each folder's path below the root is in that text once, for all the items in it.
+//! - Each folder's path below the root is kept once, shared by all the items in it.
 //!
 //! The hits the list shows ([`SearchHit`]) are made from these when results are sent, at most
 //! [`super::MAX_HITS`] at a time, and the ones made for the last results are reused.
@@ -80,15 +80,25 @@ struct Store {
     /// The names of the [`Self::listed`] items and the folders' paths, one after another.
     text: String,
     /// Each folder's path below the root with the separator after it (empty for the root).
-    folders: Vec<Span>,
+    folders: Vec<Arc<str>>,
+    /// Where each prefix is in [`Self::folders`], so concurrent walkers don't add it twice.
+    /// Its keys share the strings in [`Self::folders`].
+    folder_ids: HashMap<Arc<str>, u32>,
     listed: Vec<Listed>,
     /// Ids in [`Self::index`].
     indexed: Vec<u32>,
     /// Where in [`Self::indexed`] each folder's items start, with the folder: they come folder by
     /// folder, so this is far shorter than the items.
     runs: Vec<(u32, u32)>,
+    /// The folder of every indexed item, used instead of [`Self::runs`] when concurrent walkers
+    /// interleave folders so runs would be one per item.
+    indexed_folders: Vec<u32>,
     extra: HashMap<Kept, Extra>,
 }
+
+/// How many folder runs an indexed list may have, when they outnumber its items, before each
+/// item keeps its folder directly instead.
+const RUNS_BEFORE_DENSE: usize = 16;
 
 impl Store {
     fn text(&self, span: Span) -> &str {
@@ -104,36 +114,77 @@ impl Store {
         Some(Span { at, len })
     }
 
-    /// The folder `prefix` (its path with the separator after it): the last one when it is the
-    /// same, as the items of a folder come one after another.
-    fn folder(&mut self, prefix: &str) -> Option<u32> {
-        if let Some(&last) = self.folders.last()
-            && self.text(last) == prefix
-        {
-            return u32::try_from(self.folders.len() - 1).ok();
+    /// The folder `prefix` (its path with the separator after it), and the bytes added for it
+    /// when it wasn't kept yet. The prefix is shared by every item in that folder, whichever
+    /// walker found it.
+    fn folder(&mut self, prefix: &str) -> Option<(u32, usize)> {
+        if let Some(&id) = self.folder_ids.get(prefix) {
+            return Some((id, 0));
         }
-        let span = self.add_text(prefix)?;
-        self.folders.push(span);
-        u32::try_from(self.folders.len() - 1).ok()
+        let id = u32::try_from(self.folders.len()).ok()?;
+        let bytes = prefix.len() + size_of::<Arc<str>>() * 2;
+        let prefix: Arc<str> = Arc::from(prefix);
+        self.folder_ids.insert(Arc::clone(&prefix), id);
+        self.folders.push(prefix);
+        Some((id, bytes))
     }
 
-    /// The prefix of the folder of `indexed` item `at`.
-    fn run_folder(&self, at: usize) -> Option<&str> {
+    /// Appends indexed item `id` in `folder`; returns the bytes added for its run or folder.
+    fn push_indexed(&mut self, folder: u32, id: u32) -> Option<usize> {
+        let at = self.indexed.len();
+        if !self.indexed_folders.is_empty() {
+            self.indexed_folders.push(folder);
+            self.indexed.push(id);
+            return Some(size_of::<u32>());
+        }
+        if self.runs.last().is_none_or(|&(_, last)| last != folder) {
+            // Interleaved walkers would append a run per item: switch to keeping each item's
+            // folder once runs stop being far shorter than the items.
+            if self.runs.len() >= RUNS_BEFORE_DENSE && self.runs.len() * 2 >= at {
+                let mut dense = Vec::with_capacity(at + 1);
+                for (i, &(start, run_folder)) in self.runs.iter().enumerate() {
+                    let end = self.runs.get(i + 1).map_or(at, |&(s, _)| s as usize);
+                    dense.extend(std::iter::repeat_n(
+                        run_folder,
+                        end.saturating_sub(start as usize),
+                    ));
+                }
+                dense.push(folder);
+                self.indexed_folders = dense;
+                self.runs.clear();
+                self.indexed.push(id);
+                return Some(size_of::<u32>() * self.indexed_folders.len());
+            }
+            let start = u32::try_from(at).ok()?;
+            self.runs.push((start, folder));
+            self.indexed.push(id);
+            return Some(size_of::<(u32, u32)>());
+        }
+        self.indexed.push(id);
+        Some(0)
+    }
+
+    /// The folder of `indexed` item `at`.
+    fn indexed_folder(&self, at: usize) -> Option<u32> {
+        if !self.indexed_folders.is_empty() {
+            return self.indexed_folders.get(at).copied();
+        }
         let run = self
             .runs
             .partition_point(|&(start, _)| start as usize <= at)
             .checked_sub(1)?;
-        let folder = *self.folders.get(self.runs[run].1 as usize)?;
-        Some(self.text(folder))
+        self.runs.get(run).map(|&(_, folder)| folder)
     }
 
     /// The hit for `kept`.
     fn hit(&self, kept: Kept) -> Option<SearchHit> {
         let extra = self.extra.get(&kept);
         let (in_index, at) = kept.place();
-        let (prefix, mut entry) = if in_index {
+        let (prefix, mut entry): (&str, Entry) = if in_index {
             let id = *self.indexed.get(at)?;
-            (self.run_folder(at)?, self.index.as_ref()?.entry_of(id)?)
+            let folder = self.indexed_folder(at)?;
+            let prefix = self.folders.get(folder as usize)?.as_ref();
+            (prefix, self.index.as_ref()?.entry_of(id)?)
         } else {
             let item = self.listed.get(at)?;
             let entry = Entry::new(
@@ -145,7 +196,7 @@ impl Store {
             )
             .with_created(time_of(item.created))
             .with_mode(item.mode);
-            (self.text(*self.folders.get(item.folder as usize)?), entry)
+            (self.folders.get(item.folder as usize)?.as_ref(), entry)
         };
         entry.shown = extra.and_then(|e| e.shown.clone());
         let mut rel = String::with_capacity(prefix.len() + entry.name.len());
@@ -192,7 +243,7 @@ impl Found {
     ) -> Option<Kept> {
         let mut store = self.store.write();
         let kept = Kept::at(store.listed.len(), false)?;
-        let folder = store.folder(prefix)?;
+        let (folder, folder_bytes) = store.folder(prefix)?;
         let name = store.add_text(&entry.name)?;
         store.listed.push(Listed {
             folder,
@@ -215,6 +266,7 @@ impl Found {
         }
         drop(store);
         self.count(size_of::<Listed>() + entry.name.len());
+        self.count_bytes(folder_bytes);
         Some(kept)
     }
 
@@ -241,13 +293,11 @@ impl Found {
         }
         let at = store.indexed.len();
         let kept = Kept::at(at, true)?;
-        let folder = store.folder(prefix)?;
-        if store.runs.last().is_none_or(|&(_, last)| last != folder) {
-            store.runs.push((u32::try_from(at).ok()?, folder));
-        }
-        store.indexed.push(id);
+        let (folder, folder_bytes) = store.folder(prefix)?;
+        let indexed_bytes = store.push_indexed(folder, id)?;
         drop(store);
         self.count(size_of::<u32>());
+        self.count_bytes(folder_bytes + indexed_bytes);
         Some(kept)
     }
 
@@ -281,9 +331,11 @@ impl Found {
         let mut store = self.store.write();
         store.text.shrink_to_fit();
         store.folders.shrink_to_fit();
+        store.folder_ids.shrink_to_fit();
         store.listed.shrink_to_fit();
         store.indexed.shrink_to_fit();
         store.runs.shrink_to_fit();
+        store.indexed_folders.shrink_to_fit();
     }
 
     /// Counts an item kept and `bytes` it takes (here, or in the matcher).
@@ -431,6 +483,43 @@ mod tests {
         assert_eq!(made.len(), 1);
     }
 
+    /// Folders are shared by prefix, and interleaved walkers switch from runs to one folder per
+    /// indexed item instead of a run per item.
+    #[test]
+    fn interleaved_folders_keep_one_prefix_and_bounded_runs() {
+        let mut store = Store::default();
+        let (a, _) = store.folder(r"C:\a\").unwrap();
+        let (b, _) = store.folder(r"C:\b\").unwrap();
+        assert_eq!(store.folder(r"C:\a\").unwrap(), (a, 0));
+        assert_eq!(store.folders.len(), 2);
+        for i in 0..200u32 {
+            let folder = if i % 2 == 0 { a } else { b };
+            store.push_indexed(folder, i).unwrap();
+            assert_eq!(store.indexed_folder(i as usize), Some(folder));
+        }
+        assert_eq!(store.folders.len(), 2);
+        assert_eq!(&*store.folders[a as usize], r"C:\a\");
+        assert_eq!(&*store.folders[b as usize], r"C:\b\");
+        assert!(store.text.is_empty(), "folder paths live in `folders` once");
+        assert!(
+            store.runs.is_empty(),
+            "interleaved items keep folders directly"
+        );
+        assert_eq!(store.indexed_folders.len(), 200);
+        assert_eq!(store.indexed_folders[0], a);
+        assert_eq!(store.indexed_folders[1], b);
+
+        // Items still coming folder by folder stay in a short run list.
+        let mut sequential = Store::default();
+        let (a, _) = sequential.folder("docs\\").unwrap();
+        for i in 0..100u32 {
+            sequential.push_indexed(a, i).unwrap();
+            assert_eq!(sequential.indexed_folder(i as usize), Some(a));
+        }
+        assert_eq!(sequential.runs, [(0, a)]);
+        assert!(sequential.indexed_folders.is_empty());
+    }
+
     /// What a search keeps is counted for the problem report, and taken back when it ends.
     #[test]
     fn what_is_kept_is_counted_until_dropped() {
@@ -440,6 +529,25 @@ mod tests {
         found.count_bytes(10);
         assert_eq!(footprint.items(), 1);
         assert!(footprint.bytes() > 10);
+        // A folder's path is counted once, not again for each item in it.
+        let before = footprint.bytes();
+        found.keep_listed(
+            r"many\items\",
+            &Entry::new("a", EntryKind::File, 1, None, 0),
+            None,
+        );
+        let first = footprint.bytes() - before;
+        let before = footprint.bytes();
+        found.keep_listed(
+            r"many\items\",
+            &Entry::new("b", EntryKind::File, 1, None, 0),
+            None,
+        );
+        let second = footprint.bytes() - before;
+        assert!(
+            first > second,
+            "the folder path is counted once: {first} vs {second}"
+        );
         drop(found);
         assert_eq!((footprint.items(), footprint.bytes()), (0, 0));
     }

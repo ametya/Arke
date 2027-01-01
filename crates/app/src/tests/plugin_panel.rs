@@ -25,6 +25,19 @@ fn static_plugin(name: &str, panel: Panel) -> Plugin {
     }
 }
 
+/// Presses a key as the platform does: down and up, so key stops activate on release.
+fn press(cx: &mut VisualTestContext, key: &'static str) {
+    cx.simulate_keystrokes(key);
+    let keystroke = gpui::Keystroke::parse(key).unwrap();
+    cx.update(|window, cx| {
+        window.dispatch_event(
+            gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+}
+
 fn text_value(cx: &mut VisualTestContext, label: &str) -> String {
     let screen = Screen::read(cx);
     screen
@@ -121,6 +134,12 @@ fn an_editable_plugin_panel_edits_and_runs_actions(cx: &mut TestAppContext) {
                     settings
                         .plugin_panel_values
                         .insert("greeter.lua|name".into(), "Saved".into());
+                    settings
+                        .plugin_panel_values
+                        .insert("greeter.lua|old_field".into(), "Stale".into());
+                    settings
+                        .plugin_panel_values
+                        .insert("other.lua|name".into(), "Keep".into());
                 },
                 cx,
             );
@@ -133,6 +152,9 @@ fn an_editable_plugin_panel_edits_and_runs_actions(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(900.), px(800.)));
     screen::connect(cx);
     cx.run_until_parked();
+    let values = settings(cx).plugin_panel_values;
+    assert!(!values.contains_key("greeter.lua|old_field"));
+    assert_eq!(values.get("other.lua|name"), Some(&"Keep".to_owned()));
 
     for selector in [
         "plugin-panel-body",
@@ -205,6 +227,88 @@ fn an_editable_plugin_panel_edits_and_runs_actions(cx: &mut TestAppContext) {
 
     click_drawn(cx, "plugin-field name");
     cx.simulate_keystrokes("ctrl-w");
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+}
+
+#[gpui::test]
+fn tab_reaches_plugin_panel_fields_and_runs_its_action(cx: &mut TestAppContext) {
+    arke_core::fs::mark_ui_thread();
+    rust_i18n::set_locale("en");
+    cx.executor().allow_parking();
+    cx.update(crate::text_input::bind_keys);
+    cx.update(crate::explorer::bind_keys);
+    let dir = tempfile::Builder::new()
+        .prefix("arke-plugin-panel-keys-")
+        .tempdir()
+        .unwrap();
+    std::fs::write(
+        dir.path().join("keyboard.lua"),
+        r#"
+        return {
+            panel = {
+                title = "Keyboard",
+                body = "Start",
+                fields = {
+                    { key = "name", label = "Name", kind = "text", value = "World" },
+                    { key = "loud", label = "Loud", kind = "toggle", value = false },
+                },
+                buttons = { { label = "Say", action = "say" } },
+            },
+            panel_action = function(ctx)
+                return {
+                    body = "Ran " .. ctx.values.name .. " " .. tostring(ctx.values.loud),
+                    values = { loud = false },
+                }
+            end,
+        }
+        "#,
+    )
+    .unwrap();
+    let plugins = crate::plugins::load_from(dir.path());
+    assert_eq!(plugins.len(), 1);
+    let plugin = plugins[0].clone();
+    let shell = Arc::new(FakeShell::default());
+    let (_, cx) =
+        cx.add_window_view(|window, cx| PluginPanelWindow::new(plugin, shell, window, cx));
+    cx.simulate_resize(size(px(900.), px(800.)));
+    screen::connect(cx);
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Ada");
+    cx.run_until_parked();
+    assert_eq!(
+        settings(cx).plugin_panel_values.get("keyboard.lua|name"),
+        Some(&"Ada".to_owned())
+    );
+
+    cx.simulate_keystrokes("tab");
+    Screen::read(cx);
+    press(cx, "space");
+    assert_eq!(
+        settings(cx).plugin_panel_values.get("keyboard.lua|loud"),
+        Some(&"true".to_owned())
+    );
+
+    cx.simulate_keystrokes("shift-tab");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes("tab");
+    Screen::read(cx);
+    press(cx, "enter");
+    wait_screen(cx, "keyboard plugin action", |cx| {
+        let screen = Screen::read(cx);
+        screen
+            .labels("Label")
+            .iter()
+            .any(|label| label.contains("Ran Ada true"))
+    });
+    assert_eq!(
+        settings(cx).plugin_panel_values.get("keyboard.lua|loud"),
+        Some(&"false".to_owned())
+    );
+    cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(cx.windows().is_empty());
 }

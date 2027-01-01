@@ -2,11 +2,12 @@
 //! window of its own.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding,
-    Render, SharedString, Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle,
-    WindowOptions, actions, div, prelude::*, px, size, svg,
+    Render, ScrollHandle, SharedString, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowHandle, WindowOptions, actions, div, prelude::*, px, size, svg,
 };
 
 use crate::a11y::A11yExt as _;
@@ -24,7 +25,11 @@ actions!(
     plugin_panel,
     [
         /// Escape or Ctrl+W: close the window.
-        PluginPanelClose
+        PluginPanelClose,
+        /// Tab: the window's next control.
+        NextControl,
+        /// Shift+Tab: the window's previous control.
+        PrevControl
     ]
 );
 
@@ -38,6 +43,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", PluginPanelClose, Some(CONTEXT)),
         KeyBinding::new("ctrl-w", PluginPanelClose, Some(CONTEXT)),
+        KeyBinding::new("tab", NextControl, Some(CONTEXT)),
+        KeyBinding::new("shift-tab", PrevControl, Some(CONTEXT)),
     ]);
 }
 
@@ -97,13 +104,17 @@ fn sc(base: f32) -> f32 {
     f32::from(theme::scaled_px(base))
 }
 
-/// The Settings key for one field value: `"<plugin file name>|<field key>"`.
-fn panel_value_key(plugin: &Plugin, field_key: &str) -> String {
-    let file = plugin
+/// The plugin's file name, as stored panel values name it.
+fn panel_file_name(plugin: &Plugin) -> String {
+    plugin
         .path
         .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    format!("{file}|{field_key}")
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// The Settings key for one field value: `"<plugin file name>|<field key>"`.
+fn panel_value_key(plugin: &Plugin, field_key: &str) -> String {
+    format!("{}|{field_key}", panel_file_name(plugin))
 }
 
 fn toggle_on(value: &str) -> bool {
@@ -137,6 +148,51 @@ impl FieldState {
             Self::Text { key, .. } | Self::Toggle { key, .. } => key,
         }
     }
+
+    fn kind(&self) -> FieldKind {
+        match self {
+            Self::Text { .. } => FieldKind::Text,
+            Self::Toggle { .. } => FieldKind::Toggle,
+        }
+    }
+}
+
+fn value_for<'a>(values: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    values
+        .iter()
+        .rev()
+        .find(|(known, _)| known == key)
+        .map(|(_, value)| value.as_str())
+}
+
+/// The returned values an action may apply: only known fields, normalized by kind, and none the
+/// user changed while the action ran (the newer edit wins). A duplicate returned key keeps its
+/// last value.
+fn plan_action_values(
+    fields: &[(String, FieldKind)],
+    returned: Vec<(String, String)>,
+    before: &[(String, String)],
+    current: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (key, value) in returned {
+        let Some((_, kind)) = fields.iter().find(|(known, _)| known == &key) else {
+            continue;
+        };
+        let value = match kind {
+            FieldKind::Toggle => toggle_value(toggle_on(&value)),
+            FieldKind::Text => value,
+        };
+        if value_for(before, &key) != value_for(current, &key) {
+            continue;
+        }
+        if let Some((_, existing)) = out.iter_mut().find(|(known, _)| known == &key) {
+            *existing = value;
+        } else {
+            out.push((key, value));
+        }
+    }
+    out
 }
 
 struct StatusLine {
@@ -153,7 +209,11 @@ pub(crate) struct PluginPanelWindow {
     buttons: Vec<PanelButton>,
     status: Option<StatusLine>,
     busy: bool,
+    /// Field values when the running action started, to keep edits made meanwhile.
+    running_values: Option<Vec<(String, String)>>,
     focus: FocusHandle,
+    scroll: ScrollHandle,
+    cancel: Arc<AtomicBool>,
     tx: flume::Sender<Result<PanelActionOut, String>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -176,6 +236,7 @@ impl PluginPanelWindow {
             .settings
             .plugin_panel_values
             .clone();
+        Self::prune_stale_values(&plugin, &panel, &saved, cx);
         let mut fields = Vec::new();
         let mut subscriptions = Vec::new();
         for field in panel.fields {
@@ -225,7 +286,10 @@ impl PluginPanelWindow {
             buttons: panel.buttons,
             status: None,
             busy: false,
+            running_values: None,
             focus: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+            cancel: Arc::new(AtomicBool::new(false)),
             tx,
             _subscriptions: subscriptions,
         };
@@ -244,23 +308,66 @@ impl PluginPanelWindow {
         this
     }
 
-    fn save_value(&mut self, key: &str, value: String, cx: &mut Context<Self>) {
-        let full_key = panel_value_key(&self.plugin, key);
+    /// Removes saved values for fields this version of the plugin no longer has.
+    fn prune_stale_values(
+        plugin: &Plugin,
+        panel: &Panel,
+        saved: &std::collections::BTreeMap<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let file = panel_file_name(plugin);
+        if file.is_empty() {
+            return;
+        }
+        let known_keys: Vec<String> = panel
+            .fields
+            .iter()
+            .map(|field| panel_value_key(plugin, &field.key))
+            .collect();
+        let prefix = format!("{file}|");
+        let stale: Vec<String> = saved
+            .keys()
+            .filter(|key| key.starts_with(&prefix) && !known_keys.contains(key))
+            .cloned()
+            .collect();
+        if stale.is_empty() {
+            return;
+        }
         SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(
                 |settings| {
-                    settings.plugin_panel_values.insert(full_key, value);
+                    for key in stale {
+                        settings.plugin_panel_values.remove(&key);
+                    }
                 },
                 cx,
             );
         });
     }
 
-    fn normalize_value(&self, key: &str, value: String) -> String {
-        match self.fields.iter().find(|field| field.key() == key) {
-            Some(FieldState::Toggle { .. }) => toggle_value(toggle_on(&value)),
-            Some(FieldState::Text { .. }) | None => value,
+    fn save_value(&mut self, key: &str, value: String, cx: &mut Context<Self>) {
+        self.save_values(&[(key.to_owned(), value)], cx);
+    }
+
+    /// Saves several field values with one settings update.
+    fn save_values(&self, values: &[(String, String)], cx: &mut Context<Self>) {
+        if values.is_empty() {
+            return;
         }
+        let entries: Vec<(String, String)> = values
+            .iter()
+            .map(|(key, value)| (panel_value_key(&self.plugin, key), value.clone()))
+            .collect();
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |settings| {
+                    for (key, value) in entries {
+                        settings.plugin_panel_values.insert(key, value);
+                    }
+                },
+                cx,
+            );
+        });
     }
 
     fn apply_value(&mut self, key: &str, value: &str, cx: &mut Context<Self>) {
@@ -306,12 +413,20 @@ impl PluginPanelWindow {
         }
         self.busy = true;
         let values = self.current_values(cx);
+        self.running_values = Some(values.clone());
         let plugin = self.plugin.clone();
         let shell = Arc::clone(&self.shell);
         let action = action.to_owned();
+        let cancel = Arc::clone(&self.cancel);
         let tx = self.tx.clone();
         crate::explorer::spawn_thread("plugin-panel-action", move || {
-            let result = crate::plugins::run_panel_action(&plugin, &action, &values, shell);
+            let result = crate::plugins::run_panel_action_until(
+                &plugin,
+                &action,
+                &values,
+                shell,
+                Some(&cancel),
+            );
             let _ = tx.send(result);
         });
         cx.notify();
@@ -319,16 +434,24 @@ impl PluginPanelWindow {
 
     fn finish_action(&mut self, result: Result<PanelActionOut, String>, cx: &mut Context<Self>) {
         self.busy = false;
+        let before = self.running_values.take();
         match result {
             Ok(out) => {
                 if let Some(body) = out.body {
                     self.body = body;
                 }
-                for (key, value) in out.values {
-                    let value = self.normalize_value(&key, value);
-                    self.apply_value(&key, &value, cx);
-                    self.save_value(&key, value, cx);
+                let current = self.current_values(cx);
+                let before = before.unwrap_or_else(|| current.clone());
+                let fields: Vec<(String, FieldKind)> = self
+                    .fields
+                    .iter()
+                    .map(|field| (field.key().to_owned(), field.kind()))
+                    .collect();
+                let updates = plan_action_values(&fields, out.values, &before, &current);
+                for (key, value) in &updates {
+                    self.apply_value(key, value, cx);
                 }
+                self.save_values(&updates, cx);
                 self.status = if out.status.is_empty() {
                     None
                 } else {
@@ -354,6 +477,24 @@ impl PluginPanelWindow {
     )]
     fn close(&mut self, _: &PluginPanelClose, window: &mut Window, _: &mut Context<Self>) {
         window.remove_window();
+    }
+
+    /// Tab: the panel's next control.
+    #[expect(
+        clippy::unused_self,
+        reason = "an action handler takes the window's view, as the other windows' do"
+    )]
+    fn next_control(&mut self, _: &NextControl, window: &mut Window, cx: &mut Context<Self>) {
+        crate::keynav::next(window, cx);
+    }
+
+    /// Shift+Tab: the panel's previous control.
+    #[expect(
+        clippy::unused_self,
+        reason = "an action handler takes the window's view, as the other windows' do"
+    )]
+    fn prev_control(&mut self, _: &PrevControl, window: &mut Window, cx: &mut Context<Self>) {
+        crate::keynav::prev(window, cx);
     }
 
     fn title_bar(&self, window: &Window) -> AnyElement {
@@ -493,6 +634,7 @@ impl Render for PluginPanelWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::a11y::sync(window);
         crate::redraw::drawing(cx.entity_id());
+        crate::keynav::set_view(Some(self.scroll.clone()));
         let body = div()
             .id("plugin-panel-body")
             .debug_selector(|| "plugin-panel-body".to_owned())
@@ -509,6 +651,8 @@ impl Render for PluginPanelWindow {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::close))
+            .on_action(cx.listener(Self::next_control))
+            .on_action(cx.listener(Self::prev_control))
             .size_full()
             .flex()
             .flex_col()
@@ -531,6 +675,7 @@ impl Render for PluginPanelWindow {
                     .rounded(theme::r_12())
                     .bg(theme::paper())
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .flex()
                     .flex_col()
                     .gap(theme::s_12())
@@ -546,5 +691,46 @@ impl Render for PluginPanelWindow {
 impl Focusable for PluginPanelWindow {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+impl Drop for PluginPanelWindow {
+    fn drop(&mut self) {
+        // Closing the window stops an action still running from copying to the clipboard later.
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn values(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn action_values_keep_known_fields_and_newer_edits() {
+        let fields = vec![
+            ("name".to_owned(), FieldKind::Text),
+            ("loud".to_owned(), FieldKind::Toggle),
+        ];
+        let before = values(&[("name", "Ada"), ("loud", "false")]);
+        // The user typed a new name while the action ran.
+        let current = values(&[("name", "Grace"), ("loud", "false")]);
+        let returned = values(&[("name", "Ada!"), ("loud", "yes"), ("typo", "ignored")]);
+        assert_eq!(
+            plan_action_values(&fields, returned, &before, &current),
+            values(&[("loud", "false")])
+        );
+
+        let returned = values(&[("name", "Ada!"), ("name", "Ada?"), ("loud", "false")]);
+        assert_eq!(
+            plan_action_values(&fields, returned, &before, &before),
+            values(&[("name", "Ada?"), ("loud", "false")])
+        );
     }
 }

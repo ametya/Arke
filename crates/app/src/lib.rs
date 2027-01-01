@@ -72,11 +72,11 @@ mod build_info;
 mod caption;
 mod child_hosts;
 mod cli;
+mod cloud_accounts;
 #[cfg_attr(
     all(not(windows), not(test)),
     expect(dead_code, reason = "cloud sync roots are registered with Windows")
 )]
-mod cloud_accounts;
 mod cloud_places;
 mod commands;
 mod crashlog;

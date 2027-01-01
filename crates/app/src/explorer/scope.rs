@@ -571,6 +571,19 @@ impl Explorer {
         ))
     }
 
+    /// The folder search hit locations are shown against: the "Search in this folder" name, or
+    /// the single root of a chosen-folders search (whose hits are relative to that root).
+    pub(crate) fn search_location_base(
+        &self,
+        results: &arke_core::SearchResults,
+    ) -> Option<PathBuf> {
+        if let Some(name) = self.search_in_name() {
+            return Some(PathBuf::from(name));
+        }
+        (self.scope() == Scope::Folders && !results.root.as_os_str().is_empty())
+            .then(|| results.root.clone())
+    }
+
     /// Keep focus in the box after a scope change (without selecting all, so typing doesn't
     /// overwrite).
     pub(crate) fn keep_filter_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -784,16 +797,13 @@ impl Explorer {
         let Some(folder) = self.current_path().map(std::path::Path::to_path_buf) else {
             return;
         };
-        if arke_core::archive_path::in_archive(&folder)
-            || self
-                .search
-                .folders
-                .iter()
-                .any(|other| arke_core::path::same(other, &folder))
-        {
+        let mut folders = self.search.folders.clone();
+        folders.push(folder);
+        let folders = super::search::search_folders(&folders);
+        if folders == self.search.folders {
             return;
         }
-        self.search.folders.push(folder);
+        self.search.folders = folders;
         self.search.root = None;
         self.search.folders_root = None;
         self.refresh_placeholders(&rust_i18n::locale(), cx);
