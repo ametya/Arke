@@ -494,6 +494,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn dropbox_api_path_handles_spaces_and_unicode() {
         let root = Path::new(r"C:\Users\me\Dropbox");
         assert_eq!(

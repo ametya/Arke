@@ -806,6 +806,7 @@ fn skips_watch_events_outside_or_in_system_folders() {
 /// #1242: a walk that grows past its memory budget stops there and says so; within it, the same
 /// walk is whole.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_walk_stops_at_its_memory_budget() {
     let fs = FakeFs::new();
     let folders: Vec<_> = (0..200).map(|i| dir(&format!("folder {i}"))).collect();
