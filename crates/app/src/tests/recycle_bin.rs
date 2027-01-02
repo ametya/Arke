@@ -1459,10 +1459,10 @@ fn items_others_put_in_the_bin_show_from_its_watch(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\o"));
     read_bin(cx);
     open_recycle(cx);
-    wait_screen(cx, "the empty bin is listed and watched", |cx| {
-        bin_rows(cx).is_empty() && fs.watcher_count(&bin) == 1
-    });
     let listings = || shell.recycle_listings.load(Ordering::Relaxed);
+    wait_screen(cx, "the empty bin is listed and watched", |cx| {
+        bin_rows(cx).is_empty() && fs.watcher_count(&bin) == 1 && listings() == 1
+    });
     assert_eq!(listings(), 1);
 
     // Another program deletes a file: its record and item are made in the bin's folder.
@@ -1497,7 +1497,9 @@ fn items_others_put_in_the_bin_show_from_its_watch(cx: &mut TestAppContext) {
     assert_eq!(listings(), before + 1, "no listing started over");
     gate_tx.send(()).unwrap();
     gate_tx.send(()).unwrap();
-    wait_screen(cx, "both shown", |cx| bin_rows(cx) == ["b", "a"]);
+    wait_screen(cx, "both shown and read again once", |cx| {
+        bin_rows(cx) == ["b", "a"] && listings() == before + 2
+    });
     assert_eq!(listings(), before + 2, "read again once, as it began early");
 }
 
@@ -1517,8 +1519,10 @@ fn refresh_lists_the_bin_again_and_follows_a_new_drive(cx: &mut TestAppContext) 
     wait_until(cx, &view, "load", loaded(r"C:\o"));
     read_bin(cx);
     open_recycle(cx);
-    wait_screen(cx, "the empty bin is listed", |cx| bin_rows(cx).is_empty());
     let listings = || shell.recycle_listings.load(Ordering::Relaxed);
+    wait_screen(cx, "the empty bin is listed", |cx| {
+        bin_rows(cx).is_empty() && listings() == 1
+    });
     assert_eq!(listings(), 1);
 
     // The tab's Refresh, with the page shown over the folder.
