@@ -2,6 +2,12 @@
 
 Von `cargo xtask version` aus den Dateien in `.changeset/` erzeugt; die englische Fassung ist [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.2 (2027-01-02)
+
+### Korrekturen
+
+- Vorschaubilder fehlen nicht mehr, wenn der Vorschaubild-Helfer auf einem ausgelasteten Rechner länger zum Starten braucht: Er meldet jetzt, dass er bereit ist, bevor die für eine Anfrage erlaubte Zeit beginnt. Auch automatisierte UI-Tests sind stabiler: Der Treemap-Test wartet auf das Ende des Ordner-Scans, und die langsamsten Tests erhalten mehr Zeit, sodass Release-Prüfungen zuverlässiger sind.
+
 ## 0.16.1 (2027-01-01)
 
 ### Korrekturen

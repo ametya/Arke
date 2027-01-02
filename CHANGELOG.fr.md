@@ -2,6 +2,12 @@
 
 Généré par `cargo xtask version` à partir des fichiers de `.changeset/` ; la version anglaise est [CHANGELOG.md](CHANGELOG.md).
 
+## 0.16.2 (2027-01-02)
+
+### Corrections
+
+- Les miniatures ne disparaissent plus lorsque l’assistant de miniatures met du temps à démarrer sur une machine occupée : il signale désormais qu’il est prêt avant que ne commence le temps accordé à une requête. Les tests automatisés de l’interface sont également plus stables : le test de la carte proportionnelle attend la fin de l’analyse du dossier et les tests les plus lents disposent de plus de temps, ce qui rend les vérifications de version plus fiables.
+
 ## 0.16.1 (2027-01-01)
 
 ### Corrections
