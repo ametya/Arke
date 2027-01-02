@@ -36,6 +36,8 @@ fn a_screen_reader_reads_the_tiles(cx: &mut TestAppContext) {
     screen::connect(cx);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
         if cx.debug_bounds("treemap-tile:0").is_some() {
             break;
         }
@@ -114,6 +116,8 @@ fn nested_folders_are_drawn_and_clickable(cx: &mut TestAppContext) {
     screen::connect(cx);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
         if cx.debug_bounds("treemap-tile:0-0").is_some() {
             break;
         }

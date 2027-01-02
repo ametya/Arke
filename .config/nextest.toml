@@ -59,3 +59,14 @@ slow-timeout = { period = "30s", terminate-after = 3 }
 [[profile.default.overrides]]
 filter = 'test(=tests::settings_search::every_page_is_searched)'
 slow-timeout = { period = "30s", terminate-after = 3 }
+
+# Resizes and navigates between a shallow and a deep folder at every width from 2200 to 500 px
+# in 20 px steps: some 86 layouts, slow when the whole suite runs at once.
+[[profile.default.overrides]]
+filter = 'test(=tests::top_bar::the_buttons_fold_by_the_width_alone)'
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+# Reads the pictures of hundreds of slow fake folders on the way to the end of the list.
+[[profile.default.overrides]]
+filter = 'test(=tests::thumbnails::only_visible_folders_are_read_and_scrolling_cancels_the_rest)'
+slow-timeout = { period = "30s", terminate-after = 3 }
