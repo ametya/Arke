@@ -6,6 +6,8 @@
 //! them, so they stay out of Arke's process twice over: Windows already runs thumbnail providers
 //! in its own surrogate process, and the call that waits on it runs in this host.
 //!
+//! - A new host says it is ready before requests go to it, so its start-up time isn't taken for a
+//!   stuck file.
 //! - A request past [`TIMEOUT`] means the host is stuck on that file: it is killed and the file
 //!   counts as having no thumbnail. The next request starts a new host.
 //! - A host that exits mid-request (a crash, or its idle exit racing the request) gets the request
@@ -13,7 +15,8 @@
 //! - A host that can't start (blocked by policy or antivirus) isn't tried again for
 //!   [`SPAWN_COOLDOWN`], and the files asked for meanwhile aren't marked as having none.
 //! - Hosts belong to a job object that ends them when Arke ends, even one stuck in a decoder.
-//! - A host with nothing to do for [`IDLE`] exits; the next request starts another.
+//! - After it has answered, a host with nothing to do for [`IDLE`] exits; the next request starts
+//!   another.
 //!
 //! Transport is one JSON message per line over stdin/stdout; the picture comes back compressed
 //! ([`arke_core::thumb_cache::encode`]) as hex. Only Arke's background loader thread talks to it.
@@ -32,12 +35,16 @@ use serde::{Deserialize, Serialize};
 
 /// Starts arke.exe as a thumbnail host only: no window, no tray, no settings.
 pub(crate) const HOST_ARG: &str = "--thumb-host";
+/// First line a host writes when it is ready to take requests.
+const READY: &str = "arke-thumb-host-ready";
+/// How long a newly started host has to say it is ready.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Longest a thumbnail may take; a cold one of a large 8K video takes a few seconds.
 #[cfg(not(test))]
 const TIMEOUT: Duration = Duration::from_secs(8);
 #[cfg(test)]
 const TIMEOUT: Duration = Duration::from_millis(1500);
-/// The host exits after this long without a request.
+/// After its first request, the host exits after this long without another.
 #[cfg(not(test))]
 const IDLE: Duration = Duration::from_secs(60);
 #[cfg(test)]
@@ -109,7 +116,14 @@ pub(crate) fn run() {
             }
         });
     let mut out = std::io::stdout().lock();
-    while let Ok(request) = rx.recv_timeout(IDLE) {
+    if writeln!(out, "{READY}").and_then(|()| out.flush()).is_err() {
+        return;
+    }
+    // Started for a request: wait for it without an idle deadline.
+    let Ok(mut request) = rx.recv() else {
+        return;
+    };
+    loop {
         let (picture, details, pdf_missing) = match request.kind {
             Kind::Details => (None, details_of(&request.path), false),
             kind => {
@@ -129,11 +143,14 @@ pub(crate) fn run() {
             details,
             pdf_missing,
         };
-        let Ok(line) = serde_json::to_string(&reply) else {
-            continue;
-        };
-        if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
+        if let Ok(line) = serde_json::to_string(&reply)
+            && writeln!(out, "{line}").and_then(|()| out.flush()).is_err()
+        {
             break;
+        }
+        match rx.recv_timeout(IDLE) {
+            Ok(next) => request = next,
+            Err(_) => break,
         }
     }
 }
@@ -334,6 +351,15 @@ fn exchange(
     max_side: u32,
 ) -> Result<Option<Reply>, HostError> {
     for attempt in 0..2 {
+        state.next_id += 1;
+        let id = state.next_id;
+        let line = serde_json::to_string(&Request {
+            id,
+            kind,
+            path: path.to_path_buf(),
+            max_side,
+        })
+        .map_err(|e| HostError::Unavailable(e.to_string()))?;
         if state.host.is_none() {
             if state.blocked_until.is_some_and(|t| Instant::now() < t) {
                 return Err(HostError::Unavailable("started recently and failed".into()));
@@ -350,15 +376,6 @@ fn exchange(
                 }
             }
         }
-        state.next_id += 1;
-        let id = state.next_id;
-        let line = serde_json::to_string(&Request {
-            id,
-            kind,
-            path: path.to_path_buf(),
-            max_side,
-        })
-        .map_err(|e| HostError::Unavailable(e.to_string()))?;
         let Some(host) = state.host.as_mut() else {
             continue;
         };
@@ -416,6 +433,13 @@ fn host_command() -> std::io::Result<Command> {
                 "1",
             ])
             .env("ARKE_THUMB_HOST_CHILD", "1");
+        #[cfg(test)]
+        {
+            let delay = START_DELAY.load(Ordering::Relaxed);
+            if delay > 0 {
+                command.env("ARKE_THUMB_HOST_START_DELAY_MS", delay.to_string());
+            }
+        }
     } else {
         command.arg(HOST_ARG);
     }
@@ -425,6 +449,9 @@ fn host_command() -> std::io::Result<Command> {
 /// Tests: makes starting a host fail, as on a machine that blocks child processes.
 #[cfg(test)]
 static BLOCK_SPAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Tests: how long a host waits before it is ready, as on a busy machine.
+#[cfg(test)]
+static START_DELAY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn spawn() -> std::io::Result<Host> {
     // ARKE_TEST_HOST_BLOCKED simulates a machine that blocks child processes.
@@ -447,11 +474,16 @@ fn spawn() -> std::io::Result<Host> {
         return Err(std::io::Error::other("no pipes to the thumbnail host"));
     };
     let (tx, replies) = flume::unbounded::<Reply>();
+    let (ready_tx, ready) = flume::unbounded::<()>();
     std::thread::Builder::new()
         .name("thumb-host-read".into())
         .spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
+                if line == READY {
+                    let _ = ready_tx.send(());
+                    continue;
+                }
                 // Anything else on the line (the test harness's own output) is skipped.
                 if let Ok(reply) = serde_json::from_str::<Reply>(&line)
                     && tx.send(reply).is_err()
@@ -460,6 +492,19 @@ fn spawn() -> std::io::Result<Host> {
                 }
             }
         })?;
+    if let Err(err) = ready.recv_timeout(START_TIMEOUT) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(match err {
+            flume::RecvTimeoutError::Timeout => std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "thumbnail host didn't get ready",
+            ),
+            flume::RecvTimeoutError::Disconnected => {
+                std::io::Error::other("thumbnail host exited before it was ready")
+            }
+        });
+    }
     Ok(Host {
         child,
         stdin,
@@ -483,6 +528,11 @@ pub(crate) mod tests {
             // The harness has printed "test ... " without a line break: replies start on a line of
             // their own.
             println!();
+            if let Ok(ms) = std::env::var("ARKE_THUMB_HOST_START_DELAY_MS")
+                && let Ok(ms) = ms.parse::<u64>()
+            {
+                std::thread::sleep(Duration::from_millis(ms));
+            }
             run();
             std::process::exit(0);
         }
@@ -526,6 +576,28 @@ pub(crate) mod tests {
         assert!(!crate::platform::sys::process_alive(first), "and is gone");
         assert!(ask_for("holiday.mkv").unwrap().is_some());
         assert_ne!(host_pid(), Some(first));
+    }
+
+    /// A host that takes longer to start than a request may take is not mistaken for a hung file:
+    /// its startup is not part of the timeout a request gets.
+    #[test]
+    fn a_slow_starting_host_is_not_taken_for_a_hung_file() {
+        let _serial = SERIAL.lock();
+        if let Some(state) = STATE.get() {
+            state.lock().host = None;
+        }
+        START_DELAY.store((TIMEOUT.as_millis() + 300) as u64, Ordering::Relaxed);
+        let started = Instant::now();
+        let thumb = ask_for("trip.mp4");
+        START_DELAY.store(0, Ordering::Relaxed);
+        assert!(
+            started.elapsed() >= TIMEOUT,
+            "the host really started slowly"
+        );
+        assert!(
+            thumb.unwrap().is_some(),
+            "the slow start isn't taken for a hang"
+        );
     }
 
     /// PDFs have their own host: a hung PDF is ended after the timeout and videos are unaffected.
